@@ -106,6 +106,13 @@ public static class PaymentEndpoints
             ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
+            if (attemptId == Guid.Empty || !PaymentCallbackPayloadValidator.IsValid(request.CallbackData))
+            {
+                return Results.Problem(
+                    title: "A valid payment attempt and bounded callback payload are required.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
             var services = httpContext.RequestServices;
             if (services.GetService<IPaymentAttemptRepository>() is null ||
                 services.GetService<IPaymentGatewayResolver>() is null ||
@@ -116,17 +123,10 @@ public static class PaymentEndpoints
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
-            if (attemptId == Guid.Empty || request.CallbackData is null)
-            {
-                return Results.Problem(
-                    title: "A valid payment attempt and callback payload are required.",
-                    statusCode: StatusCodes.Status400BadRequest);
-            }
-
             try
             {
                 await services.GetRequiredService<ConfirmCoursePaymentService>()
-                    .ConfirmAsync(attemptId, request.CallbackData, cancellationToken);
+                    .ConfirmAsync(attemptId, request.CallbackData!, cancellationToken);
                 return Results.Ok(new { confirmed = true, attemptId });
             }
             catch (KeyNotFoundException)
