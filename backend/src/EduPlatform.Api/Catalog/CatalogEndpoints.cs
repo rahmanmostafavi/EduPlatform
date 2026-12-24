@@ -12,19 +12,22 @@ public static class CatalogEndpoints
             int? gradeLevel,
             int? page,
             int? pageSize,
-            CourseCatalogService catalog,
+            IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
+            if (services.GetService<ICourseCatalogRepository>() is null)
+            {
+                return Results.Problem(
+                    title: "Course catalog is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
             try
             {
-                var result = await catalog.GetPublishedCoursesAsync(
-                    new CourseCatalogQuery(
-                        search,
-                        subjectCode,
-                        gradeLevel,
-                        page ?? 1,
-                        pageSize ?? 20),
-                    cancellationToken);
+                var result = await services.GetRequiredService<CourseCatalogService>()
+                    .GetPublishedCoursesAsync(
+                        new CourseCatalogQuery(search, subjectCode, gradeLevel, page ?? 1, pageSize ?? 20),
+                        cancellationToken);
                 return Results.Ok(result);
             }
             catch (ArgumentOutOfRangeException exception)

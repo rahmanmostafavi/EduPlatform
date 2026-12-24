@@ -45,6 +45,14 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
+    public async Task CourseCatalogFailsClosedWhenPersistenceIsNotConfigured()
+    {
+        var response = await _client.GetAsync("/api/v1/catalog/courses");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
     public async Task SignInRequestFailsClosedWhenIdentityIsNotConfigured()
     {
         var response = await _client.PostAsJsonAsync(
