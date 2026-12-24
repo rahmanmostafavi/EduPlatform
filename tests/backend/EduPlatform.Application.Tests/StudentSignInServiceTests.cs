@@ -111,7 +111,7 @@ public sealed class StudentSignInServiceTests
             return Task.CompletedTask;
         }
 
-        public Task UpdateAsync(StudentSession session, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
