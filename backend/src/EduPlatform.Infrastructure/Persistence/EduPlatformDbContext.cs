@@ -1,11 +1,13 @@
 using EduPlatform.Domain.Identity;
 using EduPlatform.Domain.Content;
+using EduPlatform.Domain.Commerce;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Infrastructure.Persistence;
 
 public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> options) : DbContext(options)
 {
+    public DbSet<CoursePurchase> CoursePurchases => Set<CoursePurchase>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
     public DbSet<CourseSection> CourseSections => Set<CourseSection>();
@@ -27,6 +29,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         account.Property(x => x.CreatedAt).IsRequired();
         account.Property(x => x.Status).HasConversion<int>().IsRequired();
 
+        modelBuilder.ApplyConfiguration(new CoursePurchaseConfiguration());
         modelBuilder.ApplyConfiguration(new CourseConfiguration());
         modelBuilder.ApplyConfiguration(new CourseVersionConfiguration());
         modelBuilder.ApplyConfiguration(new CourseSectionConfiguration());
