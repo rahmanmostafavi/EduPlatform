@@ -41,10 +41,11 @@ public sealed class InMemoryOneTimePasswordServiceTests
         var delivery = new FakeDelivery();
         var service = new InMemoryOneTimePasswordService(delivery, new MutableTimeProvider(FixedNow));
         await service.RequestCodeAsync(PhoneNumber, CancellationToken.None);
+        var incorrectCode = delivery.LastCode == "000000" ? "000001" : "000000";
 
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            Assert.False(await service.VerifyCodeAsync(PhoneNumber, "000000", CancellationToken.None));
+            Assert.False(await service.VerifyCodeAsync(PhoneNumber, incorrectCode, CancellationToken.None));
         }
 
         Assert.False(await service.VerifyCodeAsync(PhoneNumber, delivery.LastCode!, CancellationToken.None));
