@@ -1,43 +1,41 @@
-# Parent Account & Learner Profile Acceptance Criteria
+# Student Account & Profile Acceptance Criteria
 
-Status: engineering decomposition of the approved account/profile baseline.
-Scope: parent/guardian account ownership and persistent learner profiles. This document records the approved product behavior; it does not claim that the current identity implementation already supports these capabilities.
+Status: engineering decomposition of the approved V1 identity baseline.
+Scope: one independent student account per learner. Parent/guardian accounts and multiple learner profiles per account are explicitly out of V1 scope.
 
-## Account and profile relationship
+## Account and student profile
 
-- **IDN-AC-001**: A parent/guardian account can create and manage more than one learner profile.
-- **IDN-AC-002**: A learner profile belongs to exactly one parent/guardian account.
-- **IDN-AC-003**: A learner profile has a stable identity that does not change when the learner advances to another school grade.
-- **IDN-AC-004**: The active grade is a profile attribute that can advance over time; grade progression must not create a replacement profile.
-- **IDN-AC-005**: The account can select which learner profile is currently active in the student experience.
-- **IDN-AC-006**: Data belonging to one learner profile must not be exposed as another profile's data, even when both profiles share the same parent/guardian account.
-- **IDN-AC-007**: Server-side authorization must verify both account ownership and learner-profile scope for every profile-specific operation.
+- **IDN-AC-001**: Each learner has one independent student account.
+- **IDN-AC-002**: The student profile belongs to that student and is associated one-to-one with the student's account.
+- **IDN-AC-003**: The student uses the same account to sign in, purchase courses, initiate/complete payment, access entitlements, and use learning features.
+- **IDN-AC-004**: V1 does not provide a parent/guardian account that creates or switches between multiple learner profiles.
+- **IDN-AC-005**: Student-owned operations derive the student identity from the authenticated account. A client-supplied account/student ID must not be trusted as the authorization boundary.
 
-## Learner-owned records
+## Student-owned records
 
-- **IDN-AC-008**: Course purchases and entitlements are attributable to the learner profile for which the course was purchased.
-- **IDN-AC-009**: Course progress, lesson completion, bookmarks, and learning activity remain associated with the same profile across grade progression and device changes.
-- **IDN-AC-010**: Practice attempts, exam attempts, answers, scores, and result history are scoped to the learner profile and remain available after grade progression.
-- **IDN-AC-011**: Course-scoped questions, answers, and teacher responses retain their learner-profile attribution.
-- **IDN-AC-012**: Installing the app again and signing in to the owning account restores server-held profile data and learner history.
-- **IDN-AC-013**: Offline data and pending synchronization operations must retain the learner-profile identifier so that records cannot be merged into the wrong profile.
+- **IDN-AC-006**: Course purchases, payment references, and entitlements belong to the authenticated student account.
+- **IDN-AC-007**: Course progress, lesson completion, bookmarks, and learning activity belong to the same student account.
+- **IDN-AC-008**: Practice attempts, exam attempts, answers, scores, and result history belong to the same student account.
+- **IDN-AC-009**: Course-scoped questions, answers, and teacher responses retain the authenticated student's identity.
+- **IDN-AC-010**: Installing the app again and signing in to the same account restores server-held student data and learning history.
+- **IDN-AC-011**: Offline data and pending synchronization operations retain the student account scope and cannot be attributed to another account.
 
 ## Account deletion and protected content
 
-- **IDN-AC-014**: Before account deletion is finalized, clearly explain that protected educational content and offline downloads will become unusable after an offline device reconnects to the server and receives the revoked authorization.
-- **IDN-AC-015**: A device that remains completely offline cannot be assumed to receive a revocation immediately; enforcement occurs when it reconnects and synchronizes authorization state.
+- **IDN-AC-012**: Before account deletion is finalized, clearly explain that protected educational content and offline downloads will become unusable after an offline device reconnects to the server and receives the revoked authorization.
+- **IDN-AC-013**: A device that remains completely offline cannot be assumed to receive a revocation immediately; enforcement occurs when it reconnects and synchronizes authorization state.
 
 ## Implementation constraints
 
-- Authentication identifies the parent/guardian account; profile selection establishes the learner context for learner-owned operations.
-- Never trust a client-supplied learner-profile ID without checking that it belongs to the authenticated account.
-- Do not model a learner profile as a second login account.
-- Keep account-level sessions and device limits separate from learner-profile identity.
-- Profile deletion, profile transfer between accounts, and detailed data-retention policy require explicit product decisions before implementation; this document does not invent those rules.
+- Authentication identifies the student; no separate parent identity or profile-selection context is introduced in V1.
+- Payment verification must be server-side. A client success screen or callback alone is not proof of payment.
+- Course ownership/entitlement checks must use the authenticated student identity.
+- Account-level session and two-device limits apply to the student's account.
+- Parent-managed multi-profile functionality is not part of V1 and must not be added implicitly.
 
 ## Verification
 
-- Unit tests must cover profile creation, ownership, grade progression without identity replacement, and invalid ownership.
-- API tests must prove that one account cannot access another account's learner profile by substituting an identifier.
-- Persistence tests must prove that learner-owned records remain linked to the same profile after reload.
-- Sync tests must prove that queued offline operations preserve profile scope.
+- Unit tests must cover student identity and profile association if a separate one-to-one profile entity is introduced.
+- API tests must prove that one student cannot access another student's purchases, progress, exams, or Q&A by substituting an identifier.
+- Payment tests must prove that purchase and entitlement are granted only after server-side payment verification.
+- Persistence and sync tests must prove that student-owned records remain scoped to the same account after reload and offline synchronization.
