@@ -1,0 +1,21 @@
+using EduPlatform.Domain.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduPlatform.Infrastructure.Persistence;
+
+public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> options) : DbContext(options)
+{
+    public DbSet<StudentAccount> StudentAccounts => Set<StudentAccount>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        var account = modelBuilder.Entity<StudentAccount>();
+        account.ToTable("StudentAccounts", "identity");
+        account.HasKey(x => x.Id);
+        account.Property(x => x.Id).ValueGeneratedNever();
+        account.Property(x => x.PhoneNumberE164).HasMaxLength(13).IsRequired();
+        account.HasIndex(x => x.PhoneNumberE164).IsUnique();
+        account.Property(x => x.CreatedAt).IsRequired();
+        account.Property(x => x.Status).HasConversion<int>().IsRequired();
+    }
+}
