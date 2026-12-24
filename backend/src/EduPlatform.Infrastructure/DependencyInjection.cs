@@ -1,4 +1,5 @@
 using EduPlatform.Application.Identity;
+using EduPlatform.Application.Content;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,8 @@ public static class DependencyInjection
 
         services.AddDbContext<EduPlatformDbContext>(options =>
             options.UseSqlServer(sqlServerConnectionString));
+        services.AddScoped<ICourseRepository, CourseRepository>();
+        services.AddScoped<CourseManagementService>();
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();
