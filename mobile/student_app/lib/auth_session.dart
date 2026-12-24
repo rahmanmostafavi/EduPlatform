@@ -91,18 +91,20 @@ class StudentAuthSession {
       if (response.statusCode != 200) return null;
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final sessionId = data['sessionId'] as String?;
       final rotated = data['refreshToken'] as String?;
       final access = data['accessToken'] as String?;
       final refreshExpiry = data['refreshTokenExpiresAt'] as String?;
       final accessExpiry = data['accessTokenExpiresAt'] as String?;
-      if (rotated == null ||
+      if (sessionId == null ||
+          rotated == null ||
           access == null ||
           refreshExpiry == null ||
           accessExpiry == null) {
         return null;
       }
 
-      await _storage.write(key: _sessionIdKey, value: data['sessionId'] as String?);
+      await _storage.write(key: _sessionIdKey, value: sessionId);
       await _storage.write(key: _refreshTokenKey, value: rotated);
       await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiry);
       await _storage.write(key: _accessTokenKey, value: access);
