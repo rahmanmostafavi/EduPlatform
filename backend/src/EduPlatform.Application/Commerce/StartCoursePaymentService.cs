@@ -4,7 +4,7 @@ namespace EduPlatform.Application.Commerce;
 /// <summary>Creates a provider checkout from persisted purchase values; client pricing is never accepted.</summary>
 public sealed class StartCoursePaymentService(IPaymentAttemptRepository attempts,IPaymentGatewayResolver gateways,TimeProvider clock)
 {
-    public async Task<PaymentInitiationResult> StartAsync(Guid authenticatedStudentId,Guid purchaseId,string providerCode,string idempotencyKey,Uri callbackUri,CancellationToken ct)
+    public async Task<PaymentStartResult> StartAsync(Guid authenticatedStudentId,Guid purchaseId,string providerCode,string idempotencyKey,Uri callbackUri,CancellationToken ct)
     {
         if(authenticatedStudentId==Guid.Empty) throw new ArgumentException("Authenticated student required.",nameof(authenticatedStudentId));
         if(purchaseId==Guid.Empty) throw new ArgumentException("Purchase required.",nameof(purchaseId));
@@ -16,7 +16,7 @@ public sealed class StartCoursePaymentService(IPaymentAttemptRepository attempts
         var now=clock.GetUtcNow();
         var context=await attempts.BeginAsync(purchaseId,authenticatedStudentId,provider,idempotencyKey,now,now.AddMinutes(15),ct);
         if(context.Attempt.Status==PaymentAttemptStatus.Pending && context.Attempt.RedirectUrl is not null && context.Attempt.ProviderPaymentReference is not null)
-            return new PaymentInitiationResult(context.Attempt.ProviderPaymentReference,new Uri(context.Attempt.RedirectUrl),context.Attempt.ExpiresAt);
+            return new PaymentStartResult(context.Attempt.Id,context.Attempt.ProviderPaymentReference,new Uri(context.Attempt.RedirectUrl),context.Attempt.ExpiresAt);
         var request=new PaymentInitiationRequest(purchaseId,context.Amount,context.CurrencyCode,context.Description,callbackUri,context.Attempt.IdempotencyKey);
         // Only an explicit provider rejection is definitive. Network errors, timeouts and cancellation
         // remain Initiating because the provider may have created a checkout despite the lost response.
@@ -31,6 +31,6 @@ public sealed class StartCoursePaymentService(IPaymentAttemptRepository attempts
             throw;
         }
         await attempts.MarkInitiatedAsync(context.Attempt.Id,result,clock.GetUtcNow(),ct);
-        return result;
+        return new PaymentStartResult(context.Attempt.Id,result.ProviderPaymentReference,result.RedirectUri,result.ExpiresAt);
     }
 }

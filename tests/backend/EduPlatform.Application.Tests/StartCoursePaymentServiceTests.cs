@@ -22,6 +22,7 @@ public sealed class StartCoursePaymentServiceTests
         Assert.Equal(purchaseId,gateway.Request.PurchaseId);
         Assert.Equal("idem-1",gateway.Request.IdempotencyKey);
         Assert.Equal("provider-ref-1",result.ProviderPaymentReference);
+        Assert.Equal(attempt.Id,result.AttemptId);
         Assert.Equal(attempt.Id,repository.MarkedAttemptId);
         Assert.Equal(Now.AddMinutes(8),repository.MarkedResult!.ExpiresAt);
     }
@@ -36,6 +37,7 @@ public sealed class StartCoursePaymentServiceTests
         var service=new StartCoursePaymentService(repository,new FakeResolver(gateway),new FixedTimeProvider(Now));
         var result=await service.StartAsync(Guid.NewGuid(),attempt.CoursePurchaseId,"gateway-x","idem-1",new Uri("https://platform.example/payments/callback"),CancellationToken.None);
         Assert.Equal("existing-ref",result.ProviderPaymentReference);
+        Assert.Equal(attempt.Id,result.AttemptId);
         Assert.Equal(Now.AddMinutes(7),result.ExpiresAt);
         Assert.Null(gateway.Request);
         Assert.Null(repository.MarkedAttemptId);

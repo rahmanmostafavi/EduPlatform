@@ -21,10 +21,15 @@ public sealed record PaymentVerificationRequest(
     string? ProviderPaymentReference,
     IReadOnlyDictionary<string, string> CallbackData);
 
-/// <summary>
-/// Result of creating a payment session with a provider.
-/// </summary>
+/// <summary>Provider checkout creation result.</summary>
 public sealed record PaymentInitiationResult(
+    string ProviderPaymentReference,
+    Uri RedirectUri,
+    DateTimeOffset? ExpiresAt);
+
+/// <summary>Public result returned by the application start-payment use case.</summary>
+public sealed record PaymentStartResult(
+    Guid AttemptId,
     string ProviderPaymentReference,
     Uri RedirectUri,
     DateTimeOffset? ExpiresAt);

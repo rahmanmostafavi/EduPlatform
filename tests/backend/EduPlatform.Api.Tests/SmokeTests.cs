@@ -101,4 +101,24 @@ public sealed class SmokeTests : IDisposable
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
+
+    [Fact]
+    public async Task PaymentStartFailsClosedWhenProviderAndPersistenceAreNotConfigured()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/payments/attempts",
+            new { purchaseId = Guid.NewGuid(), providerCode = "not-configured", idempotencyKey = "test-key" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PaymentCallbackFailsClosedWhenProviderAndPersistenceAreNotConfigured()
+    {
+        var response = await _client.PostAsJsonAsync(
+            $"/api/v1/payments/attempts/{Guid.NewGuid()}/confirm",
+            new { callbackData = new Dictionary<string, string> { ["status"] = "success" } });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
 }
