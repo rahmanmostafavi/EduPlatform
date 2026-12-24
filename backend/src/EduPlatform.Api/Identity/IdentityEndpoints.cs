@@ -1,4 +1,5 @@
 using EduPlatform.Application.Identity;
+using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace EduPlatform.Api.Identity;
@@ -155,6 +156,9 @@ public static class IdentityEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
+            if (services.GetService<IStudentSessionRepository>() is null)
+                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
             var revoked = await services.GetRequiredService<StudentSessionService>()
                 .RevokeByRefreshTokenAsync(request.RefreshToken, cancellationToken);
             return revoked ? Results.NoContent() : Results.Unauthorized();
