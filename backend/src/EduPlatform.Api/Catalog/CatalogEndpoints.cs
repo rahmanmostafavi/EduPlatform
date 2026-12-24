@@ -12,10 +12,10 @@ public static class CatalogEndpoints
             int? gradeLevel,
             int? page,
             int? pageSize,
-            IServiceProvider services,
+            HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            if (services.GetService<ICourseCatalogRepository>() is null)
+            if (httpContext.RequestServices.GetService<ICourseCatalogRepository>() is null)
             {
                 return Results.Problem(
                     title: "Course catalog is not configured.",
@@ -24,7 +24,7 @@ public static class CatalogEndpoints
 
             try
             {
-                var result = await services.GetRequiredService<CourseCatalogService>()
+                var result = await httpContext.RequestServices.GetRequiredService<CourseCatalogService>()
                     .GetPublishedCoursesAsync(
                         new CourseCatalogQuery(search, subjectCode, gradeLevel, page ?? 1, pageSize ?? 20),
                         cancellationToken);
