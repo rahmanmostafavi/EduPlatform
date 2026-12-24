@@ -46,7 +46,50 @@ public sealed class StudentSignInServiceTests
         var result = await service.RotateAsync(oldRefreshToken, CancellationToken.None);
 
         Assert.Null(result);
-        Assert.Equal(1, sessions.UpdateCalls);
+        Assert.Equal(1, sessions.RotateWithHistoryCalls);
+    }
+
+    [Fact]
+    public async Task RotatePersistsConsumedTokenHash()
+    {
+        const string oldToken = "refresh-token-history-test";
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow);
+        account.VerifyPhone();
+        var sessions = new FakeSessionRepository();
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldToken)));
+        sessions.AddedSessions.Add(StudentSession.Create(account.Id, hash, now, now.AddDays(30)));
+        var audit = new FakeAuditRepository();
+        var service = new StudentSessionService(new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now));
+
+        var result = await service.RotateAsync(oldToken, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Single(sessions.ConsumedTokens);
+        Assert.Equal(hash, sessions.ConsumedTokens[0].TokenHash);
+    }
+
+    [Fact]
+    public async Task ReplayRevokesSessionFamilyAndWritesAuditEvent()
+    {
+        const string oldToken = "refresh-token-replay-test";
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow);
+        account.VerifyPhone();
+        var sessions = new FakeSessionRepository();
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldToken)));
+        var session = StudentSession.Create(account.Id, hash, now, now.AddDays(30));
+        sessions.AddedSessions.Add(session);
+        sessions.ConsumedTokens.Add(new ConsumedStudentRefreshToken(hash, session.Id, session.TokenFamilyId, account.Id, now, now.AddDays(30)));
+        var audit = new FakeAuditRepository();
+        var service = new StudentSessionService(new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now.AddMinutes(1)));
+
+        var result = await service.RotateAsync(oldToken, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.NotNull(session.RevokedAt);
+        Assert.Equal("session.refresh_reuse", audit.Events[^1].Action);
+        Assert.Equal("detected", audit.Events[^1].Outcome);
     }
 
     [Fact]

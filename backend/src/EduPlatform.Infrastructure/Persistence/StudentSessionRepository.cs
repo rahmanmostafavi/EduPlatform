@@ -59,6 +59,34 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<bool> RotateWithHistoryAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, CancellationToken cancellationToken)
+    {
+        dbContext.ConsumedStudentRefreshTokens.Add(consumedToken);
+        try
+        {
+            // EF Core wraps the concurrency-checked session update and history insert in one transaction.
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            dbContext.Entry(consumedToken).State = EntityState.Detached;
+            return false;
+        }
+    }
+
+    public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
+        dbContext.ConsumedStudentRefreshTokens.SingleOrDefaultAsync(x => x.TokenHash == tokenHash, cancellationToken);
+
+    public async Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+    {
+        var sessions = await dbContext.StudentSessions
+            .Where(x => x.TokenFamilyId == tokenFamilyId && x.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var session in sessions) session.Revoke(revokedAt);
+        if (sessions.Count > 0) await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken)
     {
         try

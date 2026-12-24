@@ -34,14 +34,23 @@ public sealed class StudentSessionService(
         if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512) return null;
         var currentHash = HashToken(rawRefreshToken);
         var session = await sessionRepository.GetByRefreshTokenHashAsync(currentHash, cancellationToken);
-        if (session is null) return null;
-
         var now = timeProvider.GetUtcNow();
+        if (session is null)
+        {
+            var consumed = await sessionRepository.GetConsumedTokenByHashAsync(currentHash, cancellationToken);
+            if (consumed is null) return null;
+
+            await sessionRepository.RevokeTokenFamilyAsync(consumed.TokenFamilyId, now, cancellationToken);
+            await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.refresh_reuse", consumed.StudentAccountId, consumed.SessionId, "detected", "student"), cancellationToken);
+            return null;
+        }
         if (!session.IsUsable(now, InactivityLimit)) return null;
 
         var replacementToken = CreateOpaqueToken();
+        var consumedToken = new ConsumedStudentRefreshToken(
+            currentHash, session.Id, session.TokenFamilyId, session.StudentAccountId, now, session.RefreshTokenExpiresAt);
         session.RotateRefreshToken(currentHash, HashToken(replacementToken), now, InactivityLimit);
-        if (!await sessionRepository.UpdateAsync(session, cancellationToken))
+        if (!await sessionRepository.RotateWithHistoryAsync(session, consumedToken, cancellationToken))
         {
             await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.refresh", session.StudentAccountId, session.Id, "race_lost", "student"), cancellationToken);
             return null;

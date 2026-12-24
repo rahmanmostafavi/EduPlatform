@@ -8,6 +8,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
     public DbSet<StudentAccount> StudentAccounts => Set<StudentAccount>();
     public DbSet<StudentSession> StudentSessions => Set<StudentSession>();
     public DbSet<SecurityAuditEvent> SecurityAuditEvents => Set<SecurityAuditEvent>();
+    public DbSet<ConsumedStudentRefreshToken> ConsumedStudentRefreshTokens => Set<ConsumedStudentRefreshToken>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -22,5 +23,6 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
 
         modelBuilder.ApplyConfiguration(new StudentSessionConfiguration());
         modelBuilder.ApplyConfiguration(new SecurityAuditEventConfiguration());
+        modelBuilder.ApplyConfiguration(new ConsumedStudentRefreshTokenConfiguration());
     }
 }
