@@ -65,7 +65,7 @@ public sealed class CoursePurchaseTests
     {
         var purchase = Create();
 
-        purchase.ConfirmVerifiedPayment("Gateway-A", "txn-123", 900_000, 20_000, CreatedAt.AddMinutes(2));
+        purchase.ConfirmVerifiedPayment("Gateway-A", "txn-123", "IRR", 900_000, 20_000, CreatedAt.AddMinutes(2));
 
         Assert.Equal(CoursePurchaseStatus.Paid, purchase.Status);
         Assert.True(purchase.GrantsCourseEntitlement);
@@ -80,9 +80,9 @@ public sealed class CoursePurchaseTests
     public void RepeatingSameVerifiedPaymentIsIdempotent()
     {
         var purchase = Create();
-        purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 900_000, 20_000, CreatedAt);
+        purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", "IRR", 900_000, 20_000, CreatedAt);
 
-        purchase.ConfirmVerifiedPayment("GATEWAY-A", "txn-123", 900_000, 20_000, CreatedAt.AddMinutes(1));
+        purchase.ConfirmVerifiedPayment("GATEWAY-A", "txn-123", "IRR", 900_000, 20_000, CreatedAt.AddMinutes(1));
 
         Assert.Equal(CoursePurchaseStatus.Paid, purchase.Status);
         Assert.Equal(CreatedAt, purchase.CompletedAt);
@@ -92,10 +92,20 @@ public sealed class CoursePurchaseTests
     public void DifferentPaymentCannotBeAppliedToAlreadyPaidPurchase()
     {
         var purchase = Create();
-        purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 900_000, 20_000, CreatedAt);
+        purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", "IRR", 900_000, 20_000, CreatedAt);
 
         Assert.Throws<InvalidOperationException>(() =>
-            purchase.ConfirmVerifiedPayment("gateway-a", "txn-456", 900_000, 20_000, CreatedAt));
+            purchase.ConfirmVerifiedPayment("gateway-a", "txn-456", "IRR", 900_000, 20_000, CreatedAt));
+    }
+
+    [Fact]
+    public void PaymentCurrencyMustExactlyMatchPurchaseCurrency()
+    {
+        var purchase = Create();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", "TOMAN", 900_000, 20_000, CreatedAt));
+        Assert.Equal(CoursePurchaseStatus.PendingPayment, purchase.Status);
     }
 
     [Fact]
@@ -137,7 +147,7 @@ public sealed class CoursePurchaseTests
         purchase.Cancel();
 
         Assert.Throws<InvalidOperationException>(() =>
-            purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 900_000, 20_000, CreatedAt));
+            purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", "IRR", 900_000, 20_000, CreatedAt));
         Assert.False(purchase.GrantsCourseEntitlement);
         Assert.Equal(CoursePurchaseStatus.Cancelled, purchase.Status);
     }

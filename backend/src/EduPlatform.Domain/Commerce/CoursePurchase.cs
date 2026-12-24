@@ -115,6 +115,7 @@ public sealed class CoursePurchase
     public void ConfirmVerifiedPayment(
         string paymentProviderCode,
         string providerTransactionReference,
+        string verifiedCurrencyCode,
         long chargedAmount,
         long gatewayFeeAmount,
         DateTimeOffset verifiedAt)
@@ -127,6 +128,9 @@ public sealed class CoursePurchase
             throw new ArgumentException("Payment provider code cannot exceed 40 characters.", nameof(paymentProviderCode));
         if (transactionReference.Length > 200)
             throw new ArgumentException("Transaction reference cannot exceed 200 characters.", nameof(providerTransactionReference));
+        ArgumentException.ThrowIfNullOrWhiteSpace(verifiedCurrencyCode);
+        if (!string.Equals(verifiedCurrencyCode.Trim(), CurrencyCode, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Verified payment currency does not match the purchase currency.");
         if (chargedAmount != AmountDue)
             throw new InvalidOperationException("Verified payment amount does not match the purchase amount.");
         if (gatewayFeeAmount < 0 || gatewayFeeAmount > chargedAmount)
