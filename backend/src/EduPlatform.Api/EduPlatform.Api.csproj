@@ -4,4 +4,8 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EduPlatform.Application/EduPlatform.Application.csproj" />
+    <ProjectReference Include="../EduPlatform.Infrastructure/EduPlatform.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>
