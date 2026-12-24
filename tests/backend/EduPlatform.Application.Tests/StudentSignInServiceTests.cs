@@ -17,7 +17,7 @@ public sealed class StudentSignInServiceTests
         var otp = new FakeOtpService { VerificationResult = true };
         var sessions = new FakeSessionRepository();
         var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
-        var sessionService = new StudentSessionService(accounts, sessions, clock);
+        var sessionService = new StudentSessionService(accounts, sessions, new FakeAuditRepository(), clock);
         var signIn = new StudentSignInService(accounts, otp, sessionService);
 
         var result = await signIn.SignInAsync(account.PhoneNumberE164, "123456", "Android", CancellationToken.None);
@@ -41,7 +41,7 @@ public sealed class StudentSignInServiceTests
         var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
         var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldRefreshToken)));
         sessions.AddedSessions.Add(StudentSession.Create(account.Id, tokenHash, now, now.AddDays(30)));
-        var service = new StudentSessionService(accounts, sessions, new FixedTimeProvider(now));
+        var service = new StudentSessionService(accounts, sessions, new FakeAuditRepository(), new FixedTimeProvider(now));
 
         var result = await service.RotateAsync(oldRefreshToken, CancellationToken.None);
 
@@ -73,11 +73,21 @@ public sealed class StudentSignInServiceTests
         var otp = new FakeOtpService();
         var sessions = new FakeSessionRepository();
         var signIn = new StudentSignInService(accounts, otp,
-            new StudentSessionService(accounts, sessions, new FixedTimeProvider(DateTimeOffset.UtcNow)));
+            new StudentSessionService(accounts, sessions, new FakeAuditRepository(), new FixedTimeProvider(DateTimeOffset.UtcNow)));
 
         await signIn.RequestCodeAsync(account.PhoneNumberE164, CancellationToken.None);
 
         Assert.Equal(0, otp.RequestCalls);
+    }
+
+    private sealed class FakeAuditRepository : ISecurityAuditRepository
+    {
+        public List<SecurityAuditEvent> Events { get; } = [];
+        public Task AppendAsync(SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
+        {
+            Events.Add(auditEvent);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeAccountRepository(StudentAccount? account = null) : IStudentAccountRepository
