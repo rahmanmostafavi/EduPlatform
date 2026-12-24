@@ -15,9 +15,7 @@ const apiBaseUrl = String.fromEnvironment(
 void main() => runApp(const EduPlatformStudentApp());
 
 class EduPlatformStudentApp extends StatelessWidget {
-  const EduPlatformStudentApp({super.key, this.sessionStore});
-
-  final StudentSessionStore? sessionStore;
+  const EduPlatformStudentApp({super.key});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -36,22 +34,18 @@ class EduPlatformStudentApp extends StatelessWidget {
           ),
           useMaterial3: true,
         ),
-        home: StudentHomePage(sessionStore: sessionStore),
+        home: const StudentHomePage(),
       );
 }
 
 class StudentHomePage extends StatefulWidget {
-  const StudentHomePage({super.key, this.sessionStore});
-
-  final StudentSessionStore? sessionStore;
+  const StudentHomePage({super.key});
 
   @override
   State<StudentHomePage> createState() => _StudentHomePageState();
 }
 
 class _StudentHomePageState extends State<StudentHomePage> {
-  late final StudentSessionStore _sessionStore =
-      widget.sessionStore ?? StudentAuthSession.instance;
   bool _checkingSession = true;
   bool _signedIn = false;
   bool _loggingOut = false;
@@ -63,7 +57,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
   }
 
   Future<void> _restoreSession() async {
-    final signedIn = await _sessionStore.hasSession();
+    final signedIn = await StudentAuthSession.instance.hasSession();
     if (!mounted) return;
     setState(() {
       _signedIn = signedIn;
@@ -82,7 +76,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
 
   Future<void> _logout() async {
     setState(() => _loggingOut = true);
-    await _sessionStore.logout();
+    await StudentAuthSession.instance.logout();
     if (!mounted) return;
     setState(() {
       _signedIn = false;

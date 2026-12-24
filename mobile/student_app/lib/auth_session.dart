@@ -8,12 +8,7 @@ const _apiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://localhost:5001',
 );
 
-abstract interface class StudentSessionStore {
-  Future<bool> hasSession();
-  Future<void> logout();
-}
-
-class StudentAuthSession implements StudentSessionStore {
+class StudentAuthSession {
   StudentAuthSession._();
 
   static final StudentAuthSession instance = StudentAuthSession._();
