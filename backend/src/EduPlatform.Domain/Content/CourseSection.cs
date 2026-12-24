@@ -15,7 +15,7 @@ public sealed class CourseSection
     }
 
     public Guid Id { get; private set; }
-    public string Title { get; private set; }
+    public string Title { get; private set; } = null!;
     public int SortOrder { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public IReadOnlyCollection<CourseLesson> Lessons => _lessons.AsReadOnly();

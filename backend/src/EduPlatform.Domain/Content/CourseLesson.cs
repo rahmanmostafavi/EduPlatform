@@ -22,7 +22,7 @@ public sealed class CourseLesson
     }
 
     public Guid Id { get; private set; }
-    public string Title { get; private set; }
+    public string Title { get; private set; } = null!;
     public LessonContentKind ContentKind { get; private set; }
     public string? TextContent { get; private set; }
     public string? AssetReference { get; private set; }

@@ -29,7 +29,7 @@ public sealed class Course
 
     public Guid Id { get; private set; }
     public Guid OwnerTeacherId { get; private set; }
-    public string SubjectCode { get; private set; }
+    public string SubjectCode { get; private set; } = null!;
     public int GradeLevel { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }

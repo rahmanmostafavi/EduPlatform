@@ -29,10 +29,10 @@ public sealed class CourseVersion
 
     public Guid Id { get; private set; }
     public int VersionNumber { get; private set; }
-    public string SubjectCode { get; private set; }
+    public string SubjectCode { get; private set; } = null!;
     public int GradeLevel { get; private set; }
-    public string Title { get; private set; }
-    public string Description { get; private set; }
+    public string Title { get; private set; } = null!;
+    public string Description { get; private set; } = null!;
     public CourseVersionStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
