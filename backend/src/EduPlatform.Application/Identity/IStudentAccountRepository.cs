@@ -1,0 +1,13 @@
+using EduPlatform.Domain.Identity;
+
+namespace EduPlatform.Application.Identity;
+
+/// <summary>Persistence port for student accounts.</summary>
+public interface IStudentAccountRepository
+{
+    Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken);
+
+    Task AddAsync(StudentAccount account, CancellationToken cancellationToken);
+
+    Task<StudentAccount?> GetByIdAsync(Guid accountId, CancellationToken cancellationToken);
+}
