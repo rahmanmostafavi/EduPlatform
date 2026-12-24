@@ -22,6 +22,9 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
     public Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
         dbContext.StudentAccounts.SingleOrDefaultAsync(x => x.PhoneNumberE164 == phoneNumberE164, cancellationToken);
 
-    public Task UpdateAsync(StudentAccount account, CancellationToken cancellationToken) =>
-        dbContext.SaveChangesAsync(cancellationToken);
+    public async Task UpdateAsync(StudentAccount account, CancellationToken cancellationToken)
+    {
+        dbContext.Entry(account).State = EntityState.Modified;
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
 }
