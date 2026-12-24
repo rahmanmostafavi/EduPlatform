@@ -14,3 +14,5 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
 app.MapHealthChecks("/health");
 
 app.Run();
+
+public partial class Program { }
