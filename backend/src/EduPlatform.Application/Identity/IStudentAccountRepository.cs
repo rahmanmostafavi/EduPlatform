@@ -10,4 +10,8 @@ public interface IStudentAccountRepository
     Task AddAsync(StudentAccount account, CancellationToken cancellationToken);
 
     Task<StudentAccount?> GetByIdAsync(Guid accountId, CancellationToken cancellationToken);
+
+    Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken);
+
+    Task UpdateAsync(StudentAccount account, CancellationToken cancellationToken);
 }
