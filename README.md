@@ -18,7 +18,7 @@ Project documentation and the approved requirements baseline are maintained unde
 - EF Core SQL Server DbContext, repository, unique phone index, and initial schema migration added.
 - OTP engine has secure random code generation, SHA-256 code hashing in process memory, three-minute expiry, five-attempt cap, replay prevention, and 60-second resend cooldown.
 - HTTP routes for registration and phone verification are mapped and rate-limited per IP; routes fail closed with 503 until SQL Server and an SMS delivery adapter are configured.
-- API health integration tests and Domain/Application/Infrastructure unit tests are included in the solution.
-- CI is configured to restore, build, and test the full solution; execution of the latest commits remains unverified.
+- Flutter student app scaffold created with Persian-first RTL home UI for V1 Mathematics Grade 7; widget smoke test added.
+- Backend and Flutter CI workflows are configured; execution of the latest commits remains unverified.
 
-The OTP engine is single-process development groundwork only. A production SMS delivery adapter, distributed OTP storage/rate limits, session/authentication, and operational deployment remain pending. DRM offline licensing (target 180 days), capacity targets, and disaster-recovery objectives remain subject to proof-of-concept or operational testing.
+The OTP engine is single-process development groundwork only. A production SMS delivery adapter, distributed OTP storage/rate limits, session/authentication, mobile API integration, and operational deployment remain pending. DRM offline licensing (target 180 days), capacity targets, and disaster-recovery objectives remain subject to proof-of-concept or operational testing.
