@@ -168,8 +168,10 @@ public sealed class StudentSignInServiceTests
     private sealed class FakeSessionRepository : IStudentSessionRepository
     {
         public List<StudentSession> AddedSessions { get; } = [];
+        public List<ConsumedStudentRefreshToken> ConsumedTokens { get; } = [];
         public bool UpdateResult { get; init; } = true;
         public int UpdateCalls { get; private set; }
+        public int RotateWithHistoryCalls { get; private set; }
 
         public Task<bool> AddWithinDeviceLimitAsync(StudentSession session, int maximumActiveSessions,
             DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
@@ -191,6 +193,23 @@ public sealed class StudentSignInServiceTests
         {
             UpdateCalls++;
             return Task.FromResult(UpdateResult);
+        }
+
+        public Task<bool> RotateWithHistoryAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, CancellationToken cancellationToken)
+        {
+            RotateWithHistoryCalls++;
+            if (UpdateResult) ConsumedTokens.Add(consumedToken);
+            return Task.FromResult(UpdateResult);
+        }
+
+        public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
+            Task.FromResult(ConsumedTokens.SingleOrDefault(x => x.TokenHash == tokenHash));
+
+        public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        {
+            foreach (var session in AddedSessions.Where(x => x.TokenFamilyId == tokenFamilyId && x.RevokedAt == null))
+                session.Revoke(revokedAt);
+            return Task.CompletedTask;
         }
     }
 
