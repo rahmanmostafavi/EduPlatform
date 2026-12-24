@@ -17,6 +17,8 @@ public static class DependencyInjection
         services.AddDbContext<EduPlatformDbContext>(options =>
             options.UseSqlServer(sqlServerConnectionString));
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IOneTimePasswordService, InMemoryOneTimePasswordService>();
 
         return services;
     }
