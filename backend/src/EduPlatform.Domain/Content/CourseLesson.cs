@@ -2,6 +2,7 @@ namespace EduPlatform.Domain.Content;
 
 public sealed class CourseLesson
 {
+    private CourseLesson() { }
     private CourseLesson(
         Guid id,
         string title,
@@ -20,13 +21,13 @@ public sealed class CourseLesson
         CreatedAt = createdAt;
     }
 
-    public Guid Id { get; }
-    public string Title { get; }
-    public LessonContentKind ContentKind { get; }
-    public string? TextContent { get; }
-    public string? AssetReference { get; }
-    public int SortOrder { get; }
-    public DateTimeOffset CreatedAt { get; }
+    public Guid Id { get; private set; }
+    public string Title { get; private set; }
+    public LessonContentKind ContentKind { get; private set; }
+    public string? TextContent { get; private set; }
+    public string? AssetReference { get; private set; }
+    public int SortOrder { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
 
     internal static CourseLesson Create(
         Guid id,

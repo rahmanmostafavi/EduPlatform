@@ -1,10 +1,16 @@
 using EduPlatform.Domain.Identity;
+using EduPlatform.Domain.Content;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Infrastructure.Persistence;
 
 public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> options) : DbContext(options)
 {
+    public DbSet<Course> Courses => Set<Course>();
+    public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
+    public DbSet<CourseSection> CourseSections => Set<CourseSection>();
+    public DbSet<CourseLesson> CourseLessons => Set<CourseLesson>();
+
     public DbSet<StudentAccount> StudentAccounts => Set<StudentAccount>();
     public DbSet<StudentSession> StudentSessions => Set<StudentSession>();
     public DbSet<SecurityAuditEvent> SecurityAuditEvents => Set<SecurityAuditEvent>();
@@ -20,6 +26,11 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         account.HasIndex(x => x.PhoneNumberE164).IsUnique();
         account.Property(x => x.CreatedAt).IsRequired();
         account.Property(x => x.Status).HasConversion<int>().IsRequired();
+
+        modelBuilder.ApplyConfiguration(new CourseConfiguration());
+        modelBuilder.ApplyConfiguration(new CourseVersionConfiguration());
+        modelBuilder.ApplyConfiguration(new CourseSectionConfiguration());
+        modelBuilder.ApplyConfiguration(new CourseLessonConfiguration());
 
         modelBuilder.ApplyConfiguration(new StudentSessionConfiguration());
         modelBuilder.ApplyConfiguration(new SecurityAuditEventConfiguration());

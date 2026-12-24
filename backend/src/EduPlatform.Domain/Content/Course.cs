@@ -8,6 +8,8 @@ public sealed class Course
 {
     private readonly List<CourseVersion> _versions = [];
 
+    private Course() { }
+
     private Course(
         Guid id,
         Guid ownerTeacherId,
@@ -25,11 +27,11 @@ public sealed class Course
         _versions.Add(initialVersion);
     }
 
-    public Guid Id { get; }
-    public Guid OwnerTeacherId { get; }
+    public Guid Id { get; private set; }
+    public Guid OwnerTeacherId { get; private set; }
     public string SubjectCode { get; private set; }
     public int GradeLevel { get; private set; }
-    public DateTimeOffset CreatedAt { get; }
+    public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public Guid? CurrentPublishedVersionId { get; private set; }
     public bool IsArchived { get; private set; }

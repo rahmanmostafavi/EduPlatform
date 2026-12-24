@@ -4,6 +4,8 @@ public sealed class CourseSection
 {
     private readonly List<CourseLesson> _lessons = [];
 
+    private CourseSection() { }
+
     private CourseSection(Guid id, string title, int sortOrder, DateTimeOffset createdAt)
     {
         Id = id;
@@ -12,10 +14,10 @@ public sealed class CourseSection
         CreatedAt = createdAt;
     }
 
-    public Guid Id { get; }
-    public string Title { get; }
-    public int SortOrder { get; }
-    public DateTimeOffset CreatedAt { get; }
+    public Guid Id { get; private set; }
+    public string Title { get; private set; }
+    public int SortOrder { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
     public IReadOnlyCollection<CourseLesson> Lessons => _lessons.AsReadOnly();
 
     internal static CourseSection Create(Guid id, string title, int sortOrder, DateTimeOffset now) =>

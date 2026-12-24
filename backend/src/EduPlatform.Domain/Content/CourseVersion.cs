@@ -5,6 +5,8 @@ public sealed class CourseVersion
 {
     private readonly List<CourseSection> _sections = [];
 
+    private CourseVersion() { }
+
     private CourseVersion(
         Guid id,
         int versionNumber,
@@ -25,14 +27,14 @@ public sealed class CourseVersion
         Status = CourseVersionStatus.Draft;
     }
 
-    public Guid Id { get; }
-    public int VersionNumber { get; }
+    public Guid Id { get; private set; }
+    public int VersionNumber { get; private set; }
     public string SubjectCode { get; private set; }
     public int GradeLevel { get; private set; }
     public string Title { get; private set; }
     public string Description { get; private set; }
     public CourseVersionStatus Status { get; private set; }
-    public DateTimeOffset CreatedAt { get; }
+    public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset? SubmittedAt { get; private set; }
     public DateTimeOffset? ReviewedAt { get; private set; }
