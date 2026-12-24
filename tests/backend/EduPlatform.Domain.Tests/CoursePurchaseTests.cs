@@ -114,7 +114,7 @@ public sealed class CoursePurchaseTests
         var purchase = Create();
 
         Assert.Throws<InvalidOperationException>(() =>
-            purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 899_999, 20_000, CreatedAt));
+            purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", "IRR", 899_999, 20_000, CreatedAt));
         Assert.Equal(CoursePurchaseStatus.PendingPayment, purchase.Status);
         Assert.False(purchase.GrantsCourseEntitlement);
     }
