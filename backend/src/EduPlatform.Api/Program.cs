@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
 using EduPlatform.Api.Identity;
+using EduPlatform.Api.Catalog;
 using EduPlatform.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -82,6 +83,7 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
 
 app.MapHealthChecks("/health");
 app.MapIdentityEndpoints();
+app.MapCatalogEndpoints();
 
 app.Run();
 
