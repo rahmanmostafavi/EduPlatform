@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<RegisterStudentAccountService>();
         services.AddScoped<VerifyStudentPhoneService>();
         services.AddScoped<StudentSessionService>();
+        services.AddScoped<StudentSignInService>();
 
         return services;
     }
