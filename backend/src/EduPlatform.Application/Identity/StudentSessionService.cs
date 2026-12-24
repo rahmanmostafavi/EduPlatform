@@ -71,7 +71,8 @@ public sealed class StudentSessionService(
 
         var replacementToken = CreateOpaqueToken();
         session.RotateRefreshToken(currentHash, HashToken(replacementToken), now, InactivityLimit);
-        await sessionRepository.UpdateAsync(session, cancellationToken);
+        if (!await sessionRepository.UpdateAsync(session, cancellationToken))
+            return null;
 
         return new RotatedStudentSession(session.Id, session.StudentAccountId, replacementToken, session.RefreshTokenExpiresAt);
     }
