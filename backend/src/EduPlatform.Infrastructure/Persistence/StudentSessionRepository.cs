@@ -50,6 +50,15 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
             x => x.RefreshTokenHash == refreshTokenHash,
             cancellationToken);
 
+    public async Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+    {
+        var session = await dbContext.StudentSessions.SingleOrDefaultAsync(x => x.Id == sessionId, cancellationToken);
+        if (session is null) return;
+
+        session.Revoke(revokedAt);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task UpdateAsync(StudentSession session, CancellationToken cancellationToken)
     {
         dbContext.StudentSessions.Update(session);
