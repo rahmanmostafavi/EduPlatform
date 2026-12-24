@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
@@ -33,5 +34,25 @@ public sealed class SmokeTests : IClassFixture<WebApplicationFactory<Program>>
         var response = await _client.GetAsync("/health");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RegistrationEndpointFailsClosedWhenIdentityIsNotConfigured()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/identity/register",
+            new { phoneNumberE164 = "+989123456789" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PhoneVerificationEndpointFailsClosedWhenIdentityIsNotConfigured()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/identity/verify-phone",
+            new { phoneNumberE164 = "+989123456789", code = "123456" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 }
