@@ -15,6 +15,8 @@ const apiBaseUrl = String.fromEnvironment(
 
 void main() => runApp(const EduPlatformStudentApp());
 
+Future<bool> _defaultHasSession() => StudentAuthSession.instance.hasSession();
+
 class EduPlatformStudentApp extends StatelessWidget {
   const EduPlatformStudentApp({super.key});
 
@@ -40,7 +42,9 @@ class EduPlatformStudentApp extends StatelessWidget {
 }
 
 class StudentHomePage extends StatefulWidget {
-  const StudentHomePage({super.key});
+  const StudentHomePage({super.key, this.hasSession = _defaultHasSession});
+
+  final Future<bool> Function() hasSession;
 
   @override
   State<StudentHomePage> createState() => _StudentHomePageState();
@@ -58,7 +62,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
   }
 
   Future<void> _restoreSession() async {
-    final signedIn = await StudentAuthSession.instance.hasSession();
+    final signedIn = await widget.hasSession();
     if (!mounted) return;
     setState(() {
       _signedIn = signedIn;
