@@ -1,11 +1,13 @@
 using EduPlatform.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
+using EduPlatform.Infrastructure.Persistence;
 
 namespace EduPlatform.Infrastructure.Persistence;
 
 public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> options) : DbContext(options)
 {
     public DbSet<StudentAccount> StudentAccounts => Set<StudentAccount>();
+    public DbSet<StudentSession> StudentSessions => Set<StudentSession>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -17,5 +19,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         account.HasIndex(x => x.PhoneNumberE164).IsUnique();
         account.Property(x => x.CreatedAt).IsRequired();
         account.Property(x => x.Status).HasConversion<int>().IsRequired();
+
+        modelBuilder.ApplyConfiguration(new StudentSessionConfiguration());
     }
 }
