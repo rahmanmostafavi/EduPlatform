@@ -78,7 +78,8 @@ public sealed class StudentSignInServiceTests
         var sessions = new FakeSessionRepository();
         var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldToken)));
-        var session = StudentSession.Create(account.Id, hash, now, now.AddDays(30));
+        var currentHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("current-refresh-token-after-rotation")));
+        var session = StudentSession.Create(account.Id, currentHash, now, now.AddDays(30));
         sessions.AddedSessions.Add(session);
         sessions.ConsumedTokens.Add(new ConsumedStudentRefreshToken(hash, session.Id, session.TokenFamilyId, account.Id, now, now.AddDays(30)));
         var audit = new FakeAuditRepository();
