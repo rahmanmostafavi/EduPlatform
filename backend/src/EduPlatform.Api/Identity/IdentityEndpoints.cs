@@ -13,7 +13,7 @@ public static class IdentityEndpoints
         group.MapPost("/register", async Task<IResult> (
             RegisterStudentRequest request,
             IServiceProvider services,
-            ILogger<IdentityEndpoints> logger,
+            ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
             if (services.GetService<IStudentAccountRepository>() is null ||
@@ -24,6 +24,7 @@ public static class IdentityEndpoints
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
+            var logger = loggerFactory.CreateLogger("EduPlatform.Api.Identity.IdentityEndpoints");
             var service = services.GetRequiredService<RegisterStudentAccountService>();
             try
             {
