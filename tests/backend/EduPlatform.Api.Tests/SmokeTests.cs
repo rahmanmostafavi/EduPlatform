@@ -57,6 +57,16 @@ public sealed class SmokeTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task SessionLogoutFailsClosedWhenIdentityIsNotConfigured()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/identity/session/logout",
+            new { refreshToken = "opaque-refresh-token" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
     public async Task RegistrationEndpointFailsClosedWhenIdentityIsNotConfigured()
     {
         var response = await _client.PostAsJsonAsync(
