@@ -59,9 +59,17 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task UpdateAsync(StudentSession session, CancellationToken cancellationToken)
+    public async Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken)
     {
-        dbContext.StudentSessions.Update(session);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            // The entity is already tracked from the refresh-token lookup.
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
     }
 }
