@@ -8,6 +8,7 @@ Documentation baseline is being transferred and expanded in this repository.
 - Traceability Matrix
 - Risk & Dependency Register
 - Architecture Decision Records
+  - [ADR-003: Passwordless Authentication and Session Security](architecture/ADR-003-auth-session-security.md)
 - Test Strategy
 - Change Management
 - V1 Scope and Release Gates
