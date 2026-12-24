@@ -56,7 +56,7 @@ public sealed class StudentSignInServiceTests
         var otp = new FakeOtpService { VerificationResult = true };
         var sessions = new FakeSessionRepository();
         var clock = new FixedTimeProvider(DateTimeOffset.UtcNow);
-        var signIn = new StudentSignInService(accounts, otp, new StudentSessionService(accounts, sessions, clock));
+        var signIn = new StudentSignInService(accounts, otp, new StudentSessionService(accounts, sessions, new FakeAuditRepository(), clock));
 
         var result = await signIn.SignInAsync("09123456789", "12345", null, CancellationToken.None);
 
