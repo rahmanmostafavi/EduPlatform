@@ -1,0 +1,23 @@
+using EduPlatform.Application.Identity;
+using EduPlatform.Infrastructure.Identity;
+using EduPlatform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace EduPlatform.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddEduPlatformInfrastructure(
+        this IServiceCollection services,
+        string sqlServerConnectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sqlServerConnectionString);
+
+        services.AddDbContext<EduPlatformDbContext>(options =>
+            options.UseSqlServer(sqlServerConnectionString));
+        services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
+
+        return services;
+    }
+}
