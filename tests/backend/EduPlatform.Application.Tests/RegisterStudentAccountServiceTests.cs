@@ -39,9 +39,41 @@ public sealed class RegisterStudentAccountServiceTests
         Assert.Null(otp.RequestedPhoneNumber);
     }
 
+    [Fact]
+    public async Task VerifyPhoneActivatesPendingAccountAfterValidOtp()
+    {
+        var repository = new FakeStudentAccountRepository();
+        var account = StudentAccount.Create(PhoneNumber, FixedNow);
+        repository.Accounts.Add(account);
+        var otp = new FakeOneTimePasswordService { VerifyResult = true };
+        var service = new VerifyStudentPhoneService(repository, otp);
+
+        var result = await service.VerifyAsync(PhoneNumber, "123456", CancellationToken.None);
+
+        Assert.True(result);
+        Assert.Equal(StudentAccountStatus.Active, account.Status);
+        Assert.Equal(1, repository.UpdateCalls);
+    }
+
+    [Fact]
+    public async Task VerifyPhoneKeepsAccountPendingForInvalidOtp()
+    {
+        var repository = new FakeStudentAccountRepository();
+        var account = StudentAccount.Create(PhoneNumber, FixedNow);
+        repository.Accounts.Add(account);
+        var service = new VerifyStudentPhoneService(repository, new FakeOneTimePasswordService());
+
+        var result = await service.VerifyAsync(PhoneNumber, "wrong", CancellationToken.None);
+
+        Assert.False(result);
+        Assert.Equal(StudentAccountStatus.PendingVerification, account.Status);
+        Assert.Equal(0, repository.UpdateCalls);
+    }
+
     private sealed class FakeStudentAccountRepository : IStudentAccountRepository
     {
         public bool PhoneAlreadyExists { get; init; }
+        public int UpdateCalls { get; private set; }
         public List<StudentAccount> Accounts { get; } = [];
 
         public Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
@@ -55,11 +87,21 @@ public sealed class RegisterStudentAccountServiceTests
 
         public Task<StudentAccount?> GetByIdAsync(Guid accountId, CancellationToken cancellationToken) =>
             Task.FromResult(Accounts.SingleOrDefault(account => account.Id == accountId));
+
+        public Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
+            Task.FromResult(Accounts.SingleOrDefault(account => account.PhoneNumberE164 == phoneNumberE164));
+
+        public Task UpdateAsync(StudentAccount account, CancellationToken cancellationToken)
+        {
+            UpdateCalls++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeOneTimePasswordService : IOneTimePasswordService
     {
         public string? RequestedPhoneNumber { get; private set; }
+        public bool VerifyResult { get; init; }
 
         public Task RequestCodeAsync(string phoneNumberE164, CancellationToken cancellationToken)
         {
@@ -68,7 +110,7 @@ public sealed class RegisterStudentAccountServiceTests
         }
 
         public Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, CancellationToken cancellationToken) =>
-            Task.FromResult(false);
+            Task.FromResult(VerifyResult);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
