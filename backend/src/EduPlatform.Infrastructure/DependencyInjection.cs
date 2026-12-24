@@ -18,6 +18,7 @@ public static class DependencyInjection
             options.UseSqlServer(sqlServerConnectionString));
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
+        services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IOneTimePasswordService, InMemoryOneTimePasswordService>();
         services.AddScoped<RegisterStudentAccountService>();
