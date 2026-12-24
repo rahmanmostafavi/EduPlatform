@@ -37,6 +37,26 @@ public sealed class SmokeTests : IClassFixture<WebApplicationFactory<Program>>
     }
 
     [Fact]
+    public async Task SignInRequestFailsClosedWhenIdentityIsNotConfigured()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/identity/sign-in/request-code",
+            new { phoneNumberE164 = "+989123456789" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SignInVerificationFailsClosedWhenIdentityIsNotConfigured()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/identity/sign-in/verify-code",
+            new { phoneNumberE164 = "+989123456789", code = "123456", deviceLabel = "Android" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
     public async Task RegistrationEndpointFailsClosedWhenIdentityIsNotConfigured()
     {
         var response = await _client.PostAsJsonAsync(
