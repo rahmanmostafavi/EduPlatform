@@ -16,7 +16,7 @@ public sealed class RegisterStudentAccountService(
 
         if (await accountRepository.ExistsByPhoneNumberAsync(phoneNumberE164, cancellationToken))
         {
-            throw new InvalidOperationException("An account already exists for this phone number.");
+            throw new DuplicateStudentPhoneException();
         }
 
         await accountRepository.AddAsync(account, cancellationToken);
