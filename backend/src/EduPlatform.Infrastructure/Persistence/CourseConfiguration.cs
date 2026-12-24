@@ -19,7 +19,7 @@ public sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
         entity.Property(x => x.IsArchived).IsRequired();
         entity.HasIndex(x => new { x.IsArchived, x.GradeLevel, x.SubjectCode });
         entity.HasMany(x => x.Versions).WithOne().HasForeignKey("CourseId").OnDelete(DeleteBehavior.Restrict);
-        entity.Navigation("_versions").UsePropertyAccessMode(PropertyAccessMode.Field);
+        entity.Navigation(x => x.Versions).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 
@@ -42,7 +42,7 @@ public sealed class CourseVersionConfiguration : IEntityTypeConfiguration<Course
         entity.HasIndex("CourseId", nameof(CourseVersion.VersionNumber)).IsUnique();
         entity.HasIndex("CourseId", nameof(CourseVersion.Status));
         entity.HasMany(x => x.Sections).WithOne().HasForeignKey("CourseVersionId").OnDelete(DeleteBehavior.Restrict);
-        entity.Navigation("_sections").UsePropertyAccessMode(PropertyAccessMode.Field);
+        entity.Navigation(x => x.Sections).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 
@@ -58,7 +58,7 @@ public sealed class CourseSectionConfiguration : IEntityTypeConfiguration<Course
         entity.Property(x => x.CreatedAt).IsRequired();
         entity.HasIndex("CourseVersionId", nameof(CourseSection.SortOrder)).IsUnique();
         entity.HasMany(x => x.Lessons).WithOne().HasForeignKey("CourseSectionId").OnDelete(DeleteBehavior.Restrict);
-        entity.Navigation("_lessons").UsePropertyAccessMode(PropertyAccessMode.Field);
+        entity.Navigation(x => x.Lessons).UsePropertyAccessMode(PropertyAccessMode.Field);
     }
 }
 
