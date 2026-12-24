@@ -1,0 +1,21 @@
+using EduPlatform.Application.Identity;
+using EduPlatform.Domain.Identity;
+using EduPlatform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduPlatform.Infrastructure.Identity;
+
+public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : IStudentAccountRepository
+{
+    public Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
+        dbContext.StudentAccounts.AnyAsync(x => x.PhoneNumberE164 == phoneNumberE164, cancellationToken);
+
+    public async Task AddAsync(StudentAccount account, CancellationToken cancellationToken)
+    {
+        await dbContext.StudentAccounts.AddAsync(account, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public Task<StudentAccount?> GetByIdAsync(Guid accountId, CancellationToken cancellationToken) =>
+        dbContext.StudentAccounts.SingleOrDefaultAsync(x => x.Id == accountId, cancellationToken);
+}
