@@ -1,4 +1,6 @@
 using EduPlatform.Application.Identity;
+using System.Security.Cryptography;
+using System.Text;
 using EduPlatform.Domain.Identity;
 using Xunit;
 
@@ -26,6 +28,25 @@ public sealed class StudentSignInServiceTests
         Assert.Equal(clock.GetUtcNow().AddDays(30), result.ExpiresAt);
         Assert.Single(sessions.AddedSessions);
         Assert.Equal(1, otp.VerifyCalls);
+    }
+
+    [Fact]
+    public async Task RotateReturnsNullWhenConcurrentPersistenceUpdateLosesRace()
+    {
+        const string oldRefreshToken = "old-refresh-token-for-concurrency-test";
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow);
+        account.VerifyPhone();
+        var accounts = new FakeAccountRepository(account);
+        var sessions = new FakeSessionRepository { UpdateResult = false };
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldRefreshToken)));
+        sessions.AddedSessions.Add(StudentSession.Create(account.Id, tokenHash, now, now.AddDays(30)));
+        var service = new StudentSessionService(accounts, sessions, new FixedTimeProvider(now));
+
+        var result = await service.RotateAsync(oldRefreshToken, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal(1, sessions.UpdateCalls);
     }
 
     [Fact]
@@ -94,6 +115,8 @@ public sealed class StudentSignInServiceTests
     private sealed class FakeSessionRepository : IStudentSessionRepository
     {
         public List<StudentSession> AddedSessions { get; } = [];
+        public bool UpdateResult { get; init; } = true;
+        public int UpdateCalls { get; private set; }
 
         public Task<bool> AddWithinDeviceLimitAsync(StudentSession session, int maximumActiveSessions,
             DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
@@ -111,7 +134,11 @@ public sealed class StudentSignInServiceTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken)
+        {
+            UpdateCalls++;
+            return Task.FromResult(UpdateResult);
+        }
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
