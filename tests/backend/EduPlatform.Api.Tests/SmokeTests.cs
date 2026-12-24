@@ -1,12 +1,39 @@
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
 
-public sealed class SmokeTests
+public sealed class SmokeTests : IClassFixture<WebApplicationFactory<Program>>
 {
-    [Fact]
-    public void BaselineIsInitialized()
+    private readonly HttpClient _client;
+
+    public SmokeTests(WebApplicationFactory<Program> factory)
     {
-        Assert.Equal("EduPlatform", "EduPlatform");
+        _client = factory.CreateClient();
     }
+
+    [Fact]
+    public async Task VersionedHealthEndpointReturnsHealthyPayload()
+    {
+        var response = await _client.GetAsync("/api/v1/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var payload = await response.Content.ReadFromJsonAsync<HealthPayload>();
+        Assert.NotNull(payload);
+        Assert.Equal("healthy", payload.Status);
+        Assert.Equal("EduPlatform.Api", payload.Service);
+        Assert.Equal("0.1.0", payload.Version);
+    }
+
+    [Fact]
+    public async Task FrameworkHealthEndpointReturnsSuccess()
+    {
+        var response = await _client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private sealed record HealthPayload(string Status, string Service, string Version);
 }
