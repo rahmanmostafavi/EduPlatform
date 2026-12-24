@@ -102,15 +102,26 @@ public static class IdentityEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
-            if (services.GetService<IOneTimePasswordDelivery>() is null)
-                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (services.GetService<IOneTimePasswordDelivery>() is null ||
+                services.GetService<AccessTokenIssuer>() is null)
+                return Results.Problem(title: "Identity service or access-token signing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
             var session = await services.GetRequiredService<StudentSignInService>()
                 .SignInAsync(request.PhoneNumberE164, request.Code, request.DeviceLabel, cancellationToken);
 
-            return session is null
-                ? Results.Unauthorized()
-                : Results.Ok(new { session.SessionId, session.RefreshToken, session.ExpiresAt });
+            if (session is null)
+                return Results.Unauthorized();
+
+            var accessToken = services.GetRequiredService<AccessTokenIssuer>()
+                .Issue(session.AccountId, session.SessionId);
+            return Results.Ok(new
+            {
+                session.SessionId,
+                session.RefreshToken,
+                refreshTokenExpiresAt = session.ExpiresAt,
+                accessToken = accessToken.Token,
+                accessTokenExpiresAt = accessToken.ExpiresAt
+            });
         }).RequireRateLimiting("identity-otp");
 
         group.MapPost("/session/refresh", async Task<IResult> (
@@ -118,11 +129,25 @@ public static class IdentityEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
+            if (services.GetService<AccessTokenIssuer>() is null)
+                return Results.Problem(title: "Access-token signing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
             var rotated = await services.GetRequiredService<StudentSessionService>()
                 .RotateAsync(request.RefreshToken, cancellationToken);
-            return rotated is null
-                ? Results.Unauthorized()
-                : Results.Ok(new { rotated.SessionId, rotated.StudentAccountId, rotated.RefreshToken, rotated.ExpiresAt });
+            if (rotated is null)
+                return Results.Unauthorized();
+
+            var accessToken = services.GetRequiredService<AccessTokenIssuer>()
+                .Issue(rotated.StudentAccountId, rotated.SessionId);
+            return Results.Ok(new
+            {
+                rotated.SessionId,
+                rotated.StudentAccountId,
+                rotated.RefreshToken,
+                refreshTokenExpiresAt = rotated.ExpiresAt,
+                accessToken = accessToken.Token,
+                accessTokenExpiresAt = accessToken.ExpiresAt
+            });
         }).RequireRateLimiting("identity-otp");
 
         group.MapPost("/session/logout", async Task<IResult> (
