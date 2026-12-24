@@ -18,5 +18,5 @@ public interface IStudentSessionRepository
 
     Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken);
 
-    Task UpdateAsync(StudentSession session, CancellationToken cancellationToken);
+    Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken);
 }
