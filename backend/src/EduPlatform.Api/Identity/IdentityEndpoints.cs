@@ -1,0 +1,81 @@
+using EduPlatform.Application.Identity;
+using Microsoft.AspNetCore.RateLimiting;
+
+namespace EduPlatform.Api.Identity;
+
+public static class IdentityEndpoints
+{
+    public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/v1/identity").WithTags("Identity");
+
+        group.MapPost("/register", async (
+            RegisterStudentRequest request,
+            IServiceProvider services,
+            ILogger<IdentityEndpoints> logger,
+            CancellationToken cancellationToken) =>
+        {
+            if (services.GetService<IStudentAccountRepository>() is null ||
+                services.GetService<IOneTimePasswordDelivery>() is null)
+            {
+                return Results.Problem(
+                    title: "Identity service is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var service = services.GetRequiredService<RegisterStudentAccountService>();
+            try
+            {
+                var result = await service.RegisterAsync(request.PhoneNumberE164, cancellationToken);
+                return Results.Accepted(value: new { result.AccountId, status = result.Status.ToString() });
+            }
+            catch (ArgumentException)
+            {
+                return Results.BadRequest(new { message = "Enter a valid Iranian mobile number." });
+            }
+            catch (DuplicateStudentPhoneException)
+            {
+                return Results.Conflict(new { message = "Registration cannot be completed for this phone number." });
+            }
+            catch (OtpRequestThrottledException)
+            {
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(exception, "Student registration request failed.");
+                return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
+                    title: "Registration could not be completed.");
+            }
+        }).RequireRateLimiting("identity-otp");
+
+        group.MapPost("/verify-phone", async (
+            VerifyStudentPhoneRequest request,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (services.GetService<IStudentAccountRepository>() is null ||
+                services.GetService<IOneTimePasswordDelivery>() is null)
+            {
+                return Results.Problem(
+                    title: "Identity service is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var service = services.GetRequiredService<VerifyStudentPhoneService>();
+            var verified = await service.VerifyAsync(
+                request.PhoneNumberE164,
+                request.Code,
+                cancellationToken);
+
+            return verified
+                ? Results.Ok(new { verified = true, status = "Active" })
+                : Results.BadRequest(new { verified = false, message = "The verification code or account is invalid." });
+        }).RequireRateLimiting("identity-otp");
+
+        return endpoints;
+    }
+
+    public sealed record RegisterStudentRequest(string PhoneNumberE164);
+    public sealed record VerifyStudentPhoneRequest(string PhoneNumberE164, string Code);
+}
