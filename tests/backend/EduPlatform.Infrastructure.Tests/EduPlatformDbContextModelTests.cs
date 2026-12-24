@@ -74,6 +74,11 @@ public sealed class EduPlatformDbContextModelTests
         var transactionIndex = Assert.Single(entity.GetIndexes(), index => index.Properties.Any(property => property.Name == nameof(CoursePurchase.ProviderTransactionReference)));
         Assert.True(transactionIndex.IsUnique);
         Assert.NotNull(transactionIndex.GetFilter());
+        var openPurchaseIndex = Assert.Single(entity.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { nameof(CoursePurchase.StudentAccountId), nameof(CoursePurchase.CourseVersionId) }));
+        Assert.True(openPurchaseIndex.IsUnique);
+        Assert.Equal("[Status] IN (1, 2)", openPurchaseIndex.GetFilter());
         Assert.Contains(entity.GetForeignKeys(), foreignKey => foreignKey.Properties.Any(property => property.Name == nameof(CoursePurchase.StudentAccountId)) && foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
         Assert.Contains(entity.GetForeignKeys(), foreignKey => foreignKey.Properties.Any(property => property.Name == nameof(CoursePurchase.CourseId)) && foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
         Assert.Contains(entity.GetForeignKeys(), foreignKey => foreignKey.Properties.Any(property => property.Name == nameof(CoursePurchase.CourseVersionId)) && foreignKey.DeleteBehavior == DeleteBehavior.Restrict);

@@ -31,6 +31,9 @@ public sealed class CoursePurchaseConfiguration : IEntityTypeConfiguration<Cours
 
         entity.HasIndex(x => new { x.StudentAccountId, x.CreatedAt });
         entity.HasIndex(x => new { x.CourseId, x.CourseVersionId });
+        entity.HasIndex(x => new { x.StudentAccountId, x.CourseVersionId })
+            .IsUnique()
+            .HasFilter("[Status] IN (1, 2)");
         entity.HasIndex(x => new { x.PaymentProviderCode, x.ProviderTransactionReference })
             .IsUnique()
             .HasFilter("[PaymentProviderCode] IS NOT NULL AND [ProviderTransactionReference] IS NOT NULL");
