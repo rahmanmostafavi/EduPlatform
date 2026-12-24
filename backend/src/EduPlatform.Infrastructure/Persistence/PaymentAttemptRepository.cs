@@ -30,4 +30,9 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
         var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,ct) ?? throw new KeyNotFoundException("Payment attempt not found.");
         attempt.MarkInitiated(result.ProviderPaymentReference,result.RedirectUri,initiatedAt,result.ExpiresAt); await db.SaveChangesAsync(ct);
     }
+    public async Task MarkFailedAsync(Guid attemptId,string failureCode,DateTimeOffset failedAt,CancellationToken ct)
+    {
+        var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,ct) ?? throw new KeyNotFoundException("Payment attempt not found.");
+        attempt.MarkFailed(failureCode,failedAt); await db.SaveChangesAsync(ct);
+    }
 }

@@ -9,6 +9,7 @@ public sealed class StartCoursePaymentService(IPaymentAttemptRepository attempts
         if(authenticatedStudentId==Guid.Empty) throw new ArgumentException("Authenticated student required.",nameof(authenticatedStudentId));
         if(purchaseId==Guid.Empty) throw new ArgumentException("Purchase required.",nameof(purchaseId));
         ArgumentException.ThrowIfNullOrWhiteSpace(providerCode); ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        ArgumentNullException.ThrowIfNull(callbackUri);
         if(!callbackUri.IsAbsoluteUri || callbackUri.Scheme!=Uri.UriSchemeHttps) throw new ArgumentException("Callback must use HTTPS.",nameof(callbackUri));
         var provider=providerCode.Trim().ToLowerInvariant(); var gateway=gateways.Resolve(provider);
         if(gateway.ProviderCode!=provider) throw new InvalidOperationException("Gateway mismatch.");
@@ -17,9 +18,18 @@ public sealed class StartCoursePaymentService(IPaymentAttemptRepository attempts
         if(context.Attempt.Status==PaymentAttemptStatus.Pending && context.Attempt.RedirectUrl is not null && context.Attempt.ProviderPaymentReference is not null)
             return new PaymentInitiationResult(context.Attempt.ProviderPaymentReference,new Uri(context.Attempt.RedirectUrl),context.Attempt.ExpiresAt);
         var request=new PaymentInitiationRequest(purchaseId,context.Amount,context.CurrencyCode,context.Description,callbackUri,context.Attempt.IdempotencyKey);
-        // If the network outcome is ambiguous, leave the durable attempt Initiating. Retrying the same
-        // key lets a provider with idempotency support return the original checkout instead of charging twice.
-        var result=await gateway.InitiateAsync(request,ct);
+        // Only an explicit provider rejection is definitive. Network errors, timeouts and cancellation
+        // remain Initiating because the provider may have created a checkout despite the lost response.
+        PaymentInitiationResult result;
+        try
+        {
+            result=await gateway.InitiateAsync(request,ct);
+        }
+        catch(PaymentGatewayRejectedException rejected)
+        {
+            await attempts.MarkFailedAsync(context.Attempt.Id,rejected.FailureCode,clock.GetUtcNow(),ct);
+            throw;
+        }
         await attempts.MarkInitiatedAsync(context.Attempt.Id,result,clock.GetUtcNow(),ct);
         return result;
     }
