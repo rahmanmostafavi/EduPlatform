@@ -44,7 +44,7 @@ public sealed class StudentSessionService(
             InactivityLimit,
             cancellationToken);
 
-        return added ? new CreatedStudentSession(session.Id, rawToken, session.RefreshTokenExpiresAt) : null;
+        return added ? new CreatedStudentSession(session.Id, studentAccountId, rawToken, session.RefreshTokenExpiresAt) : null;
     }
 
     public async Task<RotatedStudentSession?> RotateAsync(
@@ -104,6 +104,7 @@ public sealed class StudentSessionService(
 
 public sealed record CreatedStudentSession(
     Guid SessionId,
+    Guid AccountId,
     string RefreshToken,
     DateTimeOffset ExpiresAt);
 
