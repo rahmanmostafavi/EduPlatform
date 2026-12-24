@@ -1,6 +1,5 @@
 namespace EduPlatform.Domain.Commerce;
 
-/// <summary>Durable checkout session, separate from the immutable purchase snapshot.</summary>
 public sealed class PaymentAttempt
 {
     private PaymentAttempt() { }
@@ -29,14 +28,20 @@ public sealed class PaymentAttempt
         if (expires<=created) throw new ArgumentOutOfRangeException(nameof(expires));
         return new PaymentAttempt(Guid.NewGuid(),purchaseId,p,k,created,expires);
     }
-    public void MarkInitiated(string reference, Uri redirect, DateTimeOffset at)
+
+    public void MarkInitiated(string reference, Uri redirect, DateTimeOffset at, DateTimeOffset? providerExpiresAt = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(reference); ArgumentNullException.ThrowIfNull(redirect);
         if (reference.Trim().Length>200) throw new ArgumentException("Provider reference is too long.",nameof(reference));
         if (!redirect.IsAbsoluteUri || redirect.Scheme!=Uri.UriSchemeHttps) throw new ArgumentException("Redirect must use HTTPS.",nameof(redirect));
-        if (Status==PaymentAttemptStatus.Pending && ProviderPaymentReference==reference.Trim() && RedirectUrl==redirect.AbsoluteUri) return;
+        if (providerExpiresAt is not null && providerExpiresAt <= at)
+            throw new ArgumentOutOfRangeException(nameof(providerExpiresAt), "Provider checkout expiry must be in the future.");
+        if (Status==PaymentAttemptStatus.Pending && ProviderPaymentReference==reference.Trim() && RedirectUrl==redirect.AbsoluteUri &&
+            (providerExpiresAt is null || ExpiresAt==providerExpiresAt.Value)) return;
         if (Status!=PaymentAttemptStatus.Initiating) throw new InvalidOperationException("Attempt is not initiating.");
-        ProviderPaymentReference=reference.Trim(); RedirectUrl=redirect.AbsoluteUri; InitiatedAt=at; Status=PaymentAttemptStatus.Pending;
+        ProviderPaymentReference=reference.Trim(); RedirectUrl=redirect.AbsoluteUri; InitiatedAt=at;
+        if (providerExpiresAt is not null) ExpiresAt=providerExpiresAt.Value;
+        Status=PaymentAttemptStatus.Pending;
     }
     public void MarkFailed(string code, DateTimeOffset at)
     {

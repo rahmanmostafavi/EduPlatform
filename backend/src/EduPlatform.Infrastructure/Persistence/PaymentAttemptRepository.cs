@@ -3,7 +3,6 @@ using EduPlatform.Domain.Commerce;
 using Microsoft.EntityFrameworkCore;
 namespace EduPlatform.Infrastructure.Persistence;
 
-/// <summary>Persists an attempt before calling the provider and reuses matching idempotency keys.</summary>
 public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPaymentAttemptRepository
 {
     public async Task<PaymentAttemptStartContext> BeginAsync(Guid purchaseId,Guid studentId,string providerCode,string idempotencyKey,DateTimeOffset createdAt,DateTimeOffset expiresAt,CancellationToken ct)
@@ -29,6 +28,6 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
     {
         ArgumentNullException.ThrowIfNull(result);
         var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,ct) ?? throw new KeyNotFoundException("Payment attempt not found.");
-        attempt.MarkInitiated(result.ProviderPaymentReference,result.RedirectUri,initiatedAt); await db.SaveChangesAsync(ct);
+        attempt.MarkInitiated(result.ProviderPaymentReference,result.RedirectUri,initiatedAt,result.ExpiresAt); await db.SaveChangesAsync(ct);
     }
 }
