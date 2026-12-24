@@ -9,8 +9,8 @@ public sealed class StudentSignInService(
     IOneTimePasswordService otpService,
     StudentSessionService sessionService)
 {
-    private static readonly Regex IranianMobilePattern = new("^\\\\+989\\\\d{9}$", RegexOptions.CultureInvariant);
-    private static readonly Regex OtpPattern = new("^\\\\d{6}$", RegexOptions.CultureInvariant);
+    private static readonly Regex IranianMobilePattern = new("^\\+989\\d{9}$", RegexOptions.CultureInvariant);
+    private static readonly Regex OtpPattern = new("^\\d{6}$", RegexOptions.CultureInvariant);
 
     public async Task RequestCodeAsync(string phoneNumberE164, CancellationToken cancellationToken)
     {
