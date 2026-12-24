@@ -30,7 +30,7 @@ public sealed class InMemoryOneTimePasswordService(
             if (_entries.TryGetValue(phoneNumberE164, out var existing) &&
                 now - existing.CreatedAt < RequestCooldown)
             {
-                throw new InvalidOperationException("An OTP was requested recently. Please wait before requesting another.");
+                throw new OtpRequestThrottledException();
             }
 
             var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
