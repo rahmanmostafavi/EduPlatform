@@ -15,7 +15,6 @@ public sealed class RegisterStudentAccountServiceTests
         var repository = new FakeStudentAccountRepository();
         var otp = new FakeOneTimePasswordService();
         var service = new RegisterStudentAccountService(repository, otp, new FixedTimeProvider(FixedNow));
-
         var result = await service.RegisterAsync(PhoneNumber, CancellationToken.None);
 
         var account = Assert.Single(repository.Accounts);
@@ -32,7 +31,7 @@ public sealed class RegisterStudentAccountServiceTests
         var otp = new FakeOneTimePasswordService();
         var service = new RegisterStudentAccountService(repository, otp, new FixedTimeProvider(FixedNow));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<DuplicateStudentPhoneException>(
             () => service.RegisterAsync(PhoneNumber, CancellationToken.None));
 
         Assert.Empty(repository.Accounts);
