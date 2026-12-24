@@ -10,6 +10,8 @@ public sealed class ConfirmCoursePaymentService(IPaymentGatewayResolver gateways
         var context=await attempts.GetForVerificationAsync(attemptId,cancellationToken);
         if(context.Status is not (EduPlatform.Domain.Commerce.PaymentAttemptStatus.Pending or EduPlatform.Domain.Commerce.PaymentAttemptStatus.Expired or EduPlatform.Domain.Commerce.PaymentAttemptStatus.Succeeded))
             throw new InvalidOperationException("Payment attempt is not eligible for verification.");
+        if(string.IsNullOrWhiteSpace(context.ProviderPaymentReference))
+            throw new InvalidOperationException("Payment attempt has no provider reference to verify.");
         var gateway=gateways.Resolve(context.ProviderCode);
         if(!string.Equals(gateway.ProviderCode,context.ProviderCode,StringComparison.Ordinal))
             throw new InvalidOperationException("Resolved gateway does not match the payment attempt.");
