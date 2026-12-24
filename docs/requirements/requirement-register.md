@@ -5,8 +5,8 @@ Approved baseline: product market Iran; initial course Mathematics Grade 7; stud
 | ID | Requirement | Priority | Status |
 |---|---|---|---|
 | IDN-000001 | One independent student account per learner | Must | Approved |
-| AUTH-000001 | Student registration/login by phone OTP | Must | Approved |
-| DEV-000001 | Maximum two active devices per account | Must | Approved |
+| AUTH-000001 | Student registration/login by phone OTP | Must | Approved; decomposed in identity-auth-acceptance.md |
+| DEV-000001 | Maximum two active devices per account | Must | Approved; decomposed in identity-auth-acceptance.md |
 | COM-000001 | Course purchase with server-side payment verification | Must | Approved |
 | CNT-000001 | Teacher submits content; admin approves publication | Must | Approved |
 | ASM-000001 | Practice and exam attempts persist with versioned questions | Must | Approved |
@@ -19,4 +19,4 @@ Approved baseline: product market Iran; initial course Mathematics Grade 7; stud
 | UX-000001 | Persian RTL, responsive Android phone/tablet UX and accessibility | Must | Approved |
 | REL-000001 | PR-gated CI and human approval for production release | Must | Approved |
 
-Detailed decomposition and acceptance criteria are required before implementation of each capability.
+Detailed decomposition and acceptance criteria are required before implementation of each capability. Identity/session criteria have now been decomposed; other capabilities remain to be decomposed before implementation.
