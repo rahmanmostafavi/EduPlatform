@@ -1,0 +1,121 @@
+using EduPlatform.Application.Identity;
+using EduPlatform.Domain.Identity;
+using Xunit;
+
+namespace EduPlatform.Application.Tests;
+
+public sealed class StudentSignInServiceTests
+{
+    [Fact]
+    public async Task SignInCreatesSessionOnlyForActiveAccountWithValidOtp()
+    {
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow);
+        account.VerifyPhone();
+        var accounts = new FakeAccountRepository(account);
+        var otp = new FakeOtpService { VerificationResult = true };
+        var sessions = new FakeSessionRepository();
+        var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
+        var sessionService = new StudentSessionService(accounts, sessions, clock);
+        var signIn = new StudentSignInService(accounts, otp, sessionService);
+
+        var result = await signIn.SignInAsync(account.PhoneNumberE164, "123456", "Android", CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.NotEqual(Guid.Empty, result.SessionId);
+        Assert.NotEmpty(result.RefreshToken);
+        Assert.Equal(clock.GetUtcNow().AddDays(30), result.ExpiresAt);
+        Assert.Single(sessions.AddedSessions);
+        Assert.Equal(1, otp.VerifyCalls);
+    }
+
+    [Fact]
+    public async Task SignInRejectsMalformedPhoneOrCodeBeforeOtpVerification()
+    {
+        var accounts = new FakeAccountRepository();
+        var otp = new FakeOtpService { VerificationResult = true };
+        var sessions = new FakeSessionRepository();
+        var clock = new FixedTimeProvider(DateTimeOffset.UtcNow);
+        var signIn = new StudentSignInService(accounts, otp, new StudentSessionService(accounts, sessions, clock));
+
+        var result = await signIn.SignInAsync("09123456789", "12345", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal(0, otp.VerifyCalls);
+        Assert.Empty(sessions.AddedSessions);
+    }
+
+    [Fact]
+    public async Task RequestCodeDoesNotIssueOtpForInactiveAccount()
+    {
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow);
+        var accounts = new FakeAccountRepository(account);
+        var otp = new FakeOtpService();
+        var sessions = new FakeSessionRepository();
+        var signIn = new StudentSignInService(accounts, otp,
+            new StudentSessionService(accounts, sessions, new FixedTimeProvider(DateTimeOffset.UtcNow)));
+
+        await signIn.RequestCodeAsync(account.PhoneNumberE164, CancellationToken.None);
+
+        Assert.Equal(0, otp.RequestCalls);
+    }
+
+    private sealed class FakeAccountRepository(StudentAccount? account = null) : IStudentAccountRepository
+    {
+        public Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
+            Task.FromResult(account?.PhoneNumberE164 == phoneNumberE164);
+
+        public Task AddAsync(StudentAccount newAccount, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<StudentAccount?> GetByIdAsync(Guid accountId, CancellationToken cancellationToken) =>
+            Task.FromResult(account?.Id == accountId ? account : null);
+        public Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
+            Task.FromResult(account?.PhoneNumberE164 == phoneNumberE164 ? account : null);
+        public Task UpdateAsync(StudentAccount updatedAccount, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FakeOtpService : IOneTimePasswordService
+    {
+        public bool VerificationResult { get; init; }
+        public int RequestCalls { get; private set; }
+        public int VerifyCalls { get; private set; }
+
+        public Task RequestCodeAsync(string phoneNumberE164, CancellationToken cancellationToken)
+        {
+            RequestCalls++;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, CancellationToken cancellationToken)
+        {
+            VerifyCalls++;
+            return Task.FromResult(VerificationResult);
+        }
+    }
+
+    private sealed class FakeSessionRepository : IStudentSessionRepository
+    {
+        public List<StudentSession> AddedSessions { get; } = [];
+
+        public Task<bool> AddWithinDeviceLimitAsync(StudentSession session, int maximumActiveSessions,
+            DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
+        {
+            AddedSessions.Add(session);
+            return Task.FromResult(true);
+        }
+
+        public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
+            Task.FromResult(AddedSessions.SingleOrDefault(x => x.RefreshTokenHash == refreshTokenHash));
+
+        public Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        {
+            AddedSessions.SingleOrDefault(x => x.Id == sessionId)?.Revoke(revokedAt);
+            return Task.CompletedTask;
+        }
+
+        public Task UpdateAsync(StudentSession session, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+}
