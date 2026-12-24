@@ -9,7 +9,7 @@ public static class IdentityEndpoints
     {
         var group = endpoints.MapGroup("/api/v1/identity").WithTags("Identity");
 
-        group.MapPost("/register", async (
+        group.MapPost("/register", async Task<IResult> (
             RegisterStudentRequest request,
             IServiceProvider services,
             ILogger<IdentityEndpoints> logger,
@@ -49,7 +49,7 @@ public static class IdentityEndpoints
             }
         }).RequireRateLimiting("identity-otp");
 
-        group.MapPost("/verify-phone", async (
+        group.MapPost("/verify-phone", async Task<IResult> (
             VerifyStudentPhoneRequest request,
             IServiceProvider services,
             CancellationToken cancellationToken) =>
@@ -68,9 +68,12 @@ public static class IdentityEndpoints
                 request.Code,
                 cancellationToken);
 
-            return verified
-                ? Results.Ok(new { verified = true, status = "Active" })
-                : Results.BadRequest(new { verified = false, message = "The verification code or account is invalid." });
+            if (verified)
+            {
+                return Results.Ok(new { verified = true, status = "Active" });
+            }
+
+            return Results.BadRequest(new { verified = false, message = "The verification code or account is invalid." });
         }).RequireRateLimiting("identity-otp");
 
         return endpoints;
