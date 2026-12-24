@@ -5,12 +5,14 @@ on:
     paths:
       - "backend/**"
       - "tests/backend/**"
+      - "EduPlatform.slnx"
       - ".github/workflows/backend-ci.yml"
   push:
     branches: [main]
     paths:
       - "backend/**"
       - "tests/backend/**"
+      - "EduPlatform.slnx"
       - ".github/workflows/backend-ci.yml"
 
 permissions:
@@ -26,11 +28,9 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Restore
-        run: dotnet restore backend/src/EduPlatform.Api/EduPlatform.Api.csproj
-      - name: Build API
-        run: dotnet build backend/src/EduPlatform.Api/EduPlatform.Api.csproj --configuration Release --no-restore
-      - name: Restore tests
-        run: dotnet restore tests/backend/EduPlatform.Api.Tests/EduPlatform.Api.Tests.csproj
-      - name: Test
-        run: dotnet test tests/backend/EduPlatform.Api.Tests/EduPlatform.Api.Tests.csproj --configuration Release --no-restore
+      - name: Restore solution
+        run: dotnet restore EduPlatform.slnx
+      - name: Build solution
+        run: dotnet build EduPlatform.slnx --configuration Release --no-restore
+      - name: Test solution
+        run: dotnet test EduPlatform.slnx --configuration Release --no-restore
