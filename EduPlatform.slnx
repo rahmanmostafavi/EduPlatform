@@ -6,4 +6,5 @@
   <Project Path="tests/backend/EduPlatform.Api.Tests/EduPlatform.Api.Tests.csproj" />
   <Project Path="tests/backend/EduPlatform.Domain.Tests/EduPlatform.Domain.Tests.csproj" />
   <Project Path="tests/backend/EduPlatform.Application.Tests/EduPlatform.Application.Tests.csproj" />
+  <Project Path="tests/backend/EduPlatform.Infrastructure.Tests/EduPlatform.Infrastructure.Tests.csproj" />
 </Solution>
