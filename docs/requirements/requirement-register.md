@@ -5,6 +5,7 @@ Approved baseline: product market Iran; initial course Mathematics Grade 7; one 
 ## V1 scope decisions
 
 - Each learner has one independent account and one student profile associated with that account.
+- Advancing school grades preserves the same account identity and historical purchases, entitlements, progress, assessments, and Q&A; historical records retain their original course/grade context.
 - Parent/guardian accounts managing multiple learner profiles are **out of V1 scope**.
 - The student uses the same account for sign-in, course purchase, payment initiation/verification, entitlements, learning progress, exams, questions, and other student operations.
 - Do not introduce profile switching or a separate parent-to-learner ownership layer in V1.

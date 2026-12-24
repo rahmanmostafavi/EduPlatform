@@ -11,6 +11,12 @@ Scope: one independent student account per learner. Parent/guardian accounts and
 - **IDN-AC-004**: V1 does not provide a parent/guardian account that creates or switches between multiple learner profiles.
 - **IDN-AC-005**: Student-owned operations derive the student identity from the authenticated account. A client-supplied account/student ID must not be trusted as the authorization boundary.
 
+## Grade progression and continuity
+
+- **IDN-AC-014**: When a student advances to a new school grade, the same student account remains the identity; grade progression must not create a replacement account or detach existing records.
+- **IDN-AC-015**: Previous purchases, course entitlements, progress, lesson activity, practice/exam attempts, scores, and course-scoped Q&A remain accessible as historical records after grade progression, subject to their existing access and retention rules.
+- **IDN-AC-016**: The student's current grade may be updated independently of the account identifier; historical records retain their original course/grade context.
+
 ## Student-owned records
 
 - **IDN-AC-006**: Course purchases, payment references, and entitlements belong to the authenticated student account.
