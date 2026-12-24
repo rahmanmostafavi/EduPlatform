@@ -37,4 +37,4 @@ Changing the verified phone number requires OTP confirmation of both the current
 
 ## Not yet implemented
 
-This ADR captures the accepted baseline. Persistent session storage, signed access-token issuance/validation, refresh rotation/reuse detection, device enforcement, phone-change workflow, and production SMS delivery remain implementation work. The existing registration/verification slice must not be described as complete authentication.
+This ADR captures the accepted baseline. The persistent StudentSession domain model, EF Core mapping, SQL Server schema migration (002), token-family identifier, unique refresh-token hash index, and row-version concurrency token are now implemented. Application-level session creation/refresh/revocation orchestration, signed access-token issuance/validation, refresh rotation/reuse detection, device enforcement, phone-change workflow, and production SMS delivery remain implementation work. The existing registration/verification slice must not be described as complete authentication.
