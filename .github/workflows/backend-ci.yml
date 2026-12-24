@@ -1,4 +1,5 @@
 name: Backend CI
+# CI validates the backend and test suites on main updates and pull requests.
 
 on:
   pull_request:
