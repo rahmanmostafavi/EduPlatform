@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EduPlatform.Application.Commerce;
 
 namespace EduPlatform.Api.Payments;
@@ -28,7 +29,8 @@ public static class PaymentEndpoints
             if (httpContext.User.Identity?.IsAuthenticated != true)
                 return Results.Unauthorized();
 
-            var subject = httpContext.User.FindFirst("sub")?.Value;
+            var subject = httpContext.User.FindFirst("sub")?.Value ??
+                httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty)
                 return Results.Unauthorized();
 
