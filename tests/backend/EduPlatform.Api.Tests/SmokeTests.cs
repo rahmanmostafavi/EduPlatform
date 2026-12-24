@@ -1,5 +1,5 @@
 using System.Net;
-using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
 
@@ -20,11 +20,11 @@ public sealed class SmokeTests : IClassFixture<WebApplicationFactory<Program>>
         var response = await _client.GetAsync("/api/v1/health");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var payload = await response.Content.ReadFromJsonAsync<HealthPayload>();
-        Assert.NotNull(payload);
-        Assert.Equal("healthy", payload.Status);
-        Assert.Equal("EduPlatform.Api", payload.Service);
-        Assert.Equal("0.1.0", payload.Version);
+        using var payload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
+        var root = payload.RootElement;
+        Assert.Equal("healthy", root.GetProperty("status").GetString());
+        Assert.Equal("EduPlatform.Api", root.GetProperty("service").GetString());
+        Assert.Equal("0.1.0", root.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -34,6 +34,4 @@ public sealed class SmokeTests : IClassFixture<WebApplicationFactory<Program>>
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
-
-    private sealed record HealthPayload(string Status, string Service, string Version);
 }
