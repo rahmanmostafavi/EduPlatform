@@ -76,6 +76,19 @@ public sealed class StudentSessionService(
         return new RotatedStudentSession(session.Id, session.StudentAccountId, replacementToken, session.RefreshTokenExpiresAt);
     }
 
+    public async Task<bool> RevokeByRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512)
+            return false;
+
+        var session = await sessionRepository.GetByRefreshTokenHashAsync(HashToken(rawRefreshToken), cancellationToken);
+        if (session is null || !session.IsUsable(timeProvider.GetUtcNow(), InactivityLimit))
+            return false;
+
+        await sessionRepository.RevokeAsync(session.Id, timeProvider.GetUtcNow(), cancellationToken);
+        return true;
+    }
+
     public Task RevokeAsync(Guid sessionId, CancellationToken cancellationToken) =>
         sessionRepository.RevokeAsync(sessionId, timeProvider.GetUtcNow(), cancellationToken);
 
