@@ -1,4 +1,5 @@
 using EduPlatform.Domain.Identity;
+using EduPlatform.Domain.Content;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -7,6 +8,33 @@ namespace EduPlatform.Infrastructure.Tests;
 
 public sealed class EduPlatformDbContextModelTests
 {
+    [Fact]
+    public void CourseContentMapsToContentSchemaWithUniqueOrderAndRestrictedDeletes()
+    {
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer("Server=(local);Database=EduPlatform_ModelOnly;Trusted_Connection=True;TrustServerCertificate=True")
+            .Options;
+
+        using var context = new EduPlatformDbContext(options);
+        var course = context.Model.FindEntityType(typeof(Course));
+        var version = context.Model.FindEntityType(typeof(CourseVersion));
+        var section = context.Model.FindEntityType(typeof(CourseSection));
+        var lesson = context.Model.FindEntityType(typeof(CourseLesson));
+
+        Assert.NotNull(course);
+        Assert.NotNull(version);
+        Assert.NotNull(section);
+        Assert.NotNull(lesson);
+        Assert.Equal("content", course.GetSchema());
+        Assert.Equal("Courses", course.GetTableName());
+        Assert.Contains(version.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(CourseVersion.VersionNumber)));
+        Assert.Contains(section.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(CourseSection.SortOrder)));
+        Assert.Contains(lesson.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(CourseLesson.SortOrder)));
+        Assert.All(course.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+        Assert.All(version.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+        Assert.All(section.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+    }
+
     [Fact]
     public void StudentSessionMapsWithUniqueRefreshHashAndRowVersion()
     {
