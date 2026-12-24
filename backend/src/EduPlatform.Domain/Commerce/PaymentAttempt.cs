@@ -1,0 +1,52 @@
+namespace EduPlatform.Domain.Commerce;
+
+/// <summary>Durable checkout session, separate from the immutable purchase snapshot.</summary>
+public sealed class PaymentAttempt
+{
+    private PaymentAttempt() { }
+    private PaymentAttempt(Guid id, Guid purchaseId, string provider, string key, DateTimeOffset created, DateTimeOffset expires)
+    { Id=id; CoursePurchaseId=purchaseId; ProviderCode=provider; IdempotencyKey=key; CreatedAt=created; ExpiresAt=expires; Status=PaymentAttemptStatus.Initiating; }
+    public Guid Id { get; private set; }
+    public Guid CoursePurchaseId { get; private set; }
+    public string ProviderCode { get; private set; } = null!;
+    public string IdempotencyKey { get; private set; } = null!;
+    public string? ProviderPaymentReference { get; private set; }
+    public string? RedirectUrl { get; private set; }
+    public PaymentAttemptStatus Status { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset ExpiresAt { get; private set; }
+    public DateTimeOffset? InitiatedAt { get; private set; }
+    public DateTimeOffset? FailedAt { get; private set; }
+    public string? FailureCode { get; private set; }
+
+    public static PaymentAttempt Create(Guid purchaseId, string provider, string key, DateTimeOffset created, DateTimeOffset expires)
+    {
+        if (purchaseId == Guid.Empty) throw new ArgumentException("Purchase is required.", nameof(purchaseId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        var p=provider.Trim().ToLowerInvariant(); var k=key.Trim();
+        if (p.Length>40 || k.Length>100) throw new ArgumentException("Provider or idempotency key is too long.");
+        if (expires<=created) throw new ArgumentOutOfRangeException(nameof(expires));
+        return new PaymentAttempt(Guid.NewGuid(),purchaseId,p,k,created,expires);
+    }
+    public void MarkInitiated(string reference, Uri redirect, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reference); ArgumentNullException.ThrowIfNull(redirect);
+        if (reference.Trim().Length>200) throw new ArgumentException("Provider reference is too long.",nameof(reference));
+        if (!redirect.IsAbsoluteUri || redirect.Scheme!=Uri.UriSchemeHttps) throw new ArgumentException("Redirect must use HTTPS.",nameof(redirect));
+        if (Status==PaymentAttemptStatus.Pending && ProviderPaymentReference==reference.Trim() && RedirectUrl==redirect.AbsoluteUri) return;
+        if (Status!=PaymentAttemptStatus.Initiating) throw new InvalidOperationException("Attempt is not initiating.");
+        ProviderPaymentReference=reference.Trim(); RedirectUrl=redirect.AbsoluteUri; InitiatedAt=at; Status=PaymentAttemptStatus.Pending;
+    }
+    public void MarkFailed(string code, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(code);
+        if (Status!=PaymentAttemptStatus.Initiating) throw new InvalidOperationException("Attempt is not initiating.");
+        var value=code.Trim(); FailureCode=value[..Math.Min(value.Length,100)]; FailedAt=at; Status=PaymentAttemptStatus.Failed;
+    }
+    public void Expire(DateTimeOffset at)
+    {
+        if (Status!=PaymentAttemptStatus.Pending || at<ExpiresAt) throw new InvalidOperationException("Attempt cannot expire yet.");
+        Status=PaymentAttemptStatus.Expired;
+    }
+}

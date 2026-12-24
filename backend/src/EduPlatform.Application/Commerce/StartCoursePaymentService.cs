@@ -1,0 +1,26 @@
+using EduPlatform.Domain.Commerce;
+namespace EduPlatform.Application.Commerce;
+
+/// <summary>Creates a provider checkout from persisted purchase values; client pricing is never accepted.</summary>
+public sealed class StartCoursePaymentService(IPaymentAttemptRepository attempts,IPaymentGatewayResolver gateways,TimeProvider clock)
+{
+    public async Task<PaymentInitiationResult> StartAsync(Guid authenticatedStudentId,Guid purchaseId,string providerCode,string idempotencyKey,Uri callbackUri,CancellationToken ct)
+    {
+        if(authenticatedStudentId==Guid.Empty) throw new ArgumentException("Authenticated student required.",nameof(authenticatedStudentId));
+        if(purchaseId==Guid.Empty) throw new ArgumentException("Purchase required.",nameof(purchaseId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerCode); ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
+        if(!callbackUri.IsAbsoluteUri || callbackUri.Scheme!=Uri.UriSchemeHttps) throw new ArgumentException("Callback must use HTTPS.",nameof(callbackUri));
+        var provider=providerCode.Trim().ToLowerInvariant(); var gateway=gateways.Resolve(provider);
+        if(gateway.ProviderCode!=provider) throw new InvalidOperationException("Gateway mismatch.");
+        var now=clock.GetUtcNow();
+        var context=await attempts.BeginAsync(purchaseId,authenticatedStudentId,provider,idempotencyKey,now,now.AddMinutes(15),ct);
+        if(context.Attempt.Status==PaymentAttemptStatus.Pending && context.Attempt.RedirectUrl is not null && context.Attempt.ProviderPaymentReference is not null)
+            return new PaymentInitiationResult(context.Attempt.ProviderPaymentReference,new Uri(context.Attempt.RedirectUrl),context.Attempt.ExpiresAt);
+        var request=new PaymentInitiationRequest(purchaseId,context.Amount,context.CurrencyCode,context.Description,callbackUri,context.Attempt.IdempotencyKey);
+        // If the network outcome is ambiguous, leave the durable attempt Initiating. Retrying the same
+        // key lets a provider with idempotency support return the original checkout instead of charging twice.
+        var result=await gateway.InitiateAsync(request,ct);
+        await attempts.MarkInitiatedAsync(context.Attempt.Id,result,clock.GetUtcNow(),ct);
+        return result;
+    }
+}

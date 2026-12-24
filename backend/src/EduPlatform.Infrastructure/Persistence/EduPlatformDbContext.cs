@@ -9,6 +9,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
 {
     public DbSet<CoursePurchase> CoursePurchases => Set<CoursePurchase>();
     public DbSet<CourseEntitlement> CourseEntitlements => Set<CourseEntitlement>();
+    public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
     public DbSet<CourseSection> CourseSections => Set<CourseSection>();
@@ -32,6 +33,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
 
         modelBuilder.ApplyConfiguration(new CoursePurchaseConfiguration());
         modelBuilder.ApplyConfiguration(new CourseEntitlementConfiguration());
+        modelBuilder.ApplyConfiguration(new PaymentAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new CourseConfiguration());
         modelBuilder.ApplyConfiguration(new CourseVersionConfiguration());
         modelBuilder.ApplyConfiguration(new CourseSectionConfiguration());

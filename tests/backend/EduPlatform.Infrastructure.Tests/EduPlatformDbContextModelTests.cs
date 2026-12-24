@@ -101,6 +101,25 @@ public sealed class EduPlatformDbContextModelTests
         Assert.All(entity.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
     }
 
+    [Fact]
+    public void PaymentAttemptMapsWithUniqueProviderIdempotencyAndPaymentReference()
+    {
+        using var context = CreateContext();
+        var entity = context.Model.FindEntityType(typeof(PaymentAttempt));
+        Assert.NotNull(entity);
+        Assert.Equal("PaymentAttempts", entity.GetTableName());
+        Assert.Equal("commerce", entity.GetSchema());
+        Assert.Contains(entity.GetIndexes(), index => index.IsUnique &&
+            index.Properties.Select(property => property.Name).SequenceEqual(new[] {
+                nameof(PaymentAttempt.ProviderCode), nameof(PaymentAttempt.IdempotencyKey) }));
+        Assert.Contains(entity.GetIndexes(), index => index.IsUnique &&
+            index.Properties.Select(property => property.Name).SequenceEqual(new[] {
+                nameof(PaymentAttempt.ProviderCode), nameof(PaymentAttempt.ProviderPaymentReference) }));
+        Assert.Contains(entity.GetForeignKeys(), foreignKey =>
+            foreignKey.Properties.Any(property => property.Name == nameof(PaymentAttempt.CoursePurchaseId)) &&
+            foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
+    }
+
     private static EduPlatformDbContext CreateContext()
     {
         var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
