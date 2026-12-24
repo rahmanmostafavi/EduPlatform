@@ -17,10 +17,12 @@ public static class DependencyInjection
         services.AddDbContext<EduPlatformDbContext>(options =>
             options.UseSqlServer(sqlServerConnectionString));
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
+        services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IOneTimePasswordService, InMemoryOneTimePasswordService>();
         services.AddScoped<RegisterStudentAccountService>();
         services.AddScoped<VerifyStudentPhoneService>();
+        services.AddScoped<StudentSessionService>();
 
         return services;
     }
