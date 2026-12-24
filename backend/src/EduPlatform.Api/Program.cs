@@ -28,6 +28,7 @@ if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
 
 var app = builder.Build();
 
+app.UseRouting();
 app.UseRateLimiter();
 
 app.MapGet("/api/v1/health", () => Results.Ok(new
