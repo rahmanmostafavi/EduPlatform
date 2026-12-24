@@ -49,7 +49,7 @@ public sealed class Course
 
         ValidateSubjectCode(subjectCode);
         ValidateGrade(gradeLevel);
-        var version = CourseVersion.Create(Guid.NewGuid(), 1, title, description, now);
+        var version = CourseVersion.Create(Guid.NewGuid(), 1, subjectCode.Trim(), gradeLevel, title, description, now);
         return new Course(Guid.NewGuid(), ownerTeacherId, subjectCode.Trim(), gradeLevel, now, version);
     }
 
@@ -73,13 +73,10 @@ public sealed class Course
         return revision;
     }
 
-    public void UpdateClassification(string subjectCode, int gradeLevel, DateTimeOffset now)
+    public void UpdateDraftClassification(Guid versionId, string subjectCode, int gradeLevel, DateTimeOffset now)
     {
         EnsureNotArchived();
-        ValidateSubjectCode(subjectCode);
-        ValidateGrade(gradeLevel);
-        SubjectCode = subjectCode.Trim();
-        GradeLevel = gradeLevel;
+        GetVersion(versionId).UpdateClassification(subjectCode, gradeLevel, now);
         UpdatedAt = now;
     }
 
@@ -98,6 +95,8 @@ public sealed class Course
 
         var version = GetVersion(versionId);
         version.Approve(reviewerId, now);
+        SubjectCode = version.SubjectCode;
+        GradeLevel = version.GradeLevel;
         CurrentPublishedVersionId = version.Id;
         UpdatedAt = now;
     }

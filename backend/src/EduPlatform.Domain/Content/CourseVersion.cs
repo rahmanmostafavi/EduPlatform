@@ -8,12 +8,16 @@ public sealed class CourseVersion
     private CourseVersion(
         Guid id,
         int versionNumber,
+        string subjectCode,
+        int gradeLevel,
         string title,
         string description,
         DateTimeOffset createdAt)
     {
         Id = id;
         VersionNumber = versionNumber;
+        SubjectCode = ValidateSubjectCode(subjectCode);
+        GradeLevel = ValidateGrade(gradeLevel);
         Title = ValidateTitle(title);
         Description = ValidateDescription(description);
         CreatedAt = createdAt;
@@ -23,6 +27,8 @@ public sealed class CourseVersion
 
     public Guid Id { get; }
     public int VersionNumber { get; }
+    public string SubjectCode { get; private set; }
+    public int GradeLevel { get; private set; }
     public string Title { get; private set; }
     public string Description { get; private set; }
     public CourseVersionStatus Status { get; private set; }
@@ -37,13 +43,23 @@ public sealed class CourseVersion
     internal static CourseVersion Create(
         Guid id,
         int versionNumber,
+        string subjectCode,
+        int gradeLevel,
         string title,
         string description,
         DateTimeOffset now)
     {
         if (id == Guid.Empty) throw new ArgumentException("Version ID is required.", nameof(id));
         if (versionNumber <= 0) throw new ArgumentOutOfRangeException(nameof(versionNumber));
-        return new CourseVersion(id, versionNumber, title, description, now);
+        return new CourseVersion(id, versionNumber, subjectCode, gradeLevel, title, description, now);
+    }
+
+    public void UpdateClassification(string subjectCode, int gradeLevel, DateTimeOffset now)
+    {
+        EnsureDraft();
+        SubjectCode = ValidateSubjectCode(subjectCode);
+        GradeLevel = ValidateGrade(gradeLevel);
+        UpdatedAt = now;
     }
 
     public void UpdateMetadata(string title, string description, DateTimeOffset now)
@@ -134,7 +150,7 @@ public sealed class CourseVersion
 
     internal CourseVersion CloneAsDraft(Guid newId, int newVersionNumber, DateTimeOffset now)
     {
-        var clone = Create(newId, newVersionNumber, Title, Description, now);
+        var clone = Create(newId, newVersionNumber, SubjectCode, GradeLevel, Title, Description, now);
         foreach (var section in _sections.OrderBy(item => item.SortOrder))
         {
             var newSectionId = clone.AddSection(section.Title, section.SortOrder, now);
@@ -163,6 +179,22 @@ public sealed class CourseVersion
     {
         if (Status != expected)
             throw new InvalidOperationException($"Course version must be in {expected} state.");
+    }
+
+    private static string ValidateSubjectCode(string subjectCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subjectCode);
+        var value = subjectCode.Trim();
+        if (value.Length > 80)
+            throw new ArgumentException("Subject code cannot exceed 80 characters.", nameof(subjectCode));
+        return value;
+    }
+
+    private static int ValidateGrade(int gradeLevel)
+    {
+        if (gradeLevel is < 1 or > 12)
+            throw new ArgumentOutOfRangeException(nameof(gradeLevel), "Grade level must be between 1 and 12.");
+        return gradeLevel;
     }
 
     private static string ValidateTitle(string title)

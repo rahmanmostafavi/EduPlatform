@@ -94,7 +94,14 @@ public sealed class CourseTests
         Assert.Equal(published.Id, course.CurrentPublishedVersionId);
 
         revision.UpdateMetadata("ویرایش دوره", "نسخه جدید", Now.AddDays(1));
+        revision.UpdateClassification("SCIENCE", 8, Now.AddDays(1));
         Assert.Equal("ریاضی هفتم", published.Title);
+        Assert.Equal("MATH", course.SubjectCode);
+        Assert.Equal(7, course.GradeLevel);
+        course.SubmitVersion(revision.Id, Now.AddDays(2));
+        course.ApproveVersion(revision.Id, ReviewerId, Now.AddDays(3));
+        Assert.Equal("SCIENCE", course.SubjectCode);
+        Assert.Equal(8, course.GradeLevel);
     }
 
     [Fact]
@@ -161,6 +168,6 @@ public sealed class CourseTests
         course.Archive(Now);
 
         Assert.Throws<InvalidOperationException>(() => course.CreateRevision(Now.AddDays(1)));
-        Assert.Throws<InvalidOperationException>(() => course.UpdateClassification("SCI", 7, Now));
+        Assert.Throws<InvalidOperationException>(() => course.CreateRevision(Now.AddDays(1)));
     }
 }
