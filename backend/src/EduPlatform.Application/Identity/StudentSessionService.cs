@@ -76,6 +76,9 @@ public sealed class StudentSessionService(
         return new RotatedStudentSession(session.Id, session.StudentAccountId, replacementToken, session.RefreshTokenExpiresAt);
     }
 
+    public Task RevokeAsync(Guid sessionId, CancellationToken cancellationToken) =>
+        sessionRepository.RevokeAsync(sessionId, timeProvider.GetUtcNow(), cancellationToken);
+
     private static string CreateOpaqueToken() =>
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(64))
             .TrimEnd('=')
