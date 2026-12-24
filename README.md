@@ -14,9 +14,10 @@ Project documentation and the approved requirements baseline are maintained unde
 
 ## Implementation status
 - .NET 10 backend solution and Clean Architecture project boundaries established.
-- API health endpoints implemented as operational scaffolding.
-- Student-account domain lifecycle and application ports for account persistence and OTP workflows introduced.
-- API integration tests and domain unit tests added to the solution.
-- CI is configured to restore, build, and test the full solution; the latest execution needs confirmation.
+- Student-account domain lifecycle and registration orchestration implemented.
+- EF Core SQL Server DbContext, repository, and initial schema migration added.
+- OTP engine has secure random code generation, hash-at-rest in process memory, three-minute expiry, five-attempt cap, replay prevention, and 60-second resend cooldown.
+- API health integration tests and Domain/Application/Infrastructure tests are included in the solution.
+- CI is configured to restore, build, and test the full solution; execution of the latest commits remains unverified.
 
-Product implementation remains in progress. OTP delivery, persistence, authentication/session management, and other production capabilities are not yet implemented. DRM offline licensing (target 180 days), capacity targets, and disaster-recovery objectives remain subject to proof-of-concept or operational testing.
+The OTP engine is single-process development groundwork only. A production SMS delivery adapter, distributed OTP storage/rate limits, registration/verification HTTP endpoints, session/authentication, and operational deployment remain pending. DRM offline licensing (target 180 days), capacity targets, and disaster-recovery objectives remain subject to proof-of-concept or operational testing.
