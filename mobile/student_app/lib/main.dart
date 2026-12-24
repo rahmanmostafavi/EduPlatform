@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
+import 'auth_session.dart';
 
 const apiBaseUrl = String.fromEnvironment('EDUPLATFORM_API_URL', defaultValue: 'https://localhost:5001');
 
@@ -92,10 +93,10 @@ class _SignInPageState extends State<SignInPage> {
       if (response.statusCode == 200) {
         if (!mounted) return;
         final data = jsonDecode(response.body) as Map<String, dynamic>;
-        // Tokens are deliberately not persisted until secure storage is configured.
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ورود موفق بود؛ اتصال امن نشست در گام بعد تکمیل می‌شود.')));
+        await StudentAuthSession.instance.saveFromSignIn(data);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ورود با موفقیت انجام شد.')));
         Navigator.of(context).pop();
-        debugPrint('Student session authenticated; sessionId=${data['sessionId']}');
       } else if (response.statusCode == 401) { setState(() => _error = 'کد ورود نامعتبر یا منقضی شده است.'); }
       else if (response.statusCode == 429) { setState(() => _error = 'درخواست‌های زیادی ارسال شده است. کمی بعد تلاش کنید.'); }
       else { setState(() => _error = 'تأیید کد انجام نشد.'); }
