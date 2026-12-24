@@ -2,10 +2,10 @@
 
 .NET 10 solution with Clean Architecture project boundaries:
 
-- `src/EduPlatform.Domain` — student account domain model and lifecycle invariants
-- `src/EduPlatform.Application` — registration, pending-account OTP resend, phone verification, and persistence/OTP contracts
-- `src/EduPlatform.Infrastructure` — EF Core SQL Server repository, DbContext, and development OTP engine
-- `src/EduPlatform.Api` — HTTP API host, health endpoints, identity routes, and IP rate limiting
+- `src/EduPlatform.Domain` — student account and persistent session domain invariants
+- `src/EduPlatform.Application` — registration, OTP verification/sign-in, and session lifecycle use cases
+- `src/EduPlatform.Infrastructure` — EF Core SQL Server repositories, DbContext, and development OTP engine
+- `src/EduPlatform.Api` — HTTP API host, health endpoints, identity routes, JWT bearer setup, and IP rate limiting
 
 ## Run locally
 
@@ -20,15 +20,29 @@ Health endpoints:
 - `GET /api/v1/health`
 - `GET /health`
 
-Identity endpoints:
+## Identity endpoints
 
-- `POST /api/v1/identity/register` — request registration and OTP
-- `POST /api/v1/identity/verify-phone` — verify OTP and activate the pending account
+- `POST /api/v1/identity/register` — create pending account and request OTP
+- `POST /api/v1/identity/verify-phone` — verify OTP and activate pending account
+- `POST /api/v1/identity/sign-in/request-code` — request OTP for an active account (uniform response)
+- `POST /api/v1/identity/sign-in/verify-code` — verify OTP, create persistent session, and issue access/refresh tokens
+- `POST /api/v1/identity/session/refresh` — rotate refresh token and issue a new access token
+- `POST /api/v1/identity/session/logout` — revoke the session using its current refresh token
 
-The API only configures SQL Server infrastructure when `ConnectionStrings:EduPlatform` is supplied. Identity routes return `503` until both a database repository and `IOneTimePasswordDelivery` implementation are registered. The initial schema is available as `database/migrations/001_student_accounts.sql`; it is intentionally not applied automatically by the API.
+The API only configures SQL Server infrastructure when `ConnectionStrings:EduPlatform` is supplied. Identity routes fail closed when required persistence, OTP delivery, or token signing configuration is missing. The initial SQL scripts are `database/migrations/001_student_accounts.sql` and `database/migrations/002_student_sessions.sql`; they are intentionally not applied automatically by the API.
+
+## Access-token configuration
+
+Configure these deployment environment variables (use secret management; never commit real values):
+
+- `Authentication__SigningKey` — random secret with at least 32 UTF-8 bytes
+- `Authentication__Issuer` — trusted issuer identifier
+- `Authentication__Audience` — intended API audience
+
+When configured, the API issues HS256 JWT access tokens with a 15-minute maximum lifetime and validates issuer, audience, signature, and expiry through JWT bearer middleware. Signing configuration is optional for health-only local startup, but sign-in and refresh return `503` until it is supplied. Route-level authorization policies and session-aware access-token revocation are still pending.
 
 ## Identity implementation status
 
-The Domain layer includes `PendingVerification`, `Active`, and `Suspended` student account statuses and Iranian mobile E.164 validation. Application use cases create pending accounts, allow OTP resend for pending accounts, and activate an account after successful verification. The SQL Server repository enforces a unique phone index and translates duplicate-key race errors.
+The Domain layer includes `PendingVerification`, `Active`, and `Suspended` account statuses, Iranian mobile E.164 validation, and session rules. Session refresh credentials are opaque cryptographically random values; only SHA-256 hashes are persisted. Session creation enforces a maximum of two active devices in a SQL serializable transaction. Refresh rotation uses EF Core row-version concurrency. Session logout revokes the session.
 
-The current OTP engine is single-process, memory-backed development code: six-digit cryptographically random codes, SHA-256 hashes held in memory, three-minute expiry, a five-attempt cap, one-time verification, and a 60-second resend cooldown. API endpoints also enforce an in-memory per-IP fixed-window rate limit. These protections are development groundwork only; do not deploy the OTP engine or IP limiter in a multi-instance or production environment without distributed storage and shared rate limiting. SMS vendor integration remains outstanding.
+The current OTP engine is single-process, memory-backed development code: six-digit cryptographically random codes, SHA-256 hashes held in memory, three-minute expiry, a five-attempt cap, one-time verification, and a 60-second resend cooldown. API endpoints also enforce an in-memory per-IP fixed-window rate limit. These protections are development groundwork only; do not deploy the OTP engine or IP limiter in a multi-instance or production environment without distributed storage and shared rate limiting. SMS vendor integration, refresh-token reuse detection/family revocation, security audit events, phone-change verification, and complete authorization enforcement remain outstanding.
