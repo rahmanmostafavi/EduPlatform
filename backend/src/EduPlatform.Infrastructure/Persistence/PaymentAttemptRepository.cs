@@ -16,7 +16,8 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
         if(existing is not null)
         {
             if(existing.CoursePurchaseId!=purchase.Id) throw new InvalidOperationException("Idempotency key belongs to another purchase.");
-            if(existing.Status is PaymentAttemptStatus.Failed or PaymentAttemptStatus.Expired) throw new InvalidOperationException("Attempt is no longer reusable; provide a new idempotency key.");
+            if(existing.Status is PaymentAttemptStatus.Failed or PaymentAttemptStatus.Expired or PaymentAttemptStatus.Succeeded)
+                throw new InvalidOperationException("Attempt is no longer reusable; provide a new idempotency key.");
             await tx.CommitAsync(ct);
             return new PaymentAttemptStartContext(existing,purchase.AmountDue,purchase.CurrencyCode,purchase.CourseTitle);
         }
@@ -34,5 +35,13 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
     {
         var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,ct) ?? throw new KeyNotFoundException("Payment attempt not found.");
         attempt.MarkFailed(failureCode,failedAt); await db.SaveChangesAsync(ct);
+    }
+    public async Task<PaymentAttemptVerificationContext> GetForVerificationAsync(Guid attemptId,CancellationToken ct)
+    {
+        var attempt=await db.PaymentAttempts.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==attemptId,ct)
+            ?? throw new KeyNotFoundException("Payment attempt not found.");
+        if(string.IsNullOrWhiteSpace(attempt.ProviderPaymentReference))
+            throw new InvalidOperationException("Payment attempt has no provider reference to verify.");
+        return new PaymentAttemptVerificationContext(attempt.Id,attempt.CoursePurchaseId,attempt.ProviderCode,attempt.ProviderPaymentReference,attempt.Status);
     }
 }

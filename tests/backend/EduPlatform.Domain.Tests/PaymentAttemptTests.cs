@@ -24,4 +24,21 @@ public sealed class PaymentAttemptTests
         attempt.Expire(now.AddMinutes(15));
         Assert.Equal(PaymentAttemptStatus.Expired,attempt.Status);
     }
+
+    [Fact] public void VerifiedPaymentCompletesPendingOrExpiredAttemptOnlyForMatchingReference()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var pending=PaymentAttempt.Create(Guid.NewGuid(),"sample","success-key",now,now.AddMinutes(10));
+        pending.MarkInitiated("provider-ref",new Uri("https://pay.example.test/session"),now);
+        Assert.Throws<InvalidOperationException>(()=>pending.MarkSucceeded("other-ref",now.AddMinutes(1)));
+        pending.MarkSucceeded("provider-ref",now.AddMinutes(1));
+        pending.MarkSucceeded("provider-ref",now.AddMinutes(2));
+        Assert.Equal(PaymentAttemptStatus.Succeeded,pending.Status);
+
+        var expired=PaymentAttempt.Create(Guid.NewGuid(),"sample","expired-key",now,now.AddMinutes(1));
+        expired.MarkInitiated("late-ref",new Uri("https://pay.example.test/late"),now);
+        expired.Expire(now.AddMinutes(1));
+        expired.MarkSucceeded("late-ref",now.AddMinutes(2));
+        Assert.Equal(PaymentAttemptStatus.Succeeded,expired.Status);
+    }
 }

@@ -1,47 +1,26 @@
 namespace EduPlatform.Application.Commerce;
 
-/// <summary>
-/// Verifies a payment directly with the configured provider, then delegates the purchase and
-/// entitlement update to one database transaction. Browser redirects and callback fields are
-/// treated only as lookup hints and are never accepted as evidence of payment.
-/// </summary>
-public sealed class ConfirmCoursePaymentService(
-    IPaymentGatewayResolver gateways,
-    ICoursePaymentConfirmationRepository confirmations)
+/// <summary>Loads the payment attempt server-side and verifies only its persisted provider reference.</summary>
+public sealed class ConfirmCoursePaymentService(IPaymentGatewayResolver gateways,IPaymentAttemptRepository attempts,ICoursePaymentConfirmationRepository confirmations)
 {
-    public async Task ConfirmAsync(
-        string providerCode,
-        PaymentVerificationRequest request,
-        CancellationToken cancellationToken)
+    public async Task ConfirmAsync(Guid attemptId,IReadOnlyDictionary<string,string> callbackData,CancellationToken cancellationToken)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(providerCode);
-        ArgumentNullException.ThrowIfNull(request);
-        if (request.PurchaseId == Guid.Empty)
-            throw new ArgumentException("A purchase identifier is required.", nameof(request));
-
-        var normalizedProviderCode = providerCode.Trim().ToLowerInvariant();
-        if (normalizedProviderCode.Length > 40)
-            throw new ArgumentException("Payment provider code cannot exceed 40 characters.", nameof(providerCode));
-
-        var gateway = gateways.Resolve(normalizedProviderCode);
-        if (!string.Equals(gateway.ProviderCode, normalizedProviderCode, StringComparison.Ordinal))
-            throw new InvalidOperationException("The resolved payment gateway does not match the requested provider.");
-
-        var verification = await gateway.VerifyAsync(request, cancellationToken);
-        if (!verification.IsVerified)
-            throw new InvalidOperationException("The payment provider did not verify this transaction.");
-
-        if (string.IsNullOrWhiteSpace(verification.TransactionReference) ||
-            string.IsNullOrWhiteSpace(verification.CurrencyCode) ||
-            verification.ChargedAmount is null ||
-            verification.GatewayFeeAmount is null ||
-            verification.VerifiedAt is null)
-            throw new InvalidOperationException("The payment provider returned an incomplete verification result.");
-
-        await confirmations.ConfirmVerifiedPaymentAsync(
-            request.PurchaseId,
-            normalizedProviderCode,
-            verification,
-            cancellationToken);
+        if(attemptId==Guid.Empty) throw new ArgumentException("Payment attempt identifier is required.",nameof(attemptId));
+        ArgumentNullException.ThrowIfNull(callbackData);
+        var context=await attempts.GetForVerificationAsync(attemptId,cancellationToken);
+        if(context.Status is not (EduPlatform.Domain.Commerce.PaymentAttemptStatus.Pending or EduPlatform.Domain.Commerce.PaymentAttemptStatus.Expired or EduPlatform.Domain.Commerce.PaymentAttemptStatus.Succeeded))
+            throw new InvalidOperationException("Payment attempt is not eligible for verification.");
+        var gateway=gateways.Resolve(context.ProviderCode);
+        if(!string.Equals(gateway.ProviderCode,context.ProviderCode,StringComparison.Ordinal))
+            throw new InvalidOperationException("Resolved gateway does not match the payment attempt.");
+        var request=new PaymentVerificationRequest(context.PurchaseId,context.ProviderPaymentReference,callbackData);
+        var verification=await gateway.VerifyAsync(request,cancellationToken);
+        if(!verification.IsVerified) throw new InvalidOperationException("The payment provider did not verify this transaction.");
+        if(string.IsNullOrWhiteSpace(verification.TransactionReference) ||
+            !string.Equals(verification.TransactionReference,context.ProviderPaymentReference,StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(verification.CurrencyCode) || verification.ChargedAmount is null ||
+            verification.GatewayFeeAmount is null || verification.VerifiedAt is null)
+            throw new InvalidOperationException("The provider verification response is incomplete or does not match the payment attempt.");
+        await confirmations.ConfirmVerifiedPaymentAsync(attemptId,verification,cancellationToken);
     }
 }

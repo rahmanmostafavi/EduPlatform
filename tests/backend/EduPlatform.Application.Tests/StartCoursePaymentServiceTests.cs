@@ -109,6 +109,9 @@ public sealed class StartCoursePaymentServiceTests
             FailedAttemptId=attemptId; FailureCode=failureCode; context!.Attempt.MarkFailed(failureCode,failedAt);
             return Task.CompletedTask;
         }
+
+        public Task<PaymentAttemptVerificationContext> GetForVerificationAsync(Guid attemptId,CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class FakeGateway : IPaymentGateway
