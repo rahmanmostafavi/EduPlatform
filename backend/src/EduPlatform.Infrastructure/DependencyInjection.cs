@@ -3,6 +3,7 @@ using EduPlatform.Application.Content;
 using EduPlatform.Application.Commerce;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
+using EduPlatform.Infrastructure.Commerce;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<ConfirmCoursePaymentService>();
         services.AddScoped<IPaymentAttemptRepository, PaymentAttemptRepository>();
         services.AddScoped<StartCoursePaymentService>();
+        services.AddHostedService<PaymentAttemptExpiryWorker>();
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();

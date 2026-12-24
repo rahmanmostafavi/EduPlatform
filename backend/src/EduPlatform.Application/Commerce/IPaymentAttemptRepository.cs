@@ -8,4 +8,5 @@ public interface IPaymentAttemptRepository
     Task MarkInitiatedAsync(Guid attemptId,PaymentInitiationResult result,DateTimeOffset initiatedAt,CancellationToken cancellationToken);
     Task MarkFailedAsync(Guid attemptId,string failureCode,DateTimeOffset failedAt,CancellationToken cancellationToken);
     Task<PaymentAttemptVerificationContext> GetForVerificationAsync(Guid attemptId,CancellationToken cancellationToken);
+    Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken cancellationToken);
 }

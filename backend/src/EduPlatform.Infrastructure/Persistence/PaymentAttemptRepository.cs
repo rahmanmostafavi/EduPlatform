@@ -44,4 +44,9 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
             throw new InvalidOperationException("Payment attempt has no provider reference to verify.");
         return new PaymentAttemptVerificationContext(attempt.Id,attempt.CoursePurchaseId,attempt.ProviderCode,attempt.ProviderPaymentReference,attempt.Status);
     }
+
+    public Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken ct) =>
+        db.PaymentAttempts
+            .Where(x => x.Status == PaymentAttemptStatus.Pending && x.ExpiresAt <= now)
+            .ExecuteUpdateAsync(update => update.SetProperty(x => x.Status, PaymentAttemptStatus.Expired), ct);
 }
