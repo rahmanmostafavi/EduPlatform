@@ -1,0 +1,177 @@
+namespace EduPlatform.Domain.Commerce;
+
+/// <summary>
+/// Immutable-at-purchase snapshot of one student's purchase of one published course version.
+/// Payment confirmation is called only after the application layer verifies the provider response.
+/// </summary>
+public sealed class CoursePurchase
+{
+    private CoursePurchase() { }
+
+    private CoursePurchase(
+        Guid id,
+        Guid studentAccountId,
+        Guid courseId,
+        Guid courseVersionId,
+        Guid teacherId,
+        string courseTitle,
+        int courseVersionNumber,
+        string currencyCode,
+        long listPriceAmount,
+        long discountAmount,
+        DateTimeOffset createdAt)
+    {
+        Id = id;
+        StudentAccountId = studentAccountId;
+        CourseId = courseId;
+        CourseVersionId = courseVersionId;
+        TeacherId = teacherId;
+        CourseTitle = courseTitle;
+        CourseVersionNumber = courseVersionNumber;
+        CurrencyCode = currencyCode;
+        ListPriceAmount = listPriceAmount;
+        DiscountAmount = discountAmount;
+        AmountDue = listPriceAmount - discountAmount;
+        CreatedAt = createdAt;
+        Status = AmountDue == 0
+            ? CoursePurchaseStatus.PendingCompletion
+            : CoursePurchaseStatus.PendingPayment;
+    }
+
+    public Guid Id { get; private set; }
+    public Guid StudentAccountId { get; private set; }
+    public Guid CourseId { get; private set; }
+    public Guid CourseVersionId { get; private set; }
+    public Guid TeacherId { get; private set; }
+    public string CourseTitle { get; private set; } = null!;
+    public int CourseVersionNumber { get; private set; }
+    public string CurrencyCode { get; private set; } = null!;
+    public long ListPriceAmount { get; private set; }
+    public long DiscountAmount { get; private set; }
+    public long AmountDue { get; private set; }
+    public CoursePurchaseStatus Status { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? CompletedAt { get; private set; }
+    public string? PaymentProviderCode { get; private set; }
+    public string? ProviderTransactionReference { get; private set; }
+    public long? GatewayFeeAmount { get; private set; }
+
+    /// <summary>
+    /// The amount remaining after the gateway fee, before applying the separately approved
+    /// teacher/platform revenue split percentage.
+    /// </summary>
+    public long? NetRevenueAfterGatewayFeeAmount =>
+        Status == CoursePurchaseStatus.Paid && GatewayFeeAmount.HasValue
+            ? AmountDue - GatewayFeeAmount.Value
+            : null;
+
+    public bool GrantsCourseEntitlement =>
+        Status is CoursePurchaseStatus.Paid or CoursePurchaseStatus.CompletedWithoutPayment;
+
+    public static CoursePurchase Create(
+        Guid studentAccountId,
+        Guid courseId,
+        Guid courseVersionId,
+        Guid teacherId,
+        string courseTitle,
+        int courseVersionNumber,
+        string currencyCode,
+        long listPriceAmount,
+        long discountAmount,
+        DateTimeOffset createdAt)
+    {
+        RequireId(studentAccountId, nameof(studentAccountId));
+        RequireId(courseId, nameof(courseId));
+        RequireId(courseVersionId, nameof(courseVersionId));
+        RequireId(teacherId, nameof(teacherId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(courseTitle);
+        if (courseTitle.Trim().Length > 160)
+            throw new ArgumentException("Course title cannot exceed 160 characters.", nameof(courseTitle));
+        if (courseVersionNumber <= 0)
+            throw new ArgumentOutOfRangeException(nameof(courseVersionNumber));
+        ArgumentException.ThrowIfNullOrWhiteSpace(currencyCode);
+        var normalizedCurrency = currencyCode.Trim().ToUpperInvariant();
+        if (normalizedCurrency.Length != 3 || normalizedCurrency.Any(character => character is < 'A' or > 'Z'))
+            throw new ArgumentException("Currency code must be a three-letter ISO-style code.", nameof(currencyCode));
+        if (listPriceAmount <= 0)
+            throw new ArgumentOutOfRangeException(nameof(listPriceAmount), "List price must be positive.");
+        if (discountAmount < 0 || discountAmount > listPriceAmount)
+            throw new ArgumentOutOfRangeException(nameof(discountAmount), "Discount must be between zero and the list price.");
+
+        return new CoursePurchase(
+            Guid.NewGuid(),
+            studentAccountId,
+            courseId,
+            courseVersionId,
+            teacherId,
+            courseTitle.Trim(),
+            courseVersionNumber,
+            normalizedCurrency,
+            listPriceAmount,
+            discountAmount,
+            createdAt);
+    }
+
+    public void ConfirmVerifiedPayment(
+        string paymentProviderCode,
+        string providerTransactionReference,
+        long chargedAmount,
+        long gatewayFeeAmount,
+        DateTimeOffset verifiedAt)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(paymentProviderCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerTransactionReference);
+        var provider = paymentProviderCode.Trim().ToLowerInvariant();
+        var transactionReference = providerTransactionReference.Trim();
+        if (provider.Length > 40)
+            throw new ArgumentException("Payment provider code cannot exceed 40 characters.", nameof(paymentProviderCode));
+        if (transactionReference.Length > 200)
+            throw new ArgumentException("Transaction reference cannot exceed 200 characters.", nameof(providerTransactionReference));
+        if (chargedAmount != AmountDue)
+            throw new InvalidOperationException("Verified payment amount does not match the purchase amount.");
+        if (gatewayFeeAmount < 0 || gatewayFeeAmount > chargedAmount)
+            throw new ArgumentOutOfRangeException(nameof(gatewayFeeAmount));
+
+        if (Status == CoursePurchaseStatus.Paid)
+        {
+            if (PaymentProviderCode == provider &&
+                ProviderTransactionReference == transactionReference &&
+                GatewayFeeAmount == gatewayFeeAmount)
+                return;
+
+            throw new InvalidOperationException("A different payment has already been confirmed for this purchase.");
+        }
+
+        if (Status != CoursePurchaseStatus.PendingPayment)
+            throw new InvalidOperationException("Only purchases pending payment can be paid.");
+
+        PaymentProviderCode = provider;
+        ProviderTransactionReference = transactionReference;
+        GatewayFeeAmount = gatewayFeeAmount;
+        CompletedAt = verifiedAt;
+        Status = CoursePurchaseStatus.Paid;
+    }
+
+    public void CompleteWithoutPayment(DateTimeOffset completedAt)
+    {
+        if (Status != CoursePurchaseStatus.PendingCompletion || AmountDue != 0)
+            throw new InvalidOperationException("Only a fully discounted purchase can be completed without payment.");
+
+        CompletedAt = completedAt;
+        Status = CoursePurchaseStatus.CompletedWithoutPayment;
+    }
+
+    public void Cancel()
+    {
+        if (Status is not (CoursePurchaseStatus.PendingPayment or CoursePurchaseStatus.PendingCompletion))
+            throw new InvalidOperationException("Only an incomplete purchase can be cancelled.");
+
+        Status = CoursePurchaseStatus.Cancelled;
+    }
+
+    private static void RequireId(Guid value, string parameterName)
+    {
+        if (value == Guid.Empty)
+            throw new ArgumentException("Identifier is required.", parameterName);
+    }
+}

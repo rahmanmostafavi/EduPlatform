@@ -28,6 +28,6 @@ Approved baseline: product market Iran; initial course Mathematics Grade 7; one 
 | UX-000001 | Persian RTL, responsive Android phone/tablet UX and accessibility | Must | Approved |
 | REL-000001 | PR-gated CI and human approval for production release | Must | Approved |
 
-Detailed decomposition and acceptance criteria are maintained per capability. Identity/session and content/catalog criteria have been decomposed. Other approved capabilities still require decomposition before their implementation.
+Detailed decomposition and acceptance criteria are maintained per capability. Identity/session, content/catalog, and commerce/purchase criteria have been decomposed. Other approved capabilities still require decomposition before their implementation. See `commerce-purchase-acceptance.md` for COM-000001.
 
 Implementation note: the current `StudentAccount` is the authenticated student identity. Profile attributes can be modeled as a one-to-one student profile associated with that account if/when required; they must not introduce a parent account or multiple learner profiles in V1. Purchases, payment records, entitlements, progress, exams, Q&A, and synchronization must be attributable to the same authenticated student account.

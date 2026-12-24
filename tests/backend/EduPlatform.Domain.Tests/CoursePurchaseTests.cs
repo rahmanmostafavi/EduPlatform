@@ -1,0 +1,144 @@
+using EduPlatform.Domain.Commerce;
+using Xunit;
+
+namespace EduPlatform.Domain.Tests;
+
+public sealed class CoursePurchaseTests
+{
+    private static readonly DateTimeOffset CreatedAt = new(2026, 12, 25, 10, 0, 0, TimeSpan.Zero);
+
+    private static CoursePurchase Create(long listPrice = 1_000_000, long discount = 100_000) =>
+        CoursePurchase.Create(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            "Mathematics Grade 7",
+            3,
+            "irr",
+            listPrice,
+            discount,
+            CreatedAt);
+
+    [Fact]
+    public void CreateSnapshotsStudentCourseVersionAndDiscountedPrice()
+    {
+        var studentId = Guid.NewGuid();
+        var courseId = Guid.NewGuid();
+        var versionId = Guid.NewGuid();
+        var teacherId = Guid.NewGuid();
+
+        var purchase = CoursePurchase.Create(
+            studentId, courseId, versionId, teacherId,
+            "  Mathematics Grade 7  ", 2, "irr", 1_000_000, 150_000, CreatedAt);
+
+        Assert.Equal(studentId, purchase.StudentAccountId);
+        Assert.Equal(courseId, purchase.CourseId);
+        Assert.Equal(versionId, purchase.CourseVersionId);
+        Assert.Equal(teacherId, purchase.TeacherId);
+        Assert.Equal("Mathematics Grade 7", purchase.CourseTitle);
+        Assert.Equal(2, purchase.CourseVersionNumber);
+        Assert.Equal("IRR", purchase.CurrencyCode);
+        Assert.Equal(1_000_000, purchase.ListPriceAmount);
+        Assert.Equal(150_000, purchase.DiscountAmount);
+        Assert.Equal(850_000, purchase.AmountDue);
+        Assert.Equal(CoursePurchaseStatus.PendingPayment, purchase.Status);
+        Assert.False(purchase.GrantsCourseEntitlement);
+    }
+
+    [Fact]
+    public void CreateRejectsInvalidIdentifiersPricesDiscountsAndCurrency()
+    {
+        Assert.Throws<ArgumentException>(() => CoursePurchase.Create(
+            Guid.Empty, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "Course", 1, "IRR", 100, 0, CreatedAt));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Create(listPrice: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Create(listPrice: 100, discount: 101));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Create(listPrice: 100, discount: -1));
+        Assert.Throws<ArgumentException>(() => CoursePurchase.Create(
+            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            "Course", 1, "TOMAN", 100, 0, CreatedAt));
+    }
+
+    [Fact]
+    public void VerifiedPaymentGrantsEntitlementAndCalculatesNetRevenueBase()
+    {
+        var purchase = Create();
+
+        purchase.ConfirmVerifiedPayment("Gateway-A", "txn-123", 900_000, 20_000, CreatedAt.AddMinutes(2));
+
+        Assert.Equal(CoursePurchaseStatus.Paid, purchase.Status);
+        Assert.True(purchase.GrantsCourseEntitlement);
+        Assert.Equal("gateway-a", purchase.PaymentProviderCode);
+        Assert.Equal("txn-123", purchase.ProviderTransactionReference);
+        Assert.Equal(20_000, purchase.GatewayFeeAmount);
+        Assert.Equal(880_000, purchase.NetRevenueAfterGatewayFeeAmount);
+        Assert.Equal(CreatedAt.AddMinutes(2), purchase.CompletedAt);
+    }
+
+    [Fact]
+    public void RepeatingSameVerifiedPaymentIsIdempotent()
+    {
+        var purchase = Create();
+        purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 900_000, 20_000, CreatedAt);
+
+        purchase.ConfirmVerifiedPayment("GATEWAY-A", "txn-123", 900_000, 20_000, CreatedAt.AddMinutes(1));
+
+        Assert.Equal(CoursePurchaseStatus.Paid, purchase.Status);
+        Assert.Equal(CreatedAt, purchase.CompletedAt);
+    }
+
+    [Fact]
+    public void DifferentPaymentCannotBeAppliedToAlreadyPaidPurchase()
+    {
+        var purchase = Create();
+        purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 900_000, 20_000, CreatedAt);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            purchase.ConfirmVerifiedPayment("gateway-a", "txn-456", 900_000, 20_000, CreatedAt));
+    }
+
+    [Fact]
+    public void PaymentAmountMustExactlyMatchPurchaseAmount()
+    {
+        var purchase = Create();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 899_999, 20_000, CreatedAt));
+        Assert.Equal(CoursePurchaseStatus.PendingPayment, purchase.Status);
+        Assert.False(purchase.GrantsCourseEntitlement);
+    }
+
+    [Fact]
+    public void FullyDiscountedPurchaseCanCompleteWithoutGatewayPayment()
+    {
+        var purchase = Create(listPrice: 500_000, discount: 500_000);
+
+        Assert.Equal(CoursePurchaseStatus.PendingCompletion, purchase.Status);
+        purchase.CompleteWithoutPayment(CreatedAt.AddMinutes(1));
+
+        Assert.Equal(CoursePurchaseStatus.CompletedWithoutPayment, purchase.Status);
+        Assert.True(purchase.GrantsCourseEntitlement);
+        Assert.Null(purchase.NetRevenueAfterGatewayFeeAmount);
+    }
+
+    [Fact]
+    public void PurchaseWithAmountDueCannotCompleteWithoutPayment()
+    {
+        var purchase = Create();
+
+        Assert.Throws<InvalidOperationException>(() => purchase.CompleteWithoutPayment(CreatedAt));
+    }
+
+    [Fact]
+    public void CancelledPurchaseCannotBePaidOrGrantEntitlement()
+    {
+        var purchase = Create();
+        purchase.Cancel();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            purchase.ConfirmVerifiedPayment("gateway-a", "txn-123", 900_000, 20_000, CreatedAt));
+        Assert.False(purchase.GrantsCourseEntitlement);
+        Assert.Equal(CoursePurchaseStatus.Cancelled, purchase.Status);
+    }
+}
