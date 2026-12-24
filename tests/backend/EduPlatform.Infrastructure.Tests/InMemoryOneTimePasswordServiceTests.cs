@@ -14,7 +14,6 @@ public sealed class InMemoryOneTimePasswordServiceTests
     {
         var delivery = new FakeDelivery();
         var service = new InMemoryOneTimePasswordService(delivery, new MutableTimeProvider(FixedNow));
-
         await service.RequestCodeAsync(PhoneNumber, CancellationToken.None);
 
         Assert.Matches("^\\d{6}$", delivery.LastCode);
@@ -28,7 +27,6 @@ public sealed class InMemoryOneTimePasswordServiceTests
         var delivery = new FakeDelivery();
         var clock = new MutableTimeProvider(FixedNow);
         var service = new InMemoryOneTimePasswordService(delivery, clock);
-
         await service.RequestCodeAsync(PhoneNumber, CancellationToken.None);
         clock.Advance(TimeSpan.FromMinutes(3));
 
@@ -58,14 +56,13 @@ public sealed class InMemoryOneTimePasswordServiceTests
         var service = new InMemoryOneTimePasswordService(delivery, new MutableTimeProvider(FixedNow));
         await service.RequestCodeAsync(PhoneNumber, CancellationToken.None);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<OtpRequestThrottledException>(
             () => service.RequestCodeAsync(PhoneNumber, CancellationToken.None));
     }
 
     private sealed class FakeDelivery : IOneTimePasswordDelivery
     {
         public string? LastCode { get; private set; }
-
         public Task SendAsync(string phoneNumberE164, string code, CancellationToken cancellationToken)
         {
             LastCode = code;
