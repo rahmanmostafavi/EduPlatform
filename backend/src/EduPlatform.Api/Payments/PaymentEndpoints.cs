@@ -32,12 +32,14 @@ public static class PaymentEndpoints
             if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty)
                 return Results.Unauthorized();
 
-            var callbackUrl = configuration["Payments:CallbackUrl"];
-            if (!Uri.TryCreate(callbackUrl, UriKind.Absolute, out var callbackUri) ||
-                callbackUri.Scheme != Uri.UriSchemeHttps)
+            var callbackBaseUrl = configuration["Payments:CallbackBaseUrl"];
+            if (!Uri.TryCreate(callbackBaseUrl, UriKind.Absolute, out var callbackBaseUri) ||
+                callbackBaseUri.Scheme != Uri.UriSchemeHttps ||
+                !string.IsNullOrEmpty(callbackBaseUri.Query) ||
+                !string.IsNullOrEmpty(callbackBaseUri.Fragment))
             {
                 return Results.Problem(
-                    title: "Payment callback URL is not configured.",
+                    title: "Payment callback base URL is not configured.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
@@ -49,7 +51,7 @@ public static class PaymentEndpoints
                         request.PurchaseId,
                         request.ProviderCode,
                         request.IdempotencyKey,
-                        callbackUri,
+                        callbackBaseUri,
                         cancellationToken);
                 return Results.Ok(result);
             }

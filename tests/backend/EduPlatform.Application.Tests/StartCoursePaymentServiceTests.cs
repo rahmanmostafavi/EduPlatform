@@ -16,13 +16,14 @@ public sealed class StartCoursePaymentServiceTests
         var repository=new FakeAttemptRepository(new PaymentAttemptStartContext(attempt,8_500,"XXX","Course title"));
         var gateway=new FakeGateway();
         var service=new StartCoursePaymentService(repository,new FakeResolver(gateway),new FixedTimeProvider(Now));
-        var result=await service.StartAsync(Guid.NewGuid(),purchaseId,"gateway-x","idem-1",new Uri("https://platform.example/payments/callback"),CancellationToken.None);
+        var result=await service.StartAsync(Guid.NewGuid(),purchaseId,"gateway-x","idem-1",new Uri("https://platform.example/api/v1/payments/attempts"),CancellationToken.None);
         Assert.Equal(8_500,gateway.Request!.Amount);
         Assert.Equal("XXX",gateway.Request.CurrencyCode);
         Assert.Equal(purchaseId,gateway.Request.PurchaseId);
         Assert.Equal("idem-1",gateway.Request.IdempotencyKey);
         Assert.Equal("provider-ref-1",result.ProviderPaymentReference);
         Assert.Equal(attempt.Id,result.AttemptId);
+        Assert.Equal($"https://platform.example/api/v1/payments/attempts/{attempt.Id:D}/confirm",gateway.Request.CallbackUri.AbsoluteUri);
         Assert.Equal(attempt.Id,repository.MarkedAttemptId);
         Assert.Equal(Now.AddMinutes(8),repository.MarkedResult!.ExpiresAt);
     }
@@ -35,7 +36,7 @@ public sealed class StartCoursePaymentServiceTests
         var repository=new FakeAttemptRepository(new PaymentAttemptStartContext(attempt,8_500,"XXX","Course title"));
         var gateway=new FakeGateway();
         var service=new StartCoursePaymentService(repository,new FakeResolver(gateway),new FixedTimeProvider(Now));
-        var result=await service.StartAsync(Guid.NewGuid(),attempt.CoursePurchaseId,"gateway-x","idem-1",new Uri("https://platform.example/payments/callback"),CancellationToken.None);
+        var result=await service.StartAsync(Guid.NewGuid(),attempt.CoursePurchaseId,"gateway-x","idem-1",new Uri("https://platform.example/api/v1/payments/attempts"),CancellationToken.None);
         Assert.Equal("existing-ref",result.ProviderPaymentReference);
         Assert.Equal(attempt.Id,result.AttemptId);
         Assert.Equal(Now.AddMinutes(7),result.ExpiresAt);
@@ -50,7 +51,7 @@ public sealed class StartCoursePaymentServiceTests
         var repository=new FakeAttemptRepository(new PaymentAttemptStartContext(attempt,8_500,"XXX","Course title"));
         var gateway=new FakeGateway { InitiationException=new PaymentGatewayRejectedException("declined") };
         var service=new StartCoursePaymentService(repository,new FakeResolver(gateway),new FixedTimeProvider(Now));
-        await Assert.ThrowsAsync<PaymentGatewayRejectedException>(()=>service.StartAsync(Guid.NewGuid(),attempt.CoursePurchaseId,"gateway-x","idem-1",new Uri("https://platform.example/callback"),CancellationToken.None));
+        await Assert.ThrowsAsync<PaymentGatewayRejectedException>(()=>service.StartAsync(Guid.NewGuid(),attempt.CoursePurchaseId,"gateway-x","idem-1",new Uri("https://platform.example/api/v1/payments/attempts"),CancellationToken.None));
         Assert.Equal(attempt.Id,repository.FailedAttemptId);
         Assert.Equal("declined",repository.FailureCode);
         Assert.Equal(PaymentAttemptStatus.Failed,attempt.Status);
@@ -63,7 +64,7 @@ public sealed class StartCoursePaymentServiceTests
         var repository=new FakeAttemptRepository(new PaymentAttemptStartContext(attempt,8_500,"XXX","Course title"));
         var gateway=new FakeGateway { InitiationException=new TimeoutException("ambiguous transport failure") };
         var service=new StartCoursePaymentService(repository,new FakeResolver(gateway),new FixedTimeProvider(Now));
-        await Assert.ThrowsAsync<TimeoutException>(()=>service.StartAsync(Guid.NewGuid(),attempt.CoursePurchaseId,"gateway-x","idem-1",new Uri("https://platform.example/callback"),CancellationToken.None));
+        await Assert.ThrowsAsync<TimeoutException>(()=>service.StartAsync(Guid.NewGuid(),attempt.CoursePurchaseId,"gateway-x","idem-1",new Uri("https://platform.example/api/v1/payments/attempts"),CancellationToken.None));
         Assert.Equal(PaymentAttemptStatus.Initiating,attempt.Status);
         Assert.Null(repository.FailedAttemptId);
     }
@@ -80,11 +81,20 @@ public sealed class StartCoursePaymentServiceTests
     }
 
     [Fact]
+    public async Task RejectsCallbackBaseUrlWithQueryOrFragment()
+    {
+        var repository=new FakeAttemptRepository(null);
+        var service=new StartCoursePaymentService(repository,new FakeResolver(new FakeGateway()),new FixedTimeProvider(Now));
+        await Assert.ThrowsAsync<ArgumentException>(()=>service.StartAsync(Guid.NewGuid(),Guid.NewGuid(),"gateway-x","idem-1",new Uri("https://platform.example/callback?unsafe=1"),CancellationToken.None));
+        Assert.Equal(0,repository.BeginCalls);
+    }
+
+    [Fact]
     public async Task RejectsEmptyAuthenticatedStudentId()
     {
         var repository=new FakeAttemptRepository(null);
         var service=new StartCoursePaymentService(repository,new FakeResolver(new FakeGateway()),new FixedTimeProvider(Now));
-        await Assert.ThrowsAsync<ArgumentException>(()=>service.StartAsync(Guid.Empty,Guid.NewGuid(),"gateway-x","idem-1",new Uri("https://platform.example/callback"),CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(()=>service.StartAsync(Guid.Empty,Guid.NewGuid(),"gateway-x","idem-1",new Uri("https://platform.example/api/v1/payments/attempts"),CancellationToken.None));
         Assert.Equal(0,repository.BeginCalls);
     }
 
