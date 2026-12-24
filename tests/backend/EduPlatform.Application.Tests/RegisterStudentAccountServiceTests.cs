@@ -25,16 +25,36 @@ public sealed class RegisterStudentAccountServiceTests
     }
 
     [Fact]
-    public async Task RegisterRejectsDuplicatePhoneWithoutRequestingOtp()
+    public async Task RegisterResendsOtpForExistingPendingAccount()
     {
-        var repository = new FakeStudentAccountRepository { PhoneAlreadyExists = true };
+        var repository = new FakeStudentAccountRepository();
+        var pending = StudentAccount.Create(PhoneNumber, FixedNow);
+        repository.Accounts.Add(pending);
+        var otp = new FakeOneTimePasswordService();
+        var service = new RegisterStudentAccountService(repository, otp, new FixedTimeProvider(FixedNow));
+
+        var result = await service.RegisterAsync(PhoneNumber, CancellationToken.None);
+
+        Assert.Equal(pending.Id, result.AccountId);
+        Assert.Equal(StudentAccountStatus.PendingVerification, result.Status);
+        Assert.Single(repository.Accounts);
+        Assert.Equal(PhoneNumber, otp.RequestedPhoneNumber);
+    }
+
+    [Fact]
+    public async Task RegisterRejectsActivePhoneWithoutRequestingOtp()
+    {
+        var repository = new FakeStudentAccountRepository();
+        var active = StudentAccount.Create(PhoneNumber, FixedNow);
+        active.VerifyPhone();
+        repository.Accounts.Add(active);
         var otp = new FakeOneTimePasswordService();
         var service = new RegisterStudentAccountService(repository, otp, new FixedTimeProvider(FixedNow));
 
         await Assert.ThrowsAsync<DuplicateStudentPhoneException>(
             () => service.RegisterAsync(PhoneNumber, CancellationToken.None));
 
-        Assert.Empty(repository.Accounts);
+        Assert.Single(repository.Accounts);
         Assert.Null(otp.RequestedPhoneNumber);
     }
 
@@ -71,12 +91,11 @@ public sealed class RegisterStudentAccountServiceTests
 
     private sealed class FakeStudentAccountRepository : IStudentAccountRepository
     {
-        public bool PhoneAlreadyExists { get; init; }
         public int UpdateCalls { get; private set; }
         public List<StudentAccount> Accounts { get; } = [];
 
         public Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
-            Task.FromResult(PhoneAlreadyExists || Accounts.Any(account => account.PhoneNumberE164 == phoneNumberE164));
+            Task.FromResult(Accounts.Any(account => account.PhoneNumberE164 == phoneNumberE164));
 
         public Task AddAsync(StudentAccount account, CancellationToken cancellationToken)
         {
