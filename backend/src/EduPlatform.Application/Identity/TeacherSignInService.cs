@@ -18,7 +18,7 @@ public sealed class TeacherSignInService(
             return;
 
         var account = await accountRepository.GetByPhoneNumberAsync(phoneNumberE164, cancellationToken);
-        if (account is not null && account.Status == TeacherAccountStatus.Active)
+        if (account is not null && account.Status is TeacherAccountStatus.PendingVerification or TeacherAccountStatus.Active)
             await otpService.RequestCodeAsync(phoneNumberE164, cancellationToken);
     }
 
@@ -33,11 +33,18 @@ public sealed class TeacherSignInService(
             return null;
 
         var account = await accountRepository.GetByPhoneNumberAsync(phoneNumberE164, cancellationToken);
-        if (account is null || account.Status != TeacherAccountStatus.Active)
+        if (account is null || account.Status is not (TeacherAccountStatus.PendingVerification or TeacherAccountStatus.Active))
             return null;
 
         if (!await otpService.VerifyCodeAsync(phoneNumberE164, code, cancellationToken))
             return null;
+
+        // A provisioned teacher becomes active only after proving control of the registered phone.
+        if (account.Status == TeacherAccountStatus.PendingVerification)
+        {
+            account.VerifyPhone();
+            await accountRepository.SaveChangesAsync(cancellationToken);
+        }
 
         return await sessionService.CreateAsync(account.Id, deviceLabel, cancellationToken);
     }
