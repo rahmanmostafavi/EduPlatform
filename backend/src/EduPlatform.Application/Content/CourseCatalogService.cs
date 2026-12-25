@@ -16,7 +16,7 @@ public sealed class CourseCatalogService(ICourseCatalogRepository catalog)
             throw new ArgumentOutOfRangeException(nameof(query), "Grade level must be between 1 and 12.");
 
         var search = NormalizeSearch(query.Search);
-        var subjectCode = Normalize(query.SubjectCode);
+        var subjectCode = Normalize(query.SubjectCode)?.ToUpperInvariant();
         var skip = checked((query.Page - 1) * query.PageSize);
 
         var (items, totalItems) = await catalog.GetPublishedPageAsync(
