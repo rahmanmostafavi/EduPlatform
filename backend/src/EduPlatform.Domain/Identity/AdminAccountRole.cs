@@ -1,18 +1,20 @@
 namespace EduPlatform.Domain.Identity;
 
-/// <summary>Auditable assignment of a role to an administrator account.</summary>
+/// <summary>Auditable, repeatable assignment history for a role on an administrator account.</summary>
 public sealed class AdminAccountRole
 {
     private AdminAccountRole() { }
 
-    private AdminAccountRole(Guid adminAccountId, Guid roleId, DateTimeOffset assignedAt, Guid? assignedByAdminAccountId)
+    private AdminAccountRole(Guid id, Guid adminAccountId, Guid roleId, DateTimeOffset assignedAt, Guid? assignedByAdminAccountId)
     {
+        Id = id;
         AdminAccountId = adminAccountId;
         RoleId = roleId;
         AssignedAt = assignedAt;
         AssignedByAdminAccountId = assignedByAdminAccountId;
     }
 
+    public Guid Id { get; private set; }
     public Guid AdminAccountId { get; private set; }
     public Guid RoleId { get; private set; }
     public DateTimeOffset AssignedAt { get; private set; }
@@ -25,7 +27,7 @@ public sealed class AdminAccountRole
             throw new ArgumentException("Administrator and role IDs are required.");
         if (assignedByAdminAccountId == Guid.Empty)
             throw new ArgumentException("Assigning administrator ID cannot be empty.", nameof(assignedByAdminAccountId));
-        return new AdminAccountRole(adminAccountId, roleId, now, assignedByAdminAccountId);
+        return new AdminAccountRole(Guid.NewGuid(), adminAccountId, roleId, now, assignedByAdminAccountId);
     }
 
     public void Revoke(DateTimeOffset now)
