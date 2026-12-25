@@ -47,6 +47,13 @@ public sealed class AdminSqlServerMigrationTests
                     .SingleAsync();
                 Assert.Equal(4, tableCount);
 
+                // Exercise the complete admin migration rollback chain and re-apply it.
+                var migrator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+                await migrator.MigrateAsync("202612250005_InitialConsumedTeacherRefreshTokens");
+                await migrator.MigrateAsync();
+                var reapplied = await context.Database.GetAppliedMigrationsAsync();
+                Assert.Contains("202612250009_PreventAdminTotpReplay", reapplied);
+
                 context.SecurityAuditEvents.Add(SecurityAuditEvent.Create(
                     DateTimeOffset.UtcNow, "integration.audit.insert", null, null, "success", "sqlserver-test"));
                 await context.SaveChangesAsync();
