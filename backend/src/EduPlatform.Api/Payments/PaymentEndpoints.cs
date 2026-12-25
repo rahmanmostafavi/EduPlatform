@@ -37,6 +37,7 @@ public static class PaymentEndpoints
             var callbackBaseUrl = configuration["Payments:CallbackBaseUrl"];
             if (!Uri.TryCreate(callbackBaseUrl, UriKind.Absolute, out var callbackBaseUri) ||
                 callbackBaseUri.Scheme != Uri.UriSchemeHttps ||
+                !string.IsNullOrEmpty(callbackBaseUri.UserInfo) ||
                 !string.IsNullOrEmpty(callbackBaseUri.Query) ||
                 !string.IsNullOrEmpty(callbackBaseUri.Fragment))
             {

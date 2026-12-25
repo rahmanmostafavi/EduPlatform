@@ -90,6 +90,15 @@ public sealed class StartCoursePaymentServiceTests
     }
 
     [Fact]
+    public async Task RejectsCallbackBaseUrlContainingUserInfo()
+    {
+        var repository=new FakeAttemptRepository(null);
+        var service=new StartCoursePaymentService(repository,new FakeResolver(new FakeGateway()),new FixedTimeProvider(Now));
+        await Assert.ThrowsAsync<ArgumentException>(()=>service.StartAsync(Guid.NewGuid(),Guid.NewGuid(),"gateway-x","idem-1",new Uri("https://user:secret@platform.example/callback"),CancellationToken.None));
+        Assert.Equal(0,repository.BeginCalls);
+    }
+
+    [Fact]
     public async Task RejectsEmptyAuthenticatedStudentId()
     {
         var repository=new FakeAttemptRepository(null);

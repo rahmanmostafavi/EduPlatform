@@ -11,8 +11,9 @@ public sealed class StartCoursePaymentService(IPaymentAttemptRepository attempts
         ArgumentException.ThrowIfNullOrWhiteSpace(providerCode); ArgumentException.ThrowIfNullOrWhiteSpace(idempotencyKey);
         ArgumentNullException.ThrowIfNull(callbackBaseUri);
         if(!callbackBaseUri.IsAbsoluteUri || callbackBaseUri.Scheme!=Uri.UriSchemeHttps ||
+            !string.IsNullOrEmpty(callbackBaseUri.UserInfo) ||
             !string.IsNullOrEmpty(callbackBaseUri.Query) || !string.IsNullOrEmpty(callbackBaseUri.Fragment))
-            throw new ArgumentException("Callback base URL must be an absolute HTTPS URL without query or fragment.",nameof(callbackBaseUri));
+            throw new ArgumentException("Callback base URL must be an absolute HTTPS URL without user info, query or fragment.",nameof(callbackBaseUri));
         var provider=providerCode.Trim().ToLowerInvariant(); var gateway=gateways.Resolve(provider);
         if(gateway.ProviderCode!=provider) throw new InvalidOperationException("Gateway mismatch.");
         var now=clock.GetUtcNow();
