@@ -78,6 +78,21 @@ public sealed class AdminIdentityModelTests
     }
 
     [Fact]
+    public void SecurityAuditEventsAreMappedWithIndexedQueryFields()
+    {
+        using var context = new EduPlatformDbContext(Options);
+        var entity = context.Model.FindEntityType(typeof(SecurityAuditEvent));
+
+        Assert.NotNull(entity);
+        Assert.Equal("SecurityAuditEvents", entity!.GetTableName());
+        Assert.Equal("identity", entity.GetSchema());
+        Assert.Equal(2, entity.GetIndexes().Count());
+        Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.EventType))!.GetMaxLength());
+        Assert.Equal(40, entity.FindProperty(nameof(SecurityAuditEvent.Outcome))!.GetMaxLength());
+        Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.Source))!.GetMaxLength());
+    }
+
+    [Fact]
     public void AdminMigrationsAreRegisteredInOrder()
     {
         using var context = new EduPlatformDbContext(Options);
