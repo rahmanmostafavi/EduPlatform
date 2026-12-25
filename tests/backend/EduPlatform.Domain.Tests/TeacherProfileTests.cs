@@ -39,4 +39,32 @@ public sealed class TeacherProfileTests
         Assert.Throws<ArgumentException>(() =>
             TeacherProfile.Create(Guid.NewGuid(), new string('م', 121), DateTimeOffset.UtcNow));
     }
+    [Fact]
+    public void UpdatingProfilePreservesVisibilityAndUpdatesTimestamp()
+    {
+        var createdAt = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        var updatedAt = createdAt.AddDays(1);
+        var profile = TeacherProfile.Create(Guid.NewGuid(), "مدرس", createdAt);
+        profile.SetPublicVisibility(true, createdAt);
+
+        profile.UpdatePublicDetails("مدرس جدید", "توضیحات", null, updatedAt);
+
+        Assert.True(profile.IsPubliclyVisible);
+        Assert.Equal("مدرس جدید", profile.DisplayName);
+        Assert.Equal(updatedAt, profile.UpdatedAt);
+    }
+
+    [Theory]
+    [InlineData(120, true)]
+    [InlineData(121, false)]
+    public void DisplayNameLengthIsBounded(int length, bool valid)
+    {
+        var profile = TeacherProfile.Create(Guid.NewGuid(), "مدرس", DateTimeOffset.UtcNow);
+
+        if (valid)
+            profile.UpdatePublicDetails(new string('م', length), null, null, DateTimeOffset.UtcNow);
+        else
+            Assert.Throws<ArgumentException>(() =>
+                profile.UpdatePublicDetails(new string('م', length), null, null, DateTimeOffset.UtcNow));
+    }
 }
