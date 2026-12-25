@@ -13,14 +13,14 @@ public sealed class AdminSignInService(
     ISecurityAuditRepository auditRepository,
     TimeProvider timeProvider)
 {
-    private const string DummyPassword = "not-a-real-admin-password-used-for-timing-equalization";
-    private readonly string _dummyPasswordHash = passwordHasher.Hash(DummyPassword);
+    // Precomputed PBKDF2 hash keeps the unknown-user path to one password verification.
+    private const string DummyPasswordHash = "pbkdf2-sha256$600000$jzwqHW5LkHGlwtjw47akkQ==$rcMUi81M31XQpOlO9PhrfkBynqUWKeJrx5DKtkz19W4=";
 
     public async Task<CreatedAdminSession?> SignInAsync(
         string username, string password, string totpCode, string? deviceLabel, CancellationToken cancellationToken)
     {
         var account = await FindAccountAsync(username, cancellationToken);
-        var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? _dummyPasswordHash);
+        var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? DummyPasswordHash);
         var now = timeProvider.GetUtcNow();
 
         var totpValid = false;
@@ -45,7 +45,7 @@ public sealed class AdminSignInService(
         string username, string password, string recoveryCode, string? deviceLabel, CancellationToken cancellationToken)
     {
         var account = await FindAccountAsync(username, cancellationToken);
-        var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? _dummyPasswordHash);
+        var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? DummyPasswordHash);
         var now = timeProvider.GetUtcNow();
 
         if (account is null || account.Status != AdminAccountStatus.Active || !passwordValid)
