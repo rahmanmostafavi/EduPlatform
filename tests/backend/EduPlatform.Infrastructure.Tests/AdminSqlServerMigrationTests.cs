@@ -50,7 +50,7 @@ public sealed class AdminSqlServerMigrationTests
 
                 // Exercise the complete admin migration rollback chain and re-apply it.
                 var migrator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
-                await migrator.MigrateAsync("202612250005_InitialConsumedTeacherRefreshTokens");
+                await migrator.MigrateAsync("202612250006_InitialAdminIdentity");
                 await migrator.MigrateAsync();
                 var reapplied = await context.Database.GetAppliedMigrationsAsync();
                 Assert.Contains("202612250009_PreventAdminTotpReplay", reapplied);
