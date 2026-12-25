@@ -12,6 +12,7 @@ public sealed class AdminSignInService(
     TimeProvider timeProvider)
 {
     private const string DummyPassword = "not-a-real-admin-password-used-for-timing-equalization";
+    private readonly string _dummyPasswordHash = passwordHasher.Hash(DummyPassword);
 
     public async Task<CreatedAdminSession?> SignInAsync(
         string username, string password, string totpCode, string? deviceLabel, CancellationToken cancellationToken)
@@ -21,9 +22,8 @@ public sealed class AdminSignInService(
             ? await accountRepository.GetByNormalizedUsernameAsync(normalizedUsername, cancellationToken)
             : null;
 
-        var passwordValid = account is null
-            ? passwordHasher.Verify(password ?? string.Empty, passwordHasher.Hash(DummyPassword))
-            : passwordHasher.Verify(password ?? string.Empty, account.PasswordHash);
+        var storedHash = account?.PasswordHash ?? _dummyPasswordHash;
+        var passwordValid = passwordHasher.Verify(password ?? string.Empty, storedHash);
 
         var now = timeProvider.GetUtcNow();
         var totpValid = false;
