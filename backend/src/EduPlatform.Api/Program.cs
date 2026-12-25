@@ -9,6 +9,7 @@ using EduPlatform.Api.Catalog;
 using EduPlatform.Api.Payments;
 using EduPlatform.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,10 +29,6 @@ if (hasSigningConfiguration &&
     throw new InvalidOperationException("Authentication signing key (>=32 bytes), issuer, and audience must all be configured.");
 }
 
-// Keep the bearer handler available even in an unconfigured environment so public
-// endpoints remain usable and protected endpoints return 401 instead of bypassing
-// authorization or failing because no authentication handler is registered.
-// The ephemeral fallback key is never exposed through AccessTokenIssuer.
 var effectiveSigningKey = hasSigningConfiguration
     ? signingKey!
     : Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
@@ -77,6 +74,7 @@ var sqlServerConnectionString = builder.Configuration.GetConnectionString("EduPl
 if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
 {
     builder.Services.AddEduPlatformInfrastructure(sqlServerConnectionString);
+    builder.Services.AddScoped<IAuthorizationHandler, AdminPermissionAuthorizationHandler>();
 }
 
 var app = builder.Build();
