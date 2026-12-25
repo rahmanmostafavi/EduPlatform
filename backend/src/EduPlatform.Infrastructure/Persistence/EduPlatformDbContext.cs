@@ -17,6 +17,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
 
     public DbSet<StudentAccount> StudentAccounts => Set<StudentAccount>();
     public DbSet<TeacherProfile> TeacherProfiles => Set<TeacherProfile>();
+    public DbSet<TeacherAccount> TeacherAccounts => Set<TeacherAccount>();
     public DbSet<StudentSession> StudentSessions => Set<StudentSession>();
     public DbSet<SecurityAuditEvent> SecurityAuditEvents => Set<SecurityAuditEvent>();
     public DbSet<ConsumedStudentRefreshToken> ConsumedStudentRefreshTokens => Set<ConsumedStudentRefreshToken>();
@@ -33,6 +34,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         account.Property(x => x.Status).HasConversion<int>().IsRequired();
 
         modelBuilder.ApplyConfiguration(new TeacherProfileConfiguration());
+        modelBuilder.ApplyConfiguration(new TeacherAccountConfiguration());
         modelBuilder.ApplyConfiguration(new CoursePurchaseConfiguration());
         modelBuilder.ApplyConfiguration(new CourseEntitlementConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentAttemptConfiguration());
