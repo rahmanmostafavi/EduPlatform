@@ -18,7 +18,7 @@ void main() {
 
     expect(find.text('یادگیری را از اینجا شروع کن'), findsOneWidget);
     expect(find.text('ورود / ثبت‌نام'), findsOneWidget);
-    expect(find.text('دوره‌های من'), findsOneWidget);
+    expect(find.text('کاتالوگ دوره‌ها'), findsOneWidget);
     expect(find.text('آزمون‌ها و تمرین‌ها'), findsOneWidget);
   });
 
