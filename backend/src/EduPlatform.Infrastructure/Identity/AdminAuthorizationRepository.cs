@@ -30,6 +30,17 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public Task<bool> IsSessionActiveAsync(
+        Guid adminAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit,
+        CancellationToken cancellationToken) =>
+        dbContext.AdminSessions.AnyAsync(
+            x => x.Id == sessionId &&
+                 x.AdminAccountId == adminAccountId &&
+                 x.RevokedAt == null &&
+                 x.RefreshTokenExpiresAt > now &&
+                 x.LastActivityAt + inactivityLimit > now,
+            cancellationToken);
+
     public async Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(
         Guid adminAccountId, CancellationToken cancellationToken)
     {
