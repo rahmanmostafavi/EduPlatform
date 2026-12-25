@@ -34,9 +34,11 @@ public sealed class CourseCatalogRepository(EduPlatformDbContext dbContext) : IC
         if (search is not null)
         {
             published = published.Where(item =>
-                item.Title.Contains(search) ||
-                item.Description.Contains(search) ||
-                item.SubjectCode.Contains(search));
+                item.Title.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک")
+                    .ToUpper().Contains(search) ||
+                item.Description.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک")
+                    .ToUpper().Contains(search) ||
+                item.SubjectCode.ToUpper().Contains(search));
         }
 
         if (subjectCode is not null)
