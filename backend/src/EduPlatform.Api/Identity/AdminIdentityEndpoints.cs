@@ -64,12 +64,15 @@ public static class AdminIdentityEndpoints
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
         group.MapGet("/me/permissions", async Task<IResult> (
-            ClaimsPrincipal user, AdminAuthorizationService authorizationService, CancellationToken cancellationToken) =>
+            ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
         {
             if (!string.Equals(user.FindFirstValue("account_type"), "admin", StringComparison.Ordinal))
                 return Results.Forbid();
             if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub"), out var adminId))
                 return Results.Forbid();
+            if (services.GetService<AdminAuthorizationService>() is not { } authorizationService)
+                return Results.Problem(title: "Administrator authorization storage is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
 
             var permissions = await authorizationService.GetPermissionsAsync(adminId, cancellationToken);
             return Results.Ok(new { permissions });
