@@ -77,7 +77,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('دوره‌ای مطابق جستجو پیدا نشد.'), findsOneWidget);
+    expect(find.text('هنوز دوره‌ای منتشر نشده است.'), findsOneWidget);
   });
   testWidgets('catalog sends search query and clears it on reset',
       (tester) async {
@@ -101,10 +101,12 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(requestedSearches.last, 'ریاضی');
+    expect(find.text('دوره‌ای مطابق جستجو پیدا نشد.'), findsOneWidget);
 
     await tester.tap(find.byTooltip('پاک کردن جستجو'));
     await tester.pumpAndSettle();
     expect(requestedSearches.last, isNull);
+    expect(find.text('هنوز دوره‌ای منتشر نشده است.'), findsOneWidget);
   });
 
 }
