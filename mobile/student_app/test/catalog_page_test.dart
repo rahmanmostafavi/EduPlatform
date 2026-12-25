@@ -287,4 +287,49 @@ void main() {
     expect(find.text('نتیجه قدیمی'), findsNothing);
   });
 
+
+  testWidgets('catalog clear-all removes search and every filter', (tester) async {
+    final requestedQueries = <Map<String, String>>[];
+    final client = MockClient((request) async {
+      requestedQueries.add(request.url.queryParameters);
+      return http.Response(
+        jsonEncode({
+          'items': [],
+          'page': 1,
+          'pageSize': 50,
+          'totalItems': 0,
+          'totalPages': 0,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('catalog-search')), 'ریاضی');
+    await tester.tap(find.text('همه پایه‌ها'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پایه 7').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'MATH');
+    await tester.tap(find.text('اعمال فیلترها'));
+    await tester.pumpAndSettle();
+
+    expect(requestedQueries.last['search'], 'ریاضی');
+    expect(requestedQueries.last['gradeLevel'], '7');
+    expect(requestedQueries.last['subjectCode'], 'MATH');
+
+    await tester.tap(find.text('پاک کردن همه فیلترها'));
+    await tester.pumpAndSettle();
+
+    expect(requestedQueries.last.containsKey('search'), isFalse);
+    expect(requestedQueries.last.containsKey('gradeLevel'), isFalse);
+    expect(requestedQueries.last.containsKey('subjectCode'), isFalse);
+    expect(find.text('هنوز دوره‌ای منتشر نشده است.'), findsOneWidget);
+  });
+
 }
