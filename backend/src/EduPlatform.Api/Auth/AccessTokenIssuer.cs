@@ -38,7 +38,7 @@ public sealed class AccessTokenIssuer(IConfiguration configuration, TimeProvider
             new Claim(JwtRegisteredClaimNames.Sub, accountId.ToString()),
             new Claim("sid", sessionId.ToString()),
             new Claim("account_type", accountType),
-            new Claim(ClaimTypes.Role, role),
+            new Claim("role", role),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new Claim(JwtRegisteredClaimNames.Iat, now.ToUnixTimeSeconds().ToString(), ClaimValueTypes.Integer64)
         };
