@@ -71,6 +71,8 @@ public sealed class ConfirmCoursePaymentServiceTests
         public Task MarkFailedAsync(Guid attemptId,string failureCode,DateTimeOffset failedAt,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<PaymentAttemptVerificationContext> GetForVerificationAsync(Guid attemptId,CancellationToken cancellationToken)
         { RequestedAttemptId=attemptId; return Task.FromResult(context); }
+        public Task<IReadOnlyList<PaymentAttemptInquiryContext>> GetDueForInquiryAsync(DateTimeOffset now,int batchSize,CancellationToken cancellationToken)=>Task.FromResult<IReadOnlyList<PaymentAttemptInquiryContext>>(Array.Empty<PaymentAttemptInquiryContext>());
+        public Task RecordInquiryAsync(Guid attemptId,string outcome,DateTimeOffset checkedAt,DateTimeOffset nextInquiryAt,string? errorCode,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken cancellationToken)=>Task.FromResult(0);
     }
 

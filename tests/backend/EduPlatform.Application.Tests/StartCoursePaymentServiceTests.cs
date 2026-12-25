@@ -125,6 +125,8 @@ public sealed class StartCoursePaymentServiceTests
         public Task<PaymentAttemptVerificationContext> GetForVerificationAsync(Guid attemptId,CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyList<PaymentAttemptInquiryContext>> GetDueForInquiryAsync(DateTimeOffset now,int batchSize,CancellationToken cancellationToken)=>Task.FromResult<IReadOnlyList<PaymentAttemptInquiryContext>>(Array.Empty<PaymentAttemptInquiryContext>());
+        public Task RecordInquiryAsync(Guid attemptId,string outcome,DateTimeOffset checkedAt,DateTimeOffset nextInquiryAt,string? errorCode,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken cancellationToken)=>Task.FromResult(0);
     }
 
