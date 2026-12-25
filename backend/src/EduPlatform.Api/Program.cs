@@ -83,9 +83,6 @@ var app = builder.Build();
 
 app.UseRouting();
 app.UseRateLimiter();
-// Always enforce authorization metadata. If signing is not configured, the default
-// bearer handler is unavailable and protected endpoints fail closed instead of running
-// without authorization middleware.
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -99,6 +96,7 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
 app.MapHealthChecks("/health");
 app.MapIdentityEndpoints();
 app.MapTeacherIdentityEndpoints();
+app.MapAdminIdentityEndpoints();
 app.MapCatalogEndpoints();
 app.MapPaymentEndpoints();
 
