@@ -56,6 +56,24 @@ public sealed class TeacherSessionServiceTests
     }
 
     [Fact]
+    public async Task RotateRejectsAndRevokesSessionsForSuspendedTeacherAccount()
+    {
+        var account = TeacherAccount.Create(Guid.NewGuid(), "+989123456789", Now);
+        account.VerifyPhone();
+        var sessions = new FakeSessions();
+        var service = CreateService(new FakeAccounts(account), sessions, new FakeAudit());
+        var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
+        Assert.NotNull(created);
+
+        account.Suspend();
+        var rotated = await service.RotateAsync(created.RefreshToken, CancellationToken.None);
+
+        Assert.Null(rotated);
+        Assert.Single(sessions.Items);
+        Assert.NotNull(sessions.Items[0].RevokedAt);
+    }
+
+    [Fact]
     public async Task ConcurrentRefreshRaceRevokesTheTokenFamily()
     {
         var account = TeacherAccount.Create(Guid.NewGuid(), "+989123456789", Now);
