@@ -101,6 +101,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                 child: Column(
                   children: [
                     TextField(
+                      key: const ValueKey('catalog-search'),
                       controller: _searchController,
                       textInputAction: TextInputAction.search,
                       onSubmitted: (_) => _loadCourses(page: 1),
