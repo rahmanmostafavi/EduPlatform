@@ -9,10 +9,16 @@ public sealed class AdminRolePermissionConfiguration : IEntityTypeConfiguration<
     public void Configure(EntityTypeBuilder<AdminRolePermission> grant)
     {
         grant.ToTable("AdminRolePermissions", "identity");
-        grant.HasKey(x => new { x.RoleId, x.PermissionCode });
+        grant.HasKey(x => x.Id);
+        grant.Property(x => x.Id).ValueGeneratedNever();
         grant.Property(x => x.PermissionCode).HasMaxLength(100).IsRequired();
-        grant.Property(x => x.CreatedAt).IsRequired();
+        grant.Property(x => x.GrantedAt).IsRequired();
+        grant.HasIndex(x => new { x.RoleId, x.PermissionCode })
+            .IsUnique()
+            .HasFilter("[RevokedAt] IS NULL");
         grant.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
         grant.HasOne<AdminPermission>().WithMany().HasForeignKey(x => x.PermissionCode).OnDelete(DeleteBehavior.Restrict);
+        grant.HasOne<AdminAccount>().WithMany().HasForeignKey(x => x.GrantedByAdminAccountId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
