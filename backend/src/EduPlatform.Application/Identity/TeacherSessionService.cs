@@ -55,7 +55,11 @@ public sealed class TeacherSessionService(
 
         if (!await sessionRepository.RotateWithHistoryAsync(session, consumedToken, cancellationToken))
         {
-            await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "teacher.session.refresh", session.TeacherAccountId, session.Id, "race_lost", "teacher"), cancellationToken);
+            // A concurrent request won the one-time token rotation. Treat the losing use as replay
+            // and revoke every session in the token family rather than leaving a potentially stolen
+            // session active.
+            await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
+            await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "teacher.session.refresh_reuse", session.TeacherAccountId, session.Id, "detected", "teacher"), cancellationToken);
             return null;
         }
 
