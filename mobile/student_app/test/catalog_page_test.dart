@@ -77,7 +77,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('هنوز دورهٔ منتشرشده‌ای وجود ندارد.'), findsOneWidget);
+    expect(find.text('دوره‌ای مطابق جستجو پیدا نشد.'), findsOneWidget);
   });
   testWidgets('catalog sends search query and clears it on reset',
       (tester) async {
