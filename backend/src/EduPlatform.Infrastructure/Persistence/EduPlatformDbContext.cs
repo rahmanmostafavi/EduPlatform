@@ -27,6 +27,10 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminRecoveryCode> AdminRecoveryCodes => Set<AdminRecoveryCode>();
     public DbSet<ConsumedAdminRefreshToken> ConsumedAdminRefreshTokens => Set<ConsumedAdminRefreshToken>();
+    public DbSet<AdminRole> AdminRoles => Set<AdminRole>();
+    public DbSet<AdminPermission> AdminPermissions => Set<AdminPermission>();
+    public DbSet<AdminRolePermission> AdminRolePermissions => Set<AdminRolePermission>();
+    public DbSet<AdminAccountRole> AdminAccountRoles => Set<AdminAccountRole>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -57,5 +61,9 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         modelBuilder.ApplyConfiguration(new AdminSessionConfiguration());
         modelBuilder.ApplyConfiguration(new AdminRecoveryCodeConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedAdminRefreshTokenConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminRoleConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminPermissionConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminRolePermissionConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminAccountRoleConfiguration());
     }
 }
