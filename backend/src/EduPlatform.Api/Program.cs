@@ -18,6 +18,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 var signingKey = builder.Configuration["Authentication:SigningKey"];
 var tokenIssuer = builder.Configuration["Authentication:Issuer"];
 var tokenAudience = builder.Configuration["Authentication:Audience"];
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme);
 if (!string.IsNullOrWhiteSpace(signingKey))
 {
     if (Encoding.UTF8.GetByteCount(signingKey) < 32 ||
@@ -29,8 +30,7 @@ if (!string.IsNullOrWhiteSpace(signingKey))
 
     var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey));
     builder.Services.AddScoped<AccessTokenIssuer>();
-    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-        .AddJwtBearer(options =>
+    builder.Services.AddJwtBearer(options =>
         {
             options.TokenValidationParameters = new TokenValidationParameters
             {
@@ -69,11 +69,11 @@ var app = builder.Build();
 
 app.UseRouting();
 app.UseRateLimiter();
-if (!string.IsNullOrWhiteSpace(signingKey))
-{
-    app.UseAuthentication();
-    app.UseAuthorization();
-}
+// Always enforce authorization metadata. If signing is not configured, the default
+// bearer handler is unavailable and protected endpoints fail closed instead of running
+// without authorization middleware.
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapGet("/api/v1/health", () => Results.Ok(new
 {
