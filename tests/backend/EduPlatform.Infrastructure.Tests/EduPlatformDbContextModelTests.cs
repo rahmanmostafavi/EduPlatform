@@ -61,6 +61,20 @@ public sealed class EduPlatformDbContextModelTests
     }
 
     [Fact]
+    public void ConsumedTeacherRefreshTokenMapsWithHashPrimaryKeyAndIndexes()
+    {
+        using var context = CreateContext();
+        var entity = context.Model.FindEntityType(typeof(ConsumedTeacherRefreshToken));
+
+        Assert.NotNull(entity);
+        Assert.Equal("ConsumedTeacherRefreshTokens", entity.GetTableName());
+        Assert.Equal("identity", entity.GetSchema());
+        Assert.Equal(nameof(ConsumedTeacherRefreshToken.TokenHash), Assert.Single(entity.FindPrimaryKey()!.Properties).Name);
+        Assert.Contains(entity.GetIndexes(), index => index.Properties.Any(property => property.Name == nameof(ConsumedTeacherRefreshToken.TokenFamilyId)));
+        Assert.Contains(entity.GetIndexes(), index => index.Properties.Any(property => property.Name == nameof(ConsumedTeacherRefreshToken.ExpiresAt)));
+    }
+
+    [Fact]
     public void StudentSessionMapsWithUniqueRefreshHashAndRowVersion()
     {
         using var context = CreateContext();
