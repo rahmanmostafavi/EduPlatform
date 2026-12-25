@@ -1,19 +1,12 @@
 using EduPlatform.Api.Auth;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 
 namespace EduPlatform.Api.Identity;
 
+/// <summary>Compatibility adapter that routes endpoint declarations through the validated named-policy convention.</summary>
 public static class AdminPermissionEndpointConvention
 {
     public static RouteHandlerBuilder RequireAdminPermission(
-        this RouteHandlerBuilder builder, string permissionCode)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(permissionCode);
-        return builder.RequireAuthorization(policy =>
-        {
-            policy.RequireAuthenticatedUser();
-            policy.AddRequirements(new AdminPermissionRequirement(permissionCode.Trim().ToLowerInvariant()));
-        });
-    }
+        this RouteHandlerBuilder builder, string permissionCode) =>
+        AdminPermissionEndpointConventionExtensions.RequireAdminPermission(builder, permissionCode);
 }
