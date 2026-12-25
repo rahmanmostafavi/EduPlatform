@@ -41,8 +41,8 @@ public static class DependencyInjection
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();
         services.AddSingleton(TimeProvider.System);
-        services.AddScoped<IOneTimePasswordService, InMemoryOneTimePasswordService>();
-        services.AddScoped<ITeacherOneTimePasswordService>(provider =>
+        services.AddSingleton<IOneTimePasswordService, InMemoryOneTimePasswordService>();
+        services.AddSingleton<ITeacherOneTimePasswordService>(provider =>
             new TeacherOneTimePasswordService(new InMemoryOneTimePasswordService(
                 provider.GetRequiredService<IOneTimePasswordDelivery>(),
                 provider.GetRequiredService<TimeProvider>())));
