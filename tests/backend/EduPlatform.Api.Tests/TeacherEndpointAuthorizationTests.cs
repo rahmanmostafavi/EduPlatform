@@ -142,9 +142,9 @@ public sealed class TeacherApiFactory : WebApplicationFactory<Program>
         builder.ConfigureAppConfiguration((_, configuration) =>
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["Authentication:SigningKey"] = SigningKey,
-                ["Authentication:Issuer"] = Issuer,
-                ["Authentication:Audience"] = Audience,
+                ["Authentication:SigningKey"] = _configureSigning ? SigningKey : null,
+                ["Authentication:Issuer"] = _configureSigning ? Issuer : null,
+                ["Authentication:Audience"] = _configureSigning ? Audience : null,
                 ["ConnectionStrings:EduPlatform"] = ""
             }));
 
