@@ -9,8 +9,12 @@ public sealed class AdminAccountRoleConfiguration : IEntityTypeConfiguration<Adm
     public void Configure(EntityTypeBuilder<AdminAccountRole> assignment)
     {
         assignment.ToTable("AdminAccountRoles", "identity");
-        assignment.HasKey(x => new { x.AdminAccountId, x.RoleId });
+        assignment.HasKey(x => x.Id);
+        assignment.Property(x => x.Id).ValueGeneratedNever();
         assignment.Property(x => x.AssignedAt).IsRequired();
+        assignment.HasIndex(x => new { x.AdminAccountId, x.RoleId })
+            .IsUnique()
+            .HasFilter("[RevokedAt] IS NULL");
         assignment.HasIndex(x => new { x.RoleId, x.RevokedAt });
         assignment.HasOne<AdminAccount>().WithMany().HasForeignKey(x => x.AdminAccountId).OnDelete(DeleteBehavior.Restrict);
         assignment.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleId).OnDelete(DeleteBehavior.Restrict);
