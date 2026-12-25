@@ -29,6 +29,7 @@ public sealed class AdminAccount
     public DateTimeOffset? TotpEnabledAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
+    public long? LastTotpAcceptedStep { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public static AdminAccount Create(string username, string passwordHash, DateTimeOffset now)
