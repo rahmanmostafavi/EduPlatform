@@ -176,16 +176,12 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(
-                        onPressed: _searchController.text.isEmpty &&
-                                _subjectController.text.isEmpty &&
-                                _gradeLevel == null
-                            ? null
-                            : () {
-                                _searchController.clear();
-                                _subjectController.clear();
-                                setState(() => _gradeLevel = null);
-                                _loadCourses(page: 1);
-                              },
+                        onPressed: () {
+                          _searchController.clear();
+                          _subjectController.clear();
+                          setState(() => _gradeLevel = null);
+                          _loadCourses(page: 1);
+                        },
                         icon: const Icon(Icons.filter_alt_off),
                         label: const Text('پاک کردن همه فیلترها'),
                       ),
