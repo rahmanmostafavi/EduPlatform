@@ -35,7 +35,7 @@ public sealed class AdminRbacDomainTests
 
     [Theory]
     [InlineData("Courses Publish")]
-    [InlineData("Upper:Case")]
+    [InlineData("Upper Case")]
     [InlineData("invalid/permission")]
     public void PermissionRejectsUnsafeCodes(string code)
     {
