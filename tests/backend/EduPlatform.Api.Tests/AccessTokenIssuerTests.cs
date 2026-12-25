@@ -77,7 +77,7 @@ public sealed class AccessTokenIssuerTests
         var parsed = new JwtSecurityTokenHandler().ReadJwtToken(issued.Token);
 
         Assert.Equal("student", parsed.Claims.Single(x => x.Type == "account_type").Value);
-        Assert.Equal("Student", parsed.Claims.Single(x => x.Type == System.Security.Claims.ClaimTypes.Role).Value);
+        Assert.Equal("Student", parsed.Claims.Single(x => x.Type == "role").Value);
     }
 
     [Fact]
