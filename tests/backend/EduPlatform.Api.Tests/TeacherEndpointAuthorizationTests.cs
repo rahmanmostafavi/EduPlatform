@@ -39,7 +39,8 @@ public sealed class TeacherEndpointAuthorizationTests
     [Fact]
     public async Task TeacherAccessTokenCanUpdateItsOwnProfile()
     {
-        using var client = _factory.CreateClient();
+        using var factory = new TeacherApiFactory();
+        using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", factory.CreateTeacherToken());
 
@@ -52,8 +53,8 @@ public sealed class TeacherEndpointAuthorizationTests
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("Updated Teacher", _factory.Profile.DisplayName);
-        Assert.True(_factory.Profile.IsPubliclyVisible);
+        Assert.Equal("Updated Teacher", factory.Profile.DisplayName);
+        Assert.True(factory.Profile.IsPubliclyVisible);
     }
 }
 
