@@ -85,9 +85,12 @@ public sealed class AdminIdentityModelTests
 
         Assert.Contains("202612250006_InitialAdminIdentity", migrations);
         Assert.Contains("202612250007_InitialAdminRbac", migrations);
+        Assert.Contains("202612250008_InitialSecurityAuditEvents", migrations);
         Assert.True(Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens") <
                     Array.IndexOf(migrations, "202612250006_InitialAdminIdentity"));
         Assert.True(Array.IndexOf(migrations, "202612250006_InitialAdminIdentity") <
                     Array.IndexOf(migrations, "202612250007_InitialAdminRbac"));
+        Assert.True(Array.IndexOf(migrations, "202612250007_InitialAdminRbac") <
+                    Array.IndexOf(migrations, "202612250008_InitialSecurityAuditEvents"));
     }
 }
