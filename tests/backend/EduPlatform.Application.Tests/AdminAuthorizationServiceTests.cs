@@ -38,5 +38,8 @@ public sealed class AdminAuthorizationServiceTests
 
         public Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(Guid adminAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(permissions);
+
+        public Task<bool> IsSessionActiveAsync(Guid adminAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult(adminAccountId != Guid.Empty && sessionId != Guid.Empty);
     }
 }
