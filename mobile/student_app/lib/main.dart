@@ -169,7 +169,7 @@ class _StudentHomePageState extends State<StudentHomePage> {
               const SizedBox(height: 8),
               _FeatureTile(
                 icon: Icons.menu_book_outlined,
-                title: 'کاتالوگ دوره‌ها',
+                title: 'دوره‌های منتشر شده',
                 subtitle: 'جستجو و مشاهده دوره‌های منتشرشده',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const CourseCatalogPage()),
