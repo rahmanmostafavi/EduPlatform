@@ -97,7 +97,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'ریاضی');
+    await tester.enterText(find.byKey(const ValueKey('catalog-search')), 'ریاضی');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     expect(requestedSearches.last, 'ریاضی');
