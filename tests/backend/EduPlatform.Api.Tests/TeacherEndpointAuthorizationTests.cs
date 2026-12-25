@@ -38,6 +38,25 @@ public sealed class TeacherEndpointAuthorizationTests
     }
 
     [Fact]
+    public async Task ProtectedTeacherEndpointRejectsRequestsWhenSigningIsNotConfigured()
+    {
+        using var factory = new TeacherApiFactory(configureSigning: false);
+        using var client = factory.CreateClient();
+
+        var response = await client.PutAsJsonAsync("/api/v1/teacher-auth/profile", new
+        {
+            displayName = "Must not be applied",
+            bio = (string?)null,
+            avatarReference = (string?)null,
+            isPubliclyVisible = true
+        });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("Initial Teacher", factory.Profile.DisplayName);
+        Assert.False(factory.Profile.IsPubliclyVisible);
+    }
+
+    [Fact]
     public async Task TeacherAccessTokenCanUpdateItsOwnProfile()
     {
         using var factory = new TeacherApiFactory();
@@ -65,6 +84,7 @@ public sealed class TeacherApiFactory : WebApplicationFactory<Program>
     private const string Issuer = "EduPlatform.IntegrationTests";
     private const string Audience = "EduPlatform.Tests";
     private readonly TeacherAccount _account;
+    private readonly bool _configureSigning;
     public Guid TeacherId { get; } = Guid.NewGuid();
     public TeacherProfile Profile { get; }
 
@@ -73,13 +93,14 @@ public sealed class TeacherApiFactory : WebApplicationFactory<Program>
     private readonly string? _previousAudience = Environment.GetEnvironmentVariable("Authentication__Audience");
     private readonly string? _previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__EduPlatform");
 
-    public TeacherApiFactory()
+    public TeacherApiFactory(bool configureSigning = true)
     {
+        _configureSigning = configureSigning;
         // Program reads configuration while constructing the host; set environment values
         // before WebApplicationFactory starts that host.
-        Environment.SetEnvironmentVariable("Authentication__SigningKey", SigningKey);
-        Environment.SetEnvironmentVariable("Authentication__Issuer", Issuer);
-        Environment.SetEnvironmentVariable("Authentication__Audience", Audience);
+        Environment.SetEnvironmentVariable("Authentication__SigningKey", configureSigning ? SigningKey : null);
+        Environment.SetEnvironmentVariable("Authentication__Issuer", configureSigning ? Issuer : null);
+        Environment.SetEnvironmentVariable("Authentication__Audience", configureSigning ? Audience : null);
         Environment.SetEnvironmentVariable("ConnectionStrings__EduPlatform", "");
 
         _account = TeacherAccount.Create(TeacherId, "+989123456789", DateTimeOffset.UtcNow);
