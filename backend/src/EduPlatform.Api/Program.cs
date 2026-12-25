@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.RateLimiting;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHealthChecks();
+builder.Services.AddAuthorization();
 builder.Services.AddSingleton(TimeProvider.System);
 
 var signingKey = builder.Configuration["Authentication:SigningKey"];
@@ -43,7 +44,6 @@ if (!string.IsNullOrWhiteSpace(signingKey))
                 ClockSkew = TimeSpan.FromSeconds(30)
             };
         });
-    builder.Services.AddAuthorization();
 }
 builder.Services.AddRateLimiter(options =>
 {
