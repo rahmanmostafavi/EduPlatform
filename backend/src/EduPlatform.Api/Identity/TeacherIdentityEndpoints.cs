@@ -89,7 +89,7 @@ public static class TeacherIdentityEndpoints
             CancellationToken cancellationToken) =>
         {
             if (services.GetService<ITeacherSessionRepository>() is null)
-                return Results.Problem(title = "Teacher identity is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+                return Results.Problem(title: "Teacher identity is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
             var revoked = await services.GetRequiredService<TeacherSessionService>()
                 .RevokeByRefreshTokenAsync(request.RefreshToken, cancellationToken);
