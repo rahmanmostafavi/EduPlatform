@@ -20,8 +20,8 @@ public sealed class AdminIdentityModelTests
         var entity = context.Model.FindEntityType(typeof(AdminAccount));
         Assert.NotNull(entity);
 
-        var usernameIndex = Assert.Single(entity!.GetIndexes().Where(index =>
-            index.Properties.Select(property => property.Name).SequenceEqual([nameof(AdminAccount.NormalizedUsername)])));
+        var usernameIndex = Assert.Single(entity!.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual([nameof(AdminAccount.NormalizedUsername)]));
         Assert.True(usernameIndex.IsUnique);
 
         var rowVersion = entity.FindProperty(nameof(AdminAccount.RowVersion));
@@ -39,8 +39,8 @@ public sealed class AdminIdentityModelTests
         {
             var entity = context.Model.FindEntityType(type);
             Assert.NotNull(entity);
-            var foreignKey = Assert.Single(entity!.GetForeignKeys().Where(key =>
-                key.PrincipalEntityType.ClrType == typeof(AdminAccount)));
+            var foreignKey = Assert.Single(entity!.GetForeignKeys(), key =>
+                key.PrincipalEntityType.ClrType == typeof(AdminAccount));
             Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior);
         }
     }
