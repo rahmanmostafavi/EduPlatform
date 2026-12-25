@@ -46,6 +46,9 @@ public static class DependencyInjection
             new TeacherOneTimePasswordService(new InMemoryOneTimePasswordService(
                 provider.GetRequiredService<IOneTimePasswordDelivery>(),
                 provider.GetRequiredService<TimeProvider>())));
+        services.AddSingleton<IAdminPasswordHasher, AdminPasswordHasher>();
+        services.AddSingleton<IAdminTotpService, AdminTotpService>();
+        services.AddSingleton<IAdminRecoveryCodeGenerator, AdminRecoveryCodeGenerator>();
         services.AddScoped<RegisterStudentAccountService>();
         services.AddScoped<VerifyStudentPhoneService>();
         services.AddScoped<StudentSessionService>();
