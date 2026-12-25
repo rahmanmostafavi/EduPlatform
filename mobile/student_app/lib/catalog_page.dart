@@ -105,7 +105,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                       textInputAction: TextInputAction.search,
                       onSubmitted: (_) => _loadCourses(page: 1),
                       decoration: InputDecoration(
-                        labelText: 'جستجوی دوره یا مدرس',
+                        labelText: 'جستجوی دوره',
                         hintText: 'نام دوره، درس یا توضیحات',
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: IconButton(
