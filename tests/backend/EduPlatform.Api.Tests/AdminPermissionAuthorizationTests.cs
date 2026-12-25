@@ -59,9 +59,8 @@ public sealed class AdminPermissionAuthorizationTests
     public async Task AdminWithMissingOrMalformedSubjectIsDenied(string? subject)
     {
         var user = new ClaimsPrincipal(new ClaimsIdentity(
-        [
-            new Claim("account_type", "admin")
-        ].Concat(subject is null ? Enumerable.Empty<Claim>() : new[] { new Claim("sub", subject) }), "test"));
+        new[] { new Claim("account_type", "admin") }
+            .Concat(subject is null ? Enumerable.Empty<Claim>() : new[] { new Claim("sub", subject) }), "test"));
         var repository = new RecordingRepository(["*"]);
         var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(repository));
         var context = new AuthorizationHandlerContext(
