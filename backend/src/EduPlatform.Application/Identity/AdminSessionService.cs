@@ -1,0 +1,101 @@
+using System.Security.Cryptography;
+using System.Text;
+using EduPlatform.Domain.Identity;
+
+namespace EduPlatform.Application.Identity;
+
+/// <summary>Creates and rotates administrator sessions with replay detection and family revocation.</summary>
+public sealed class AdminSessionService(
+    IAdminAccountRepository accountRepository,
+    IAdminSessionRepository sessionRepository,
+    ISecurityAuditRepository auditRepository,
+    TimeProvider timeProvider)
+{
+    private static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(30);
+    private static readonly TimeSpan InactivityLimit = TimeSpan.FromDays(30);
+    private const int MaximumActiveSessions = 3;
+
+    public async Task<CreatedAdminSession?> CreateAsync(Guid adminAccountId, string? deviceLabel, CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
+        if (account is null || account.Status != AdminAccountStatus.Active) return null;
+
+        var now = timeProvider.GetUtcNow();
+        var rawToken = CreateOpaqueToken();
+        var session = AdminSession.Create(adminAccountId, HashToken(rawToken), now, now + RefreshTokenLifetime, deviceLabel);
+        if (!await sessionRepository.AddWithinDeviceLimitAsync(session, MaximumActiveSessions, now, InactivityLimit, cancellationToken))
+            return null;
+
+        await auditRepository.AppendAsync(
+            SecurityAuditEvent.Create(now, "admin.session.created", adminAccountId, session.Id, "success", "admin"),
+            cancellationToken);
+        return new CreatedAdminSession(session.Id, adminAccountId, rawToken, session.RefreshTokenExpiresAt);
+    }
+
+    public async Task<RotatedAdminSession?> RotateAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512) return null;
+        var currentHash = HashToken(rawRefreshToken);
+        var session = await sessionRepository.GetByRefreshTokenHashAsync(currentHash, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+
+        if (session is null)
+        {
+            var consumed = await sessionRepository.GetConsumedTokenByHashAsync(currentHash, cancellationToken);
+            if (consumed is null) return null;
+            await sessionRepository.RevokeTokenFamilyAsync(consumed.TokenFamilyId, now, cancellationToken);
+            await auditRepository.AppendAsync(
+                SecurityAuditEvent.Create(now, "admin.session.refresh_reuse", consumed.AdminAccountId, consumed.SessionId, "detected", "admin"),
+                cancellationToken);
+            return null;
+        }
+
+        var account = await accountRepository.GetByIdAsync(session.AdminAccountId, cancellationToken);
+        if (account is null || account.Status != AdminAccountStatus.Active)
+        {
+            await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
+            return null;
+        }
+        if (!session.IsUsable(now, InactivityLimit)) return null;
+
+        var replacementToken = CreateOpaqueToken();
+        var consumedToken = new ConsumedAdminRefreshToken(
+            currentHash, session.Id, session.TokenFamilyId, session.AdminAccountId, now, session.RefreshTokenExpiresAt);
+        session.RotateRefreshToken(currentHash, HashToken(replacementToken), now, InactivityLimit);
+        if (!await sessionRepository.RotateWithHistoryAsync(session, consumedToken, cancellationToken))
+        {
+            await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
+            await auditRepository.AppendAsync(
+                SecurityAuditEvent.Create(now, "admin.session.refresh_reuse", session.AdminAccountId, session.Id, "detected", "admin"),
+                cancellationToken);
+            return null;
+        }
+
+        await auditRepository.AppendAsync(
+            SecurityAuditEvent.Create(now, "admin.session.refresh", session.AdminAccountId, session.Id, "success", "admin"),
+            cancellationToken);
+        return new RotatedAdminSession(session.Id, session.AdminAccountId, replacementToken, session.RefreshTokenExpiresAt);
+    }
+
+    public async Task<bool> RevokeByRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512) return false;
+        var session = await sessionRepository.GetByRefreshTokenHashAsync(HashToken(rawRefreshToken), cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        if (session is null || !session.IsUsable(now, InactivityLimit)) return false;
+        await sessionRepository.RevokeAsync(session.Id, now, cancellationToken);
+        await auditRepository.AppendAsync(
+            SecurityAuditEvent.Create(now, "admin.session.logout", session.AdminAccountId, session.Id, "success", "admin"),
+            cancellationToken);
+        return true;
+    }
+
+    private static string CreateOpaqueToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(64))
+        .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static string HashToken(string token) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+}
+
+public sealed record CreatedAdminSession(Guid SessionId, Guid AdminAccountId, string RefreshToken, DateTimeOffset ExpiresAt);
+public sealed record RotatedAdminSession(Guid SessionId, Guid AdminAccountId, string RefreshToken, DateTimeOffset ExpiresAt);
