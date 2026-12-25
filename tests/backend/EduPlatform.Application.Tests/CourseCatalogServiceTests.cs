@@ -23,6 +23,25 @@ public sealed class CourseCatalogServiceTests
         Assert.Equal(1, result.TotalPages);
     }
 
+
+    [Theory]
+    [InlineData("ي", "ی")]
+    [InlineData("ى", "ی")]
+    [InlineData("ك", "ک")]
+    public async Task SearchNormalizesArabicAndPersianCharacterVariants(
+        string inputCharacter,
+        string expectedCharacter)
+    {
+        var repository = new FakeCatalogRepository();
+        var service = new CourseCatalogService(repository);
+
+        await service.GetPublishedCoursesAsync(
+            new CourseCatalogQuery($"ریاض{inputCharacter}", null, null, 1, 20),
+            CancellationToken.None);
+
+        Assert.Equal($"ریاض{expectedCharacter}".ToUpperInvariant(), repository.Search);
+    }
+
     [Theory]
     [InlineData(0, 20)]
     [InlineData(1, 0)]
