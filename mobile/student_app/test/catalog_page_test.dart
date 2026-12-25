@@ -77,4 +77,32 @@ void main() {
 
     expect(find.text('هنوز دورهٔ منتشرشده‌ای وجود ندارد.'), findsOneWidget);
   });
+  testWidgets('catalog sends search query and clears it on reset',
+      (tester) async {
+    final requestedSearches = <String?>[];
+    final client = MockClient((request) async {
+      requestedSearches.add(request.url.queryParameters['search']);
+      return http.Response(
+        jsonEncode({'items': [], 'page': 1, 'pageSize': 50,
+          'totalItems': 0, 'totalPages': 0}),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'ریاضی');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(requestedSearches.last, 'ریاضی');
+
+    await tester.tap(find.byTooltip('پاک کردن جستجو'));
+    await tester.pumpAndSettle();
+    expect(requestedSearches.last, isNull);
+  });
+
 }
