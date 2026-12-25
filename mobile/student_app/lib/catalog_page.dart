@@ -129,8 +129,12 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                             ),
                           )
                         : _courses.isEmpty
-                            ? const Center(
-                                child: Text('دوره‌ای مطابق جستجو پیدا نشد.'),
+                            ? Center(
+                                child: Text(
+                                  _searchController.text.trim().isEmpty
+                                      ? 'هنوز دوره‌ای منتشر نشده است.'
+                                      : 'دوره‌ای مطابق جستجو پیدا نشد.',
+                                ),
                               )
                             : RefreshIndicator(
                                 onRefresh: _loadCourses,
