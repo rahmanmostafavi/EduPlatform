@@ -1,5 +1,4 @@
 using EduPlatform.Application.Identity;
-using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -29,7 +28,7 @@ var services = scope.ServiceProvider;
 var password = builder.Configuration["EDUPLATFORM_ADMIN_PASSWORD"];
 if (string.IsNullOrEmpty(password))
 {
-    Console.Write("Create a unique administrator password (minimum 16 characters): ");
+    Console.Write("Enter the initial administrator password (minimum 16 characters): ");
     password = ReadSecret();
 }
 if (password.Length < 16)
@@ -43,8 +42,7 @@ var enrollmentService = services.GetRequiredService<AdminMfaEnrollmentService>()
 var enrollment = await enrollmentService.BeginAsync(adminId, "EduPlatform", CancellationToken.None);
 
 Console.WriteLine();
-Console.WriteLine("Administrator account created in PendingMfaEnrollment state.");
-Console.WriteLine("In Google Authenticator, add an account manually and enter this TOTP secret:");
+Console.WriteLine("Add this secret manually in Google Authenticator:");
 Console.WriteLine(enrollment.Secret);
 Console.WriteLine();
 Console.WriteLine("Provisioning URI (keep private):");
@@ -53,8 +51,7 @@ Console.WriteLine();
 Console.Write("Enter the current six-digit code from Google Authenticator: ");
 var verificationCode = Console.ReadLine()?.Trim() ?? string.Empty;
 
-var recoveryCodes = await enrollmentService.ConfirmAsync(
-    adminId, enrollment.Secret, verificationCode, CancellationToken.None);
+var recoveryCodes = await enrollmentService.ConfirmAsync(adminId, verificationCode, CancellationToken.None);
 
 Console.WriteLine();
 Console.WriteLine("MFA enabled. Save these 10 recovery codes securely; they are shown only once:");
