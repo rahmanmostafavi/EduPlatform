@@ -23,7 +23,8 @@ public sealed class AdminPasswordHasher : IAdminPasswordHasher
 
     public bool Verify(string password, string passwordHash)
     {
-        if (string.IsNullOrEmpty(password) || string.IsNullOrWhiteSpace(passwordHash)) return false;
+        if (string.IsNullOrEmpty(password) || password.Length > MaximumPasswordLength ||
+            string.IsNullOrWhiteSpace(passwordHash)) return false;
         var parts = passwordHash.Split('$');
         if (parts.Length != 4 || parts[0] != "pbkdf2-sha256" ||
             !int.TryParse(parts[1], out var iterations) || iterations is < 100_000 or > 2_000_000)
