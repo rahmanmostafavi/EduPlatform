@@ -45,8 +45,13 @@ public sealed class InitialAdminIdentity : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_AdminSessions", x => x.Id);
-                table.ForeignKey("FK_AdminSessions_AdminAccounts_AdminAccountId", x => x.AdminAccountId,
-                    "identity", "AdminAccounts", "Id", onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminSessions_AdminAccounts_AdminAccountId",
+                    column: x => x.AdminAccountId,
+                    principalSchema: "identity",
+                    principalTable: "AdminAccounts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
@@ -62,8 +67,13 @@ public sealed class InitialAdminIdentity : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_AdminRecoveryCodes", x => x.Id);
-                table.ForeignKey("FK_AdminRecoveryCodes_AdminAccounts_AdminAccountId", x => x.AdminAccountId,
-                    "identity", "AdminAccounts", "Id", onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminRecoveryCodes_AdminAccounts_AdminAccountId",
+                    column: x => x.AdminAccountId,
+                    principalSchema: "identity",
+                    principalTable: "AdminAccounts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
