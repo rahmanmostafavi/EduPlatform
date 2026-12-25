@@ -1,0 +1,62 @@
+using EduPlatform.Domain.Identity;
+using Xunit;
+
+namespace EduPlatform.Domain.Tests;
+
+public sealed class AdminRbacDomainTests
+{
+    [Fact]
+    public void RoleUsesNormalizedUniqueLookupName()
+    {
+        var role = AdminRole.Create("ContentManager", "Manages learning content.", false, DateTimeOffset.UtcNow);
+
+        Assert.Equal("ContentManager", role.Name);
+        Assert.Equal("CONTENTMANAGER", role.NormalizedName);
+        Assert.False(role.IsSystem);
+    }
+
+    [Theory]
+    [InlineData("bad role")]
+    [InlineData("x")]
+    [InlineData("admin/root")]
+    public void RoleRejectsInvalidNames(string name)
+    {
+        Assert.Throws<ArgumentException>(() => AdminRole.Create(name, "Description", false, DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void PermissionCodeIsNormalizedAndValidated()
+    {
+        var permission = AdminPermission.Create("Courses:Publish", "Publish courses.", DateTimeOffset.UtcNow);
+
+        Assert.Equal("courses:publish", permission.Code);
+    }
+
+    [Theory]
+    [InlineData("Courses Publish")]
+    [InlineData("Upper:Case")]
+    [InlineData("invalid/permission")]
+    public void PermissionRejectsUnsafeCodes(string code)
+    {
+        Assert.Throws<ArgumentException>(() => AdminPermission.Create(code, "Description", DateTimeOffset.UtcNow));
+    }
+
+    [Fact]
+    public void RoleAssignmentCanBeRevokedWithoutLosingAssignmentAudit()
+    {
+        var adminId = Guid.NewGuid();
+        var roleId = Guid.NewGuid();
+        var assignedAt = DateTimeOffset.UtcNow;
+        var revokedAt = assignedAt.AddMinutes(5);
+        var assignment = AdminAccountRole.Assign(adminId, roleId, assignedAt, null);
+
+        Assert.True(assignment.IsActive);
+        assignment.Revoke(revokedAt);
+
+        Assert.False(assignment.IsActive);
+        Assert.Equal(adminId, assignment.AdminAccountId);
+        Assert.Equal(roleId, assignment.RoleId);
+        Assert.Equal(assignedAt, assignment.AssignedAt);
+        Assert.Equal(revokedAt, assignment.RevokedAt);
+    }
+}
