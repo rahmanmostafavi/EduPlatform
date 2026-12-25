@@ -195,4 +195,31 @@ void main() {
     expect(requestedFilters.last['page'], '1');
   });
 
+
+  testWidgets('catalog shows filter-specific empty state', (tester) async {
+    final client = MockClient((request) async => http.Response(
+          jsonEncode({
+            'items': [],
+            'page': 1,
+            'pageSize': 50,
+            'totalItems': 0,
+            'totalPages': 0,
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        ));
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, 'MATH');
+    await tester.tap(find.text('اعمال فیلترها'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('دوره‌ای مطابق فیلترها پیدا نشد.'), findsOneWidget);
+    expect(find.text('هنوز دوره‌ای منتشر نشده است.'), findsNothing);
+  });
+
 }
