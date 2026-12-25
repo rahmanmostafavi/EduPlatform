@@ -42,13 +42,10 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.Contains("202612250008_InitialSecurityAuditEvents", applied);
                 Assert.Contains("202612250009_PreventAdminTotpReplay", applied);
 
-                var columns = await context.Database.SqlQueryRaw<string>(
-                    "SELECT TABLE_SCHEMA + '.' + TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'identity'")
-                    .ToListAsync();
-                Assert.Contains("identity.AdminAccounts", columns);
-                Assert.Contains("identity.AdminSessions", columns);
-                Assert.Contains("identity.AdminRoles", columns);
-                Assert.Contains("identity.SecurityAuditEvents", columns);
+                var tableCount = await context.Database.SqlQueryRaw<int>(
+                    "SELECT COUNT(*) AS [Value] FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'identity' AND TABLE_NAME IN ('AdminAccounts', 'AdminSessions', 'AdminRoles', 'SecurityAuditEvents')")
+                    .SingleAsync();
+                Assert.Equal(4, tableCount);
 
                 context.SecurityAuditEvents.Add(SecurityAuditEvent.Create(
                     DateTimeOffset.UtcNow, "integration.audit.insert", null, null, "success", "sqlserver-test"));
