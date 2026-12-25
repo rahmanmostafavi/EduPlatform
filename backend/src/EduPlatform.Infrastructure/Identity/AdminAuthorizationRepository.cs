@@ -38,7 +38,7 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
                  x.AdminAccountId == adminAccountId &&
                  x.RevokedAt == null &&
                  x.RefreshTokenExpiresAt > now &&
-                 x.LastActivityAt + inactivityLimit > now,
+                 x.LastActivityAt > now - inactivityLimit,
             cancellationToken);
 
     public async Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(
