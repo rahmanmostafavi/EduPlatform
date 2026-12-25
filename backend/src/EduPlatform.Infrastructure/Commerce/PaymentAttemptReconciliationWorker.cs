@@ -43,9 +43,9 @@ public sealed class PaymentAttemptReconciliationWorker(
                 var gateway=resolver.Resolve(attempt.ProviderCode);
                 if(gateway is not IPaymentGatewayInquiry inquiry)
                 {
-                    var checkedAt=clock.GetUtcNow();
-                    await repository.RecordInquiryAsync(attempt.AttemptId,"Unsupported",checkedAt,
-                        checkedAt.Add(RetryDelay(attempt.InquiryCount+1)),"InquiryNotSupported",ct);
+                    var unsupportedCheckedAt=clock.GetUtcNow();
+                    await repository.RecordInquiryAsync(attempt.AttemptId,"Unsupported",unsupportedCheckedAt,
+                        unsupportedCheckedAt.Add(RetryDelay(attempt.InquiryCount+1)),"InquiryNotSupported",ct);
                     continue;
                 }
                 var result=await inquiry.InquiryAsync(new PaymentInquiryRequest(attempt.AttemptId,attempt.PurchaseId,
