@@ -23,7 +23,7 @@ Approved baseline: product market Iran; initial course Mathematics Grade 7; one 
 | SYN-000001 | Offline-first sync preserves pending data and resolves conflicts by data type, scoped to the student account | Must | Approved |
 | MED-000001 | Online media playback and PDF support | Must | Approved |
 | MED-000002 | Protected offline media with target 180-day license | Must | Needs PoC |
-| SEC-000001 | Admin MFA, least privilege, audit logs and security controls | Must | Approved; decomposed in admin-identity-provisioning-acceptance.md; implementation pending credential/MFA/role/bootstrap decisions |
+| SEC-000001 | Admin MFA, least privilege, audit logs and security controls | Must | Approved; username/password, Google Authenticator TOTP, 10 recovery codes and 15-minute access tokens selected; role/delegation, bootstrap owner and key management remain open |
 | OPS-000001 | Independent Dev/Staging/Production environments and backup/restore | Must | Approved |
 | UX-000001 | Persian RTL, responsive Android phone/tablet UX and accessibility | Must | Approved |
 | REL-000001 | PR-gated CI and human approval for production release | Must | Approved |
