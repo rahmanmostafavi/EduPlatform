@@ -18,6 +18,11 @@ public sealed class PaymentAttempt
     public DateTimeOffset? FailedAt { get; private set; }
     public DateTimeOffset? SucceededAt { get; private set; }
     public string? FailureCode { get; private set; }
+    public DateTimeOffset? NextInquiryAt { get; private set; }
+    public DateTimeOffset? LastInquiryAt { get; private set; }
+    public int InquiryCount { get; private set; }
+    public string? LastInquiryOutcome { get; private set; }
+    public string? LastInquiryErrorCode { get; private set; }
 
     public static PaymentAttempt Create(Guid purchaseId,string provider,string key,DateTimeOffset created,DateTimeOffset expires)
     {
@@ -41,6 +46,7 @@ public sealed class PaymentAttempt
         ProviderPaymentReference=reference.Trim(); RedirectUrl=redirect.AbsoluteUri; InitiatedAt=at;
         if(providerExpiresAt is not null) ExpiresAt=providerExpiresAt.Value;
         Status=PaymentAttemptStatus.Pending;
+        NextInquiryAt=ExpiresAt;
     }
 
     public void MarkFailed(string code,DateTimeOffset at)
@@ -48,6 +54,7 @@ public sealed class PaymentAttempt
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         if(Status!=PaymentAttemptStatus.Initiating) throw new InvalidOperationException("Attempt is not initiating.");
         var value=code.Trim(); FailureCode=value[..Math.Min(value.Length,100)]; FailedAt=at; Status=PaymentAttemptStatus.Failed;
+        NextInquiryAt=null;
     }
 
     public void MarkSucceeded(string verifiedReference,DateTimeOffset at)
@@ -58,12 +65,27 @@ public sealed class PaymentAttempt
         if(Status==PaymentAttemptStatus.Succeeded) return;
         if(Status is not (PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
             throw new InvalidOperationException("Attempt cannot be completed from its current state.");
-        SucceededAt=at; Status=PaymentAttemptStatus.Succeeded;
+        SucceededAt=at; Status=PaymentAttemptStatus.Succeeded; NextInquiryAt=null;
     }
 
     public void Expire(DateTimeOffset at)
     {
         if(Status!=PaymentAttemptStatus.Pending || at<ExpiresAt) throw new InvalidOperationException("Attempt cannot expire yet.");
         Status=PaymentAttemptStatus.Expired;
+        NextInquiryAt=at;
+    }
+
+    public void RecordInquiry(string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode=null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
+        if(Status is not (PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
+            throw new InvalidOperationException("Only pending or expired attempts can be reconciled.");
+        if(checkedAt<CreatedAt) throw new ArgumentOutOfRangeException(nameof(checkedAt));
+        if(nextInquiryAt is not null && nextInquiryAt<=checkedAt) throw new ArgumentOutOfRangeException(nameof(nextInquiryAt));
+        var normalized=outcome.Trim();
+        if(normalized.Length>30) throw new ArgumentException("Inquiry outcome is too long.",nameof(outcome));
+        if(errorCode is not null && errorCode.Trim().Length>100) throw new ArgumentException("Inquiry error code is too long.",nameof(errorCode));
+        LastInquiryAt=checkedAt; InquiryCount=checked(InquiryCount+1); LastInquiryOutcome=normalized;
+        LastInquiryErrorCode=errorCode?.Trim(); NextInquiryAt=nextInquiryAt;
     }
 }
