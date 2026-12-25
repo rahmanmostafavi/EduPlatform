@@ -43,12 +43,19 @@ public sealed class AdminAccount
         return new AdminAccount(Guid.NewGuid(), trimmed, trimmed.ToUpperInvariant(), passwordHash, now);
     }
 
-    public void EnableTotp(string encryptedSecret, DateTimeOffset now)
+    public void SetPendingTotpSecret(string encryptedSecret, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(encryptedSecret);
         if (Status != AdminAccountStatus.PendingMfaEnrollment)
-            throw new InvalidOperationException("TOTP enrollment is only available while MFA enrollment is pending.");
+            throw new InvalidOperationException("Only administrators pending MFA enrollment can set an enrollment secret.");
         TotpSecretEncrypted = encryptedSecret;
+        UpdatedAt = now;
+    }
+
+    public void EnableTotp(DateTimeOffset now)
+    {
+        if (Status != AdminAccountStatus.PendingMfaEnrollment || string.IsNullOrWhiteSpace(TotpSecretEncrypted))
+            throw new InvalidOperationException("A verified pending TOTP secret is required to activate the administrator.");
         TotpEnabledAt = now;
         Status = AdminAccountStatus.Active;
         UpdatedAt = now;
