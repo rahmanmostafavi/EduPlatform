@@ -1,0 +1,70 @@
+using System.Text.RegularExpressions;
+
+namespace EduPlatform.Domain.Identity;
+
+/// <summary>Administrator identity, isolated from student and teacher accounts.</summary>
+public sealed class AdminAccount
+{
+    private static readonly Regex UsernamePattern = new("^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$", RegexOptions.CultureInvariant);
+
+    private AdminAccount() { }
+
+    private AdminAccount(Guid id, string username, string normalizedUsername, string passwordHash, DateTimeOffset now)
+    {
+        Id = id;
+        Username = username;
+        NormalizedUsername = normalizedUsername;
+        PasswordHash = passwordHash;
+        Status = AdminAccountStatus.PendingMfaEnrollment;
+        CreatedAt = now;
+        UpdatedAt = now;
+    }
+
+    public Guid Id { get; private set; }
+    public string Username { get; private set; } = string.Empty;
+    public string NormalizedUsername { get; private set; } = string.Empty;
+    public string PasswordHash { get; private set; } = string.Empty;
+    public AdminAccountStatus Status { get; private set; }
+    public string? TotpSecretEncrypted { get; private set; }
+    public DateTimeOffset? TotpEnabledAt { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public static AdminAccount Create(string username, string passwordHash, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+        ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
+        var trimmed = username.Trim();
+        if (!UsernamePattern.IsMatch(trimmed))
+            throw new ArgumentException("Username must be 3-64 characters and contain only letters, digits, dot, underscore, or hyphen.", nameof(username));
+        if (passwordHash.Length > 512)
+            throw new ArgumentOutOfRangeException(nameof(passwordHash));
+        return new AdminAccount(Guid.NewGuid(), trimmed, trimmed.ToUpperInvariant(), passwordHash, now);
+    }
+
+    public void EnableTotp(string encryptedSecret, DateTimeOffset now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(encryptedSecret);
+        if (Status != AdminAccountStatus.PendingMfaEnrollment)
+            throw new InvalidOperationException("TOTP enrollment is only available while MFA enrollment is pending.");
+        TotpSecretEncrypted = encryptedSecret;
+        TotpEnabledAt = now;
+        Status = AdminAccountStatus.Active;
+        UpdatedAt = now;
+    }
+
+    public void Suspend(DateTimeOffset now)
+    {
+        if (Status == AdminAccountStatus.Disabled)
+            throw new InvalidOperationException("A disabled administrator cannot be suspended.");
+        Status = AdminAccountStatus.Suspended;
+        UpdatedAt = now;
+    }
+
+    public void Disable(DateTimeOffset now)
+    {
+        Status = AdminAccountStatus.Disabled;
+        UpdatedAt = now;
+    }
+}
