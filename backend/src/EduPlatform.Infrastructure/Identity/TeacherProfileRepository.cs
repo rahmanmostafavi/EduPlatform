@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Infrastructure.Identity;
 
-public sealed class TeacherProfileRepository(EduPlatformDbContext dbContext) : ITeacherProfileRepository
+public sealed class TeacherProfileRepository(EduPlatformDbContext dbContext) : ITeacherProfileRepository, ITeacherProfileManagementRepository
 {
     public Task<TeacherPublicProfile?> GetPublicProfileAsync(Guid teacherId, CancellationToken cancellationToken) =>
         dbContext.TeacherProfiles
@@ -16,4 +16,9 @@ public sealed class TeacherProfileRepository(EduPlatformDbContext dbContext) : I
                 profile.Bio,
                 profile.AvatarReference))
             .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<EduPlatform.Domain.Identity.TeacherProfile?> GetByIdAsync(Guid teacherId, CancellationToken cancellationToken) =>
+        dbContext.TeacherProfiles.SingleOrDefaultAsync(profile => profile.Id == teacherId, cancellationToken);
+
+    public Task SaveChangesAsync(CancellationToken cancellationToken) => dbContext.SaveChangesAsync(cancellationToken);
 }
