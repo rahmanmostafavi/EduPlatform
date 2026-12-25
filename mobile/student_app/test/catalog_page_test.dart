@@ -109,4 +109,53 @@ void main() {
     expect(find.text('هنوز دوره‌ای منتشر نشده است.'), findsOneWidget);
   });
 
+
+  testWidgets('catalog navigates between API pages', (tester) async {
+    final requestedPages = <String?>[];
+    final client = MockClient((request) async {
+      final page = request.url.queryParameters['page'];
+      requestedPages.add(page);
+      final title = page == '2' ? 'دوره صفحه دوم' : 'دوره صفحه اول';
+      return http.Response(
+        jsonEncode({
+          'items': [
+            {
+              'title': title,
+              'description': 'شرح دوره',
+              'subjectCode': 'MATH',
+              'gradeLevel': 7,
+            },
+          ],
+          'page': int.parse(page ?? '1'),
+          'pageSize': 50,
+          'totalItems': 51,
+          'totalPages': 2,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('دوره صفحه اول'), findsOneWidget);
+    expect(find.text('صفحه 1 از 2'), findsOneWidget);
+
+    await tester.tap(find.text('بعدی'));
+    await tester.pumpAndSettle();
+
+    expect(requestedPages.last, '2');
+    expect(find.text('دوره صفحه دوم'), findsOneWidget);
+    expect(find.text('صفحه 2 از 2'), findsOneWidget);
+
+    await tester.tap(find.text('قبلی'));
+    await tester.pumpAndSettle();
+
+    expect(requestedPages.last, '1');
+    expect(find.text('دوره صفحه اول'), findsOneWidget);
+  });
+
 }
