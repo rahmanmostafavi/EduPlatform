@@ -48,9 +48,10 @@ public sealed class AdminSqlServerMigrationTests
                     .SingleAsync();
                 Assert.Equal(4, tableCount);
 
-                // Exercise the complete admin migration rollback chain and re-apply it.
+                // Roll back the complete schema to the initial database state, then re-apply every migration.
+                // Using EF Core's documented initial-database target avoids relying on migration-name lookup.
                 var migrator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
-                await migrator.MigrateAsync("202612250006_InitialAdminIdentity");
+                await migrator.MigrateAsync("0");
                 await migrator.MigrateAsync();
                 var reapplied = await context.Database.GetAppliedMigrationsAsync();
                 Assert.Contains("202612250009_PreventAdminTotpReplay", reapplied);
