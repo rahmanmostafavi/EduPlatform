@@ -109,7 +109,8 @@ public sealed class AdminPermissionAuthorizationTests
         new(new ClaimsIdentity(
         [
             new Claim("account_type", accountType),
-            new Claim("sub", accountId.ToString())
+            new Claim("sub", accountId.ToString()),
+            new Claim("sid", Guid.NewGuid().ToString())
         ], "test"));
 
     private sealed class FakeRepository(IReadOnlyList<string> permissions) : IAdminAuthorizationRepository
@@ -119,6 +120,9 @@ public sealed class AdminPermissionAuthorizationTests
 
         public Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(Guid adminAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(permissions);
+
+        public Task<bool> IsSessionActiveAsync(Guid adminAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult(adminAccountId != Guid.Empty && sessionId != Guid.Empty);
     }
 
     private sealed class RecordingRepository(IReadOnlyList<string> permissions) : IAdminAuthorizationRepository
