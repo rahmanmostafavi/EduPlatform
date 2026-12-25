@@ -58,7 +58,7 @@ public sealed class AdminIdentityModelTests
 
         var assignment = context.Model.FindEntityType(typeof(AdminAccountRole));
         Assert.NotNull(assignment);
-        Assert.Equal(3, assignment!.GetForeignKeys().Count);
+        Assert.Equal(3, assignment!.GetForeignKeys().Count());
         Assert.All(assignment.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
         var activeAssignmentIndex = Assert.Single(assignment.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
@@ -68,7 +68,7 @@ public sealed class AdminIdentityModelTests
 
         var roleGrant = context.Model.FindEntityType(typeof(AdminRolePermission));
         Assert.NotNull(roleGrant);
-        Assert.Equal(3, roleGrant!.GetForeignKeys().Count);
+        Assert.Equal(3, roleGrant!.GetForeignKeys().Count());
         Assert.All(roleGrant.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
         var activeGrantIndex = Assert.Single(roleGrant.GetIndexes(), index =>
             index.Properties.Select(property => property.Name)
