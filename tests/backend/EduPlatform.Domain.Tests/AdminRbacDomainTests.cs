@@ -30,6 +30,7 @@ public sealed class AdminRbacDomainTests
         var permission = AdminPermission.Create("Courses:Publish", "Publish courses.", DateTimeOffset.UtcNow);
 
         Assert.Equal("courses:publish", permission.Code);
+        Assert.Equal("*", AdminPermission.Create("*", "Reserved system permission.", DateTimeOffset.UtcNow).Code);
     }
 
     [Theory]
@@ -58,5 +59,18 @@ public sealed class AdminRbacDomainTests
         Assert.Equal(roleId, assignment.RoleId);
         Assert.Equal(assignedAt, assignment.AssignedAt);
         Assert.Equal(revokedAt, assignment.RevokedAt);
+    }
+
+    [Fact]
+    public void PermissionGrantCanBeRevokedWithoutDeletingItsHistory()
+    {
+        var grant = AdminRolePermission.Grant(Guid.NewGuid(), "courses.publish", DateTimeOffset.UtcNow);
+        var revokedAt = DateTimeOffset.UtcNow.AddMinutes(1);
+
+        Assert.True(grant.IsActive);
+        grant.Revoke(revokedAt);
+
+        Assert.False(grant.IsActive);
+        Assert.Equal(revokedAt, grant.RevokedAt);
     }
 }
