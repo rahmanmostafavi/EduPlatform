@@ -33,4 +33,17 @@ public sealed class AdminAccountRepository(EduPlatformDbContext dbContext) : IAd
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) =>
         dbContext.SaveChangesAsync(cancellationToken);
+
+    public async Task<bool> TryConsumeTotpStepAsync(
+        Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken)
+    {
+        var affected = await dbContext.AdminAccounts
+            .Where(x => x.Id == adminAccountId &&
+                        x.Status == AdminAccountStatus.Active &&
+                        (x.LastTotpAcceptedStep == null || x.LastTotpAcceptedStep < timeStep))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.LastTotpAcceptedStep, (long?)timeStep)
+                .SetProperty(x => x.UpdatedAt, acceptedAt), cancellationToken);
+        return affected == 1;
+    }
 }
