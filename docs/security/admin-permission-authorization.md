@@ -1,0 +1,43 @@
+# Administrator permission authorization
+
+## Purpose
+
+Administrator authorization is separate from student and teacher authorization. Administrator access tokens carry `account_type=admin`; the API authorization handler rejects every other account type before looking up permissions.
+
+## Protecting an endpoint
+
+Use the endpoint convention with a concrete permission code:
+
+```csharp
+group.MapPost("/courses/{courseId:guid}/publish", PublishCourse)
+    .RequireAdminPermission("courses.publish");
+```
+
+The convention creates a named authorization policy. The policy provider requires an authenticated bearer token and adds an `AdminPermissionRequirement`. The handler then reads the current effective permissions from SQL Server.
+
+## Permission-code format
+
+Permission codes are normalized to lowercase and follow this grammar:
+
+- First character: lowercase ASCII letter.
+- Remaining characters: lowercase ASCII letters or digits.
+- Optional segments separated by `.`, `: `, `_`, or `-` (without the space after the colon).
+- Maximum length: 100 characters.
+- The wildcard `*` is reserved for the initial system-owner bootstrap and must never be used as an endpoint permission.
+
+Examples: `courses.read`, `courses.publish`, `teachers:approve`, `reports_export`.
+
+## Evaluation rules
+
+- The administrator account must exist and be Active.
+- At least one active role assignment and active grant must provide the requested permission.
+- Revoked role assignments and grants are excluded immediately from subsequent permission lookups.
+- The reserved wildcard grant satisfies concrete permission requirements for the initial SuperAdmin.
+- Student and teacher tokens cannot satisfy administrator permission requirements, even if their IDs happen to match an administrator ID.
+- If the authorization repository/handler is not registered, the policy cannot succeed; it fails closed.
+
+## Operational boundary
+
+This PR provides the policy mechanism, not the final business role matrix. Do not attach permissions to business endpoints until the approved role/permission matrix and delegation rules are implemented. Role-management endpoints, delegation ceilings, step-up MFA, and privileged-operation audit events remain separate work.
+
+Access tokens are short-lived (15 minutes). Revoking a refresh-token session prevents further refreshes; already-issued access tokens may remain valid until their expiry unless a request-level session-revocation check is added.
