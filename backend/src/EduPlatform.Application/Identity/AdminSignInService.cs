@@ -2,11 +2,13 @@ using EduPlatform.Domain.Identity;
 
 namespace EduPlatform.Application.Identity;
 
-/// <summary>Verifies administrator password and TOTP before creating a privileged session.</summary>
+/// <summary>Verifies administrator password and a second factor before creating a privileged session.</summary>
 public sealed class AdminSignInService(
     IAdminAccountRepository accountRepository,
     IAdminPasswordHasher passwordHasher,
     IAdminTotpService totpService,
+    IAdminRecoveryCodeRepository recoveryCodeRepository,
+    IAdminRecoveryCodeGenerator recoveryCodeGenerator,
     AdminSessionService sessionService,
     ISecurityAuditRepository auditRepository,
     TimeProvider timeProvider)
@@ -17,15 +19,10 @@ public sealed class AdminSignInService(
     public async Task<CreatedAdminSession?> SignInAsync(
         string username, string password, string totpCode, string? deviceLabel, CancellationToken cancellationToken)
     {
-        var normalizedUsername = username?.Trim().ToUpperInvariant() ?? string.Empty;
-        var account = normalizedUsername.Length is >= 3 and <= 64
-            ? await accountRepository.GetByNormalizedUsernameAsync(normalizedUsername, cancellationToken)
-            : null;
-
-        var storedHash = account?.PasswordHash ?? _dummyPasswordHash;
-        var passwordValid = passwordHasher.Verify(password ?? string.Empty, storedHash);
-
+        var account = await FindAccountAsync(username, cancellationToken);
+        var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? _dummyPasswordHash);
         var now = timeProvider.GetUtcNow();
+
         var totpValid = false;
         if (account?.TotpSecretEncrypted is { Length: > 0 } encryptedSecret)
         {
@@ -34,31 +31,65 @@ public sealed class AdminSignInService(
                 var secret = totpService.UnprotectSecret(encryptedSecret);
                 totpValid = totpService.VerifyCode(secret, totpCode ?? string.Empty, now);
             }
-            catch (System.Security.Cryptography.CryptographicException)
-            {
-                totpValid = false;
-            }
-            catch (FormatException)
-            {
-                totpValid = false;
-            }
+            catch (System.Security.Cryptography.CryptographicException) { totpValid = false; }
+            catch (FormatException) { totpValid = false; }
         }
 
         if (account is null || account.Status != AdminAccountStatus.Active || !passwordValid || !totpValid)
-        {
-            await auditRepository.AppendAsync(
-                SecurityAuditEvent.Create(now, "admin.sign_in.failed", account?.Id, null, "rejected", "admin"),
-                cancellationToken);
-            return null;
-        }
+            return await RejectAsync(account?.Id, now, "admin.sign_in.failed", cancellationToken);
 
-        var session = await sessionService.CreateAsync(account.Id, deviceLabel, cancellationToken);
+        return await CreateSessionAsync(account.Id, deviceLabel, now, cancellationToken);
+    }
+
+    public async Task<CreatedAdminSession?> SignInWithRecoveryCodeAsync(
+        string username, string password, string recoveryCode, string? deviceLabel, CancellationToken cancellationToken)
+    {
+        var account = await FindAccountAsync(username, cancellationToken);
+        var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? _dummyPasswordHash);
+        var now = timeProvider.GetUtcNow();
+
+        if (account is null || account.Status != AdminAccountStatus.Active || !passwordValid)
+            return await RejectAsync(account?.Id, now, "admin.recovery_sign_in.failed", cancellationToken);
+
+        var codeHash = recoveryCodeGenerator.Hash(string.IsNullOrWhiteSpace(recoveryCode)
+            ? "invalid-recovery-code"
+            : recoveryCode);
+        if (!await recoveryCodeRepository.TryConsumeAsync(account.Id, codeHash, now, cancellationToken))
+            return await RejectAsync(account.Id, now, "admin.recovery_sign_in.failed", cancellationToken);
+
+        await auditRepository.AppendAsync(
+            SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", account.Id, null, "success", "admin"),
+            cancellationToken);
+        return await CreateSessionAsync(account.Id, deviceLabel, now, cancellationToken);
+    }
+
+    private Task<AdminAccount?> FindAccountAsync(string username, CancellationToken cancellationToken)
+    {
+        var normalizedUsername = username?.Trim().ToUpperInvariant() ?? string.Empty;
+        return normalizedUsername.Length is >= 3 and <= 64
+            ? accountRepository.GetByNormalizedUsernameAsync(normalizedUsername, cancellationToken)
+            : Task.FromResult<AdminAccount?>(null);
+    }
+
+    private async Task<CreatedAdminSession?> CreateSessionAsync(
+        Guid adminAccountId, string? deviceLabel, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var session = await sessionService.CreateAsync(adminAccountId, deviceLabel, cancellationToken);
         if (session is null)
         {
             await auditRepository.AppendAsync(
-                SecurityAuditEvent.Create(now, "admin.sign_in.failed", account.Id, null, "session_limit", "admin"),
+                SecurityAuditEvent.Create(now, "admin.sign_in.failed", adminAccountId, null, "session_limit", "admin"),
                 cancellationToken);
         }
         return session;
+    }
+
+    private async Task<CreatedAdminSession?> RejectAsync(
+        Guid? adminAccountId, DateTimeOffset now, string eventType, CancellationToken cancellationToken)
+    {
+        await auditRepository.AppendAsync(
+            SecurityAuditEvent.Create(now, eventType, adminAccountId, null, "rejected", "admin"),
+            cancellationToken);
+        return null;
     }
 }
