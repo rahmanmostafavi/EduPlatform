@@ -115,10 +115,6 @@ public sealed class InitialAdminRbac : Migration
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
-        migrationBuilder.DeleteData(table: "AdminRolePermissions", schema: "identity",
-            keyColumn: "Id", keyValue: Guid.Parse("d1b72c2c-9e68-4d89-82b7-5bda40a2b803"));
-        migrationBuilder.DeleteData(table: "AdminPermissions", schema: "identity", keyColumn: "Code", keyValue: "*");
-        migrationBuilder.DeleteData(table: "AdminRoles", schema: "identity", keyColumn: "Id", keyValue: SuperAdminRoleId);
         migrationBuilder.DropTable(name: "AdminAccountRoles", schema: "identity");
         migrationBuilder.DropTable(name: "AdminRolePermissions", schema: "identity");
         migrationBuilder.DropTable(name: "AdminPermissions", schema: "identity");
