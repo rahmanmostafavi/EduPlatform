@@ -46,4 +46,30 @@ public sealed class PaymentAttemptTests
         attempt.MarkSucceeded("provider-ref",now.AddSeconds(1));
         Assert.Throws<InvalidOperationException>(()=>attempt.RecordInquiry("Paid",now.AddSeconds(2),null));
     }
+    [Fact]
+    public void RecordInquiryNormalizesOutcomeAndErrorCode()
+    {
+        var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
+        attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
+        attempt.RecordInquiry(" Pending ",now.AddMinutes(1),now.AddMinutes(2)," temporary ");
+        Assert.Equal("Pending",attempt.LastInquiryOutcome);
+        Assert.Equal("temporary",attempt.LastInquiryErrorCode);
+    }
+
+    [Fact]
+    public void RecordInquiryRejectsTimestampBeforeAttemptCreation()
+    {
+        var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
+        attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
+        Assert.Throws<ArgumentOutOfRangeException>(()=>attempt.RecordInquiry("Pending",now.AddTicks(-1),now.AddMinutes(2)));
+    }
+
+    [Fact]
+    public void RecordInquiryRequiresRetryLaterThanCheckTime()
+    {
+        var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
+        attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
+        Assert.Throws<ArgumentOutOfRangeException>(()=>attempt.RecordInquiry("Pending",now.AddMinutes(1),now.AddMinutes(1)));
+    }
+
 }
