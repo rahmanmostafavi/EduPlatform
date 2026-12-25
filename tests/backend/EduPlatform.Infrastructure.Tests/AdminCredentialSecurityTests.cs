@@ -27,6 +27,8 @@ public sealed class AdminCredentialSecurityTests
         var timestamp = DateTimeOffset.FromUnixTimeSeconds(59);
 
         Assert.True(service.VerifyCode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287082", timestamp));
+        Assert.Equal(1L, service.FindMatchingTimeStep("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287082", timestamp));
+        Assert.Null(service.FindMatchingTimeStep("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287083", timestamp));
         Assert.False(service.VerifyCode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287083", timestamp));
     }
 
