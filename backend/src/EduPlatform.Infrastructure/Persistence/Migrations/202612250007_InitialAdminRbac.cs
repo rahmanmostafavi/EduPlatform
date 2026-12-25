@@ -49,12 +49,27 @@ public sealed class InitialAdminRbac : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_AdminAccountRoles", x => x.Id);
-                table.ForeignKey("FK_AdminAccountRoles_AdminAccounts_AdminAccountId", x => x.AdminAccountId,
-                    "identity", "AdminAccounts", "Id", onDelete: ReferentialAction.Restrict);
-                table.ForeignKey("FK_AdminAccountRoles_AdminAccounts_AssignedByAdminAccountId", x => x.AssignedByAdminAccountId,
-                    "identity", "AdminAccounts", "Id", onDelete: ReferentialAction.Restrict);
-                table.ForeignKey("FK_AdminAccountRoles_AdminRoles_RoleId", x => x.RoleId,
-                    "identity", "AdminRoles", "Id", onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminAccountRoles_AdminAccounts_AdminAccountId",
+                    column: x => x.AdminAccountId,
+                    principalSchema: "identity",
+                    principalTable: "AdminAccounts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminAccountRoles_AdminAccounts_AssignedByAdminAccountId",
+                    column: x => x.AssignedByAdminAccountId,
+                    principalSchema: "identity",
+                    principalTable: "AdminAccounts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminAccountRoles_AdminRoles_RoleId",
+                    column: x => x.RoleId,
+                    principalSchema: "identity",
+                    principalTable: "AdminRoles",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateTable(
@@ -71,12 +86,27 @@ public sealed class InitialAdminRbac : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_AdminRolePermissions", x => x.Id);
-                table.ForeignKey("FK_AdminRolePermissions_AdminPermissions_PermissionCode", x => x.PermissionCode,
-                    "identity", "AdminPermissions", "Code", onDelete: ReferentialAction.Restrict);
-                table.ForeignKey("FK_AdminRolePermissions_AdminRoles_RoleId", x => x.RoleId,
-                    "identity", "AdminRoles", "Id", onDelete: ReferentialAction.Restrict);
-                table.ForeignKey("FK_AdminRolePermissions_AdminAccounts_GrantedByAdminAccountId", x => x.GrantedByAdminAccountId,
-                    "identity", "AdminAccounts", "Id", onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminRolePermissions_AdminPermissions_PermissionCode",
+                    column: x => x.PermissionCode,
+                    principalSchema: "identity",
+                    principalTable: "AdminPermissions",
+                    principalColumn: "Code",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminRolePermissions_AdminRoles_RoleId",
+                    column: x => x.RoleId,
+                    principalSchema: "identity",
+                    principalTable: "AdminRoles",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+                table.ForeignKey(
+                    name: "FK_AdminRolePermissions_AdminAccounts_GrantedByAdminAccountId",
+                    column: x => x.GrantedByAdminAccountId,
+                    principalSchema: "identity",
+                    principalTable: "AdminAccounts",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateIndex("IX_AdminRoles_NormalizedName", "AdminRoles", "NormalizedName", schema: "identity", unique: true);
