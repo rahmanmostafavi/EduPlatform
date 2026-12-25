@@ -23,20 +23,24 @@ public sealed class AdminSignInService(
         var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? DummyPasswordHash);
         var now = timeProvider.GetUtcNow();
 
-        var totpValid = false;
-        if (account?.TotpSecretEncrypted is { Length: > 0 } encryptedSecret)
+        long? matchingTotpStep = null;
+        if (account is { Status: AdminAccountStatus.Active, TotpSecretEncrypted: { Length: > 0 } encryptedSecret } &&
+            passwordValid)
         {
             try
             {
                 var secret = totpService.UnprotectSecret(encryptedSecret);
-                totpValid = totpService.VerifyCode(secret, totpCode ?? string.Empty, now);
+                matchingTotpStep = totpService.FindMatchingTimeStep(secret, totpCode ?? string.Empty, now);
             }
-            catch (System.Security.Cryptography.CryptographicException) { totpValid = false; }
-            catch (FormatException) { totpValid = false; }
+            catch (System.Security.Cryptography.CryptographicException) { matchingTotpStep = null; }
+            catch (FormatException) { matchingTotpStep = null; }
         }
 
-        if (account is null || account.Status != AdminAccountStatus.Active || !passwordValid || !totpValid)
+        if (account is null || account.Status != AdminAccountStatus.Active || !passwordValid || matchingTotpStep is null)
             return await RejectAsync(account?.Id, now, "admin.sign_in.failed", cancellationToken);
+
+        if (!await accountRepository.TryConsumeTotpStepAsync(account.Id, matchingTotpStep.Value, now, cancellationToken))
+            return await RejectAsync(account.Id, now, "admin.sign_in.failed", cancellationToken);
 
         return await CreateSessionAsync(account.Id, deviceLabel, now, cancellationToken);
     }
