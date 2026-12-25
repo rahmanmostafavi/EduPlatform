@@ -17,18 +17,31 @@ public sealed class AdminMfaEnrollmentService(
         if (account is null || account.Status != AdminAccountStatus.PendingMfaEnrollment)
             throw new InvalidOperationException("Administrator is not eligible for initial MFA enrollment.");
 
-        var secret = totpService.GenerateSecret();
+        string secret;
+        if (string.IsNullOrWhiteSpace(account.TotpSecretEncrypted))
+        {
+            secret = totpService.GenerateSecret();
+            account.SetPendingTotpSecret(totpService.ProtectSecret(secret), timeProvider.GetUtcNow());
+            await accountRepository.SaveChangesAsync(cancellationToken);
+        }
+        else
+        {
+            secret = totpService.UnprotectSecret(account.TotpSecretEncrypted);
+        }
+
         return new AdminTotpEnrollment(secret, totpService.CreateProvisioningUri(issuer, account.Username, secret));
     }
 
     public async Task<IReadOnlyList<string>> ConfirmAsync(
-        Guid adminAccountId, string secret, string verificationCode, CancellationToken cancellationToken)
+        Guid adminAccountId, string verificationCode, CancellationToken cancellationToken)
     {
         var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
-        if (account is null || account.Status != AdminAccountStatus.PendingMfaEnrollment)
+        if (account is null || account.Status != AdminAccountStatus.PendingMfaEnrollment ||
+            string.IsNullOrWhiteSpace(account.TotpSecretEncrypted))
             throw new InvalidOperationException("Administrator is not eligible for initial MFA enrollment.");
 
         var now = timeProvider.GetUtcNow();
+        var secret = totpService.UnprotectSecret(account.TotpSecretEncrypted);
         if (!totpService.VerifyCode(secret, verificationCode, now))
             throw new InvalidOperationException("The TOTP verification code is invalid.");
 
@@ -37,7 +50,7 @@ public sealed class AdminMfaEnrollmentService(
             .Select(code => AdminRecoveryCode.Create(adminAccountId, recoveryCodeGenerator.Hash(code), now))
             .ToArray();
 
-        account.EnableTotp(totpService.ProtectSecret(secret), now);
+        account.EnableTotp(now);
         // Both the account transition and recovery-code inserts are tracked by the same
         // scoped DbContext and committed by one SaveChanges transaction.
         await recoveryCodeRepository.AddRangeAsync(entities, cancellationToken);
