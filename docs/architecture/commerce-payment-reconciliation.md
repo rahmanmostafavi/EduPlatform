@@ -34,15 +34,17 @@ Never create a course entitlement from an inquiry result unless it passes the sa
 - Ensure concurrent reconciliation and callback processing are safe via conditional updates, unique provider transaction references, and the existing serializable payment-confirmation transaction.
 - The expiry worker remains a checkout UX lifecycle mechanism only; it is not the reconciliation worker and cannot establish non-payment.
 
-## Implementation sequence
+## Implementation sequence and status
 
-1. Add provider-neutral inquiry result/request contracts and adapter capability.
-2. Add persisted reconciliation scheduling metadata and a migration.
-3. Implement repository selection and conditional state updates for due reconciliation items.
-4. Implement a hosted worker with scoped dependencies, bounded retries, jitter, cancellation, and structured logs.
-5. Route verified paid outcomes through `ConfirmCoursePaymentService`; route definitive negative outcomes through conditional failure handling.
-6. Add relational integration tests for races with callback confirmation, uniqueness, retry metadata, and late paid outcomes.
-7. Implement adapter contract tests and staging validation only after the initial provider is selected.
+1. **Completed:** Add provider-neutral inquiry request/result contracts and the optional `IPaymentGatewayInquiry` adapter capability. Contracts distinguish `Pending`, `Paid`, `DefinitelyNotPaid`, and `Unknown`; paid outcomes require a complete verified provider result.
+2. **Completed:** Add durable inquiry scheduling/audit metadata (`NextInquiryAt`, `LastInquiryAt`, `InquiryCount`, `LastInquiryOutcome`, `LastInquiryErrorCode`) and migration `202612250008_AddPaymentInquiryMetadata.sql`. Pending checkout attempts schedule their first inquiry at local checkout expiry.
+3. **In progress:** Implement repository selection and conditional state updates for due reconciliation items. The repository interface does not yet expose a due-inquiry query or state-safe outcome update.
+4. **Not implemented:** Hosted inquiry worker with scoped dependencies, bounded retries, jitter, cancellation, and structured logs.
+5. **Not implemented:** Route verified paid outcomes through `ConfirmCoursePaymentService`; route definitive negative outcomes through conditional failure handling.
+6. **Not implemented:** Relational integration tests for callback/reconciliation races, uniqueness, retry metadata, and late paid outcomes.
+7. **Pending provider selection:** Adapter contract tests and staging validation after the first provider is selected.
+
+The inquiry contracts and domain metadata currently compile and pass the repository's Backend CI. This does not mean the reconciliation worker or provider integration is operational.
 
 ## Open provider-specific details
 
