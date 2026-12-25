@@ -158,4 +158,41 @@ void main() {
     expect(find.text('دوره صفحه اول'), findsOneWidget);
   });
 
+
+  testWidgets('catalog applies grade and subject filters', (tester) async {
+    final requestedFilters = <Map<String, String>>[];
+    final client = MockClient((request) async {
+      requestedFilters.add(request.url.queryParameters);
+      return http.Response(
+        jsonEncode({
+          'items': [],
+          'page': 1,
+          'pageSize': 50,
+          'totalItems': 0,
+          'totalPages': 0,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('همه پایه‌ها'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('پایه 7').last);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, 'MATH');
+    await tester.tap(find.text('اعمال فیلترها'));
+    await tester.pumpAndSettle();
+
+    expect(requestedFilters.last['gradeLevel'], '7');
+    expect(requestedFilters.last['subjectCode'], 'MATH');
+    expect(requestedFilters.last['page'], '1');
+  });
+
 }
