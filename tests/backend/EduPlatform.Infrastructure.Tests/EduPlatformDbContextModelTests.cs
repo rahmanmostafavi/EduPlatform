@@ -41,6 +41,26 @@ public sealed class EduPlatformDbContextModelTests
     }
 
     [Fact]
+    public void TeacherSessionMapsWithUniqueRefreshHashAndRowVersion()
+    {
+        using var context = CreateContext();
+        var entity = context.Model.FindEntityType(typeof(TeacherSession));
+
+        Assert.NotNull(entity);
+        Assert.Equal("TeacherSessions", entity.GetTableName());
+        Assert.Equal("identity", entity.GetSchema());
+        var refreshHashIndex = Assert.Single(entity.GetIndexes(), index => index.Properties.Any(property => property.Name == nameof(TeacherSession.RefreshTokenHash)));
+        Assert.True(refreshHashIndex.IsUnique);
+        var rowVersion = entity.FindProperty(nameof(TeacherSession.RowVersion));
+        Assert.NotNull(rowVersion);
+        Assert.True(rowVersion.IsConcurrencyToken);
+        Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAddOrUpdate, rowVersion.ValueGenerated);
+        Assert.Contains(entity.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(TeacherAccount) &&
+            foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
+    }
+
+    [Fact]
     public void StudentSessionMapsWithUniqueRefreshHashAndRowVersion()
     {
         using var context = CreateContext();
