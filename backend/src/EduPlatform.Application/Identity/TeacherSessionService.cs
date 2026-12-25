@@ -47,6 +47,14 @@ public sealed class TeacherSessionService(
             return null;
         }
 
+        var account = await accountRepository.GetByIdAsync(session.TeacherAccountId, cancellationToken);
+        if (account is null || account.Status != TeacherAccountStatus.Active)
+        {
+            await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
+            await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "teacher.session.refresh", session.TeacherAccountId, session.Id, "account_inactive", "teacher"), cancellationToken);
+            return null;
+        }
+
         if (!session.IsUsable(now, InactivityLimit)) return null;
         var replacementToken = CreateOpaqueToken();
         var consumedToken = new ConsumedTeacherRefreshToken(
