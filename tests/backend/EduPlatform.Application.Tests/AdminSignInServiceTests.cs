@@ -13,7 +13,7 @@ public sealed class AdminSignInServiceTests
     {
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions();
-        var service = CreateService(account, sessions, new FakeRecoveryCodes());
+        var (service, accountRepository) = CreateService(account, sessions, new FakeRecoveryCodes());
 
         var denied = await service.SignInAsync("admin", "wrong password", "123456", null, CancellationToken.None);
         var accepted = await service.SignInAsync("ADMIN", "correct password", "123456", "Windows", CancellationToken.None);
@@ -22,6 +22,23 @@ public sealed class AdminSignInServiceTests
         Assert.NotNull(accepted);
         Assert.Equal(1, sessions.CreateCalls);
         Assert.Equal(account.Id, accepted!.AdminAccountId);
+        Assert.Equal(1, accountRepository.TotpConsumeCalls);
+    }
+
+    [Fact]
+    public async Task SameTotpTimeStepCannotBeUsedForTwoAdministratorSignIns()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var service = CreateService(account, sessions, new FakeRecoveryCodes());
+
+        var first = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
+        var replay = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
+
+        Assert.NotNull(first);
+        Assert.Null(replay);
+        Assert.Equal(1, sessions.CreateCalls);
+        Assert.Equal(2, service.AccountRepository.TotpConsumeCalls);
     }
 
     [Fact]
@@ -65,11 +82,11 @@ public sealed class AdminSignInServiceTests
         return account;
     }
 
-    private static AdminSignInService CreateService(
+    private static (AdminSignInService Service, FakeAccounts AccountRepository) CreateService(
         AdminAccount account, FakeSessions sessions, FakeRecoveryCodes recoveryCodes)
     {
         var accounts = new FakeAccounts(account);
-        return new AdminSignInService(
+        var service = new AdminSignInService(
             accounts,
             new FakePasswordHasher(),
             new FakeTotp(),
@@ -78,10 +95,23 @@ public sealed class AdminSignInServiceTests
             new AdminSessionService(accounts, sessions, new FakeAudit(), new FixedTimeProvider(Now)),
             new FakeAudit(),
             new FixedTimeProvider(Now));
+        return (service, accounts);
     }
 
     private sealed class FakeAccounts(AdminAccount account) : IAdminAccountRepository
     {
+        private long? _lastTotpStep;
+        public int TotpConsumeCalls { get; private set; }
+
+        public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken)
+        {
+            TotpConsumeCalls++;
+            if (adminAccountId != account.Id || (_lastTotpStep is not null && _lastTotpStep >= timeStep))
+                return Task.FromResult(false);
+            _lastTotpStep = timeStep;
+            return Task.FromResult(true);
+        }
+
         public Task<AdminAccount?> GetByIdAsync(Guid adminAccountId, CancellationToken cancellationToken) =>
             Task.FromResult<AdminAccount?>(account.Id == adminAccountId ? account : null);
 
@@ -105,7 +135,8 @@ public sealed class AdminSignInServiceTests
         public string GenerateSecret() => "secret";
         public string ProtectSecret(string secret) => "encrypted-secret";
         public string UnprotectSecret(string encryptedSecret) => "secret";
-        public bool VerifyCode(string secret, string code, DateTimeOffset now) => secret == "secret" && code == "123456";
+        public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now) => secret == "secret" && code == "123456" ? 1234 : null;
+        public bool VerifyCode(string secret, string code, DateTimeOffset now) => FindMatchingTimeStep(secret, code, now) is not null;
         public string CreateProvisioningUri(string issuer, string accountName, string secret) => "otpauth://test";
     }
 
