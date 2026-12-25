@@ -22,6 +22,8 @@ class CourseCatalogPage extends StatefulWidget {
 class _CourseCatalogPageState extends State<CourseCatalogPage> {
   late final http.Client _client = widget.client ?? http.Client();
   final _searchController = TextEditingController();
+  final _subjectController = TextEditingController();
+  int? _gradeLevel;
   bool _loading = true;
   String? _error;
   List<_Course> _courses = const [];
@@ -44,6 +46,9 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
       final query = <String, String>{'page': '$page', 'pageSize': '50'};
       final search = _searchController.text.trim();
       if (search.isNotEmpty) query['search'] = search;
+      final subjectCode = _subjectController.text.trim();
+      if (subjectCode.isNotEmpty) query['subjectCode'] = subjectCode;
+      if (_gradeLevel != null) query['gradeLevel'] = '$_gradeLevel';
       final uri = Uri.parse('$_catalogApiBaseUrl/api/v1/catalog/courses')
           .replace(queryParameters: query);
       final response = await _client.get(uri, headers: {
@@ -80,6 +85,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
   @override
   void dispose() {
     _searchController.dispose();
+    _subjectController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -92,24 +98,79 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: TextField(
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _loadCourses(page: 1),
-                  decoration: InputDecoration(
-                    labelText: 'جستجوی دوره',
-                    hintText: 'نام دوره، درس یا توضیحات',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: IconButton(
-                      tooltip: 'پاک کردن جستجو',
-                      onPressed: () {
-                        _searchController.clear();
-                        _loadCourses(page: 1);
-                      },
-                      icon: const Icon(Icons.clear),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _searchController,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _loadCourses(page: 1),
+                      decoration: InputDecoration(
+                        labelText: 'جستجوی دوره یا مدرس',
+                        hintText: 'نام دوره، درس یا توضیحات',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: IconButton(
+                          tooltip: 'پاک کردن جستجو',
+                          onPressed: () {
+                            _searchController.clear();
+                            _loadCourses(page: 1);
+                          },
+                          icon: const Icon(Icons.clear),
+                        ),
+                        border: const OutlineInputBorder(),
+                      ),
                     ),
-                    border: const OutlineInputBorder(),
-                  ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<int?>(
+                            value: _gradeLevel,
+                            decoration: const InputDecoration(
+                              labelText: 'پایه تحصیلی',
+                              border: OutlineInputBorder(),
+                            ),
+                            items: [
+                              const DropdownMenuItem<int?>(
+                                value: null,
+                                child: Text('همه پایه‌ها'),
+                              ),
+                              ...List.generate(
+                                12,
+                                (index) => DropdownMenuItem<int?>(
+                                  value: index + 1,
+                                  child: Text('پایه ${index + 1}'),
+                                ),
+                              ),
+                            ],
+                            onChanged: (value) =>
+                                setState(() => _gradeLevel = value),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextField(
+                            controller: _subjectController,
+                            textInputAction: TextInputAction.done,
+                            decoration: const InputDecoration(
+                              labelText: 'کد درس',
+                              hintText: 'مثلاً MATH',
+                              border: OutlineInputBorder(),
+                            ),
+                            onSubmitted: (_) => _loadCourses(page: 1),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => _loadCourses(page: 1),
+                        icon: const Icon(Icons.filter_alt_outlined),
+                        label: const Text('اعمال فیلترها'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
