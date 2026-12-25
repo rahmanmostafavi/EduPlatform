@@ -55,6 +55,24 @@ public sealed class TeacherSessionServiceTests
         Assert.Contains(sessions.Items, x => x.RevokedAt is not null);
     }
 
+    [Fact]
+    public async Task ConcurrentRefreshRaceRevokesTheTokenFamily()
+    {
+        var account = TeacherAccount.Create(Guid.NewGuid(), "+989123456789", Now);
+        account.VerifyPhone();
+        var sessions = new FakeSessions();
+        var service = CreateService(new FakeAccounts(account), sessions, new FakeAudit());
+        var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
+        Assert.NotNull(created);
+
+        sessions.FailRotation = true;
+        var result = await service.RotateAsync(created.RefreshToken, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.NotEmpty(sessions.Items);
+        Assert.All(sessions.Items, session => Assert.NotNull(session.RevokedAt));
+    }
+
     private static TeacherSessionService CreateService(FakeAccounts accounts, FakeSessions sessions, FakeAudit audit) =>
         new(accounts, sessions, audit, new FixedTimeProvider(Now));
 
@@ -70,6 +88,7 @@ public sealed class TeacherSessionServiceTests
     private sealed class FakeSessions : ITeacherSessionRepository
     {
         public List<TeacherSession> Items { get; } = [];
+        public bool FailRotation { get; set; }
         private readonly Dictionary<string, ConsumedTeacherRefreshToken> _consumed = new();
 
         public Task<bool> AddWithinDeviceLimitAsync(TeacherSession session, int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
@@ -89,6 +108,7 @@ public sealed class TeacherSessionServiceTests
 
         public Task<bool> RotateWithHistoryAsync(TeacherSession session, ConsumedTeacherRefreshToken consumedToken, CancellationToken cancellationToken)
         {
+            if (FailRotation) return Task.FromResult(false);
             _consumed.Add(consumedToken.TokenHash, consumedToken);
             return Task.FromResult(true);
         }
