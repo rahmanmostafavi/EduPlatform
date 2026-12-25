@@ -58,6 +58,23 @@ public sealed class EduPlatformDbContextModelTests
     }
 
     [Fact]
+    public void TeacherAccountMapsToProfileWithUniquePhoneIndex()
+    {
+        using var context = CreateContext();
+        var entity = context.Model.FindEntityType(typeof(TeacherAccount));
+
+        Assert.NotNull(entity);
+        Assert.Equal("TeacherAccounts", entity.GetTableName());
+        Assert.Equal("identity", entity.GetSchema());
+        var phoneIndex = Assert.Single(entity.GetIndexes(), index => index.Properties.Any(property => property.Name == nameof(TeacherAccount.PhoneNumberE164)));
+        Assert.True(phoneIndex.IsUnique);
+        var profileForeignKey = Assert.Single(entity.GetForeignKeys());
+        Assert.Equal(typeof(TeacherProfile), profileForeignKey.PrincipalEntityType.ClrType);
+        Assert.Equal(DeleteBehavior.Restrict, profileForeignKey.DeleteBehavior);
+        Assert.True(profileForeignKey.IsUnique);
+    }
+
+    [Fact]
     public void StudentAccountMapsToIdentitySchemaWithUniquePhoneIndex()
     {
         using var context = CreateContext();
