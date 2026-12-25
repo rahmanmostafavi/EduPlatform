@@ -4,7 +4,7 @@ This is a controlled, out-of-band operation. There is intentionally no public HT
 
 ## Preconditions
 
-1. Apply the backend SQL Server migrations, including `202612250006_InitialAdminIdentity` and `202612250007_InitialAdminRbac`, to the target database.
+1. Apply all backend SQL Server migrations, including `202612250006_InitialAdminIdentity`, `202612250007_InitialAdminRbac`, and `202612250008_InitialSecurityAuditEvents`, to the target database.
 2. Run this command from a trusted operations workstation with a secure terminal.
 3. Supply the database connection string and a deployment-managed TOTP encryption key. The encryption key must be base64 for exactly 32 random bytes.
 
@@ -38,3 +38,10 @@ The command prompts for a password if `EDUPLATFORM_ADMIN_PASSWORD` is not suppli
 - `GET /api/v1/admin-auth/me/permissions` returns the active administrator's current permission codes.
 
 A second bootstrap attempt after the administrator is active is rejected. For a lost MFA device, use a separately authorized recovery procedure; do not rerun bootstrap or manually insert an administrator row.
+
+
+## Security audit storage
+
+- Migration `202612250008_InitialSecurityAuditEvents` creates the `identity.SecurityAuditEvents` table and its account/time and event/time indexes.
+- SQL Server rejects ordinary `UPDATE` and `DELETE` statements against audit rows through the append-only trigger. Database administrators with permissions to disable triggers or alter the schema remain privileged and must be controlled through database operations policy.
+- Apply the migration before starting the API or running the initial administrator bootstrap; authentication and session workflows append security events.
