@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 
 import 'auth_session.dart';
+import 'catalog_page.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'EDUPLATFORM_API_URL',
@@ -170,7 +171,9 @@ class _StudentHomePageState extends State<StudentHomePage> {
                 icon: Icons.menu_book_outlined,
                 title: 'دوره‌های من',
                 subtitle: 'مشاهده دوره‌های خریداری‌شده و ادامه یادگیری',
-                onTap: () => _showComingSoon(context, 'دوره‌های من'),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const CourseCatalogPage()),
+                ),
               ),
               _FeatureTile(
                 icon: Icons.assignment_outlined,
