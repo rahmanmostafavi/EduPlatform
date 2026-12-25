@@ -31,22 +31,26 @@ public sealed class AdminAccountTests
     {
         var now = DateTimeOffset.UtcNow;
         var account = AdminAccount.Create("admin", "hash", now);
+        account.SetPendingTotpSecret("encrypted-secret", now.AddMinutes(1));
 
-        account.EnableTotp("encrypted-secret", now.AddMinutes(1));
+        Assert.Equal(AdminAccountStatus.PendingMfaEnrollment, account.Status);
+        account.EnableTotp(now.AddMinutes(2));
 
         Assert.Equal(AdminAccountStatus.Active, account.Status);
         Assert.Equal("encrypted-secret", account.TotpSecretEncrypted);
-        Assert.Equal(now.AddMinutes(1), account.TotpEnabledAt);
+        Assert.Equal(now.AddMinutes(2), account.TotpEnabledAt);
     }
 
     [Fact]
-    public void ActiveAccountCannotReEnrollTotpThroughInitialEnrollmentMethod()
+    public void CannotActivateWithoutPendingTotpSecretOrReEnrollAfterActivation()
     {
         var now = DateTimeOffset.UtcNow;
         var account = AdminAccount.Create("admin", "hash", now);
-        account.EnableTotp("encrypted-secret", now);
 
-        Assert.Throws<InvalidOperationException>(() => account.EnableTotp("replacement", now.AddMinutes(1)));
+        Assert.Throws<InvalidOperationException>(() => account.EnableTotp(now));
+        account.SetPendingTotpSecret("encrypted-secret", now);
+        account.EnableTotp(now.AddMinutes(1));
+        Assert.Throws<InvalidOperationException>(() => account.EnableTotp(now.AddMinutes(2)));
     }
 
     [Fact]
