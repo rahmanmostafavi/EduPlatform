@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Options;
@@ -9,6 +10,14 @@ public sealed class AdminPermissionPolicyProvider(IOptions<AuthorizationOptions>
     : DefaultAuthorizationPolicyProvider(options)
 {
     public const string PolicyPrefix = "AdminPermission:";
+    private static readonly Regex PermissionCodePattern = new(
+        "^[a-z][a-z0-9]*(?:[.:_-][a-z0-9]+)*$",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+    public static bool IsValidPermissionCode(string? permissionCode) =>
+        !string.IsNullOrWhiteSpace(permissionCode) &&
+        permissionCode.Length <= 100 &&
+        PermissionCodePattern.IsMatch(permissionCode);
 
     public override Task<AuthorizationPolicy?> GetPolicyAsync(string policyName)
     {
@@ -16,7 +25,7 @@ public sealed class AdminPermissionPolicyProvider(IOptions<AuthorizationOptions>
             return base.GetPolicyAsync(policyName);
 
         var permissionCode = policyName[PolicyPrefix.Length..];
-        if (!IsValidPermissionCode(permissionCode))
+        if (!IsValidPermissionCode(permissionCode) || permissionCode == "*")
             return Task.FromResult<AuthorizationPolicy?>(null);
 
         var policy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
@@ -25,16 +34,5 @@ public sealed class AdminPermissionPolicyProvider(IOptions<AuthorizationOptions>
             .Build();
 
         return Task.FromResult<AuthorizationPolicy?>(policy);
-    }
-
-    private static bool IsValidPermissionCode(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || value.Length > 100 || value == "*")
-            return false;
-
-        var segments = value.Split(['.', ':', '_', '-'], StringSplitOptions.None);
-        return segments.Length > 0 && segments.All(segment =>
-            segment.Length > 0 &&
-            segment.All(character => character is >= 'a' and <= 'z' or >= '0' and <= '9'));
     }
 }
