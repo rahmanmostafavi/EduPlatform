@@ -70,9 +70,13 @@ public static class AdminIdentityEndpoints
                 return Results.Forbid();
             if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub"), out var adminId))
                 return Results.Forbid();
+            if (!Guid.TryParse(user.FindFirstValue("sid"), out var sessionId))
+                return Results.Forbid();
             if (services.GetService<AdminAuthorizationService>() is not { } authorizationService)
                 return Results.Problem(title: "Administrator authorization storage is not configured.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!await authorizationService.IsSessionActiveAsync(adminId, sessionId, cancellationToken))
+                return Results.Forbid();
 
             var permissions = await authorizationService.GetPermissionsAsync(adminId, cancellationToken);
             return Results.Ok(new { permissions });
