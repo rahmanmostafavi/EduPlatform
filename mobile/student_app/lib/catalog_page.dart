@@ -25,6 +25,8 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
   bool _loading = true;
   String? _error;
   List<_Course> _courses = const [];
+  int _page = 1;
+  int _totalPages = 0;
 
   @override
   void initState() {
@@ -32,14 +34,14 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
     _loadCourses();
   }
 
-  Future<void> _loadCourses() async {
+  Future<void> _loadCourses({int page = 1}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
 
     try {
-      final query = <String, String>{'page': '1', 'pageSize': '50'};
+      final query = <String, String>{'page': '$page', 'pageSize': '50'};
       final search = _searchController.text.trim();
       if (search.isNotEmpty) query['search'] = search;
       final uri = Uri.parse('$_catalogApiBaseUrl/api/v1/catalog/courses')
@@ -54,6 +56,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
 
       final payload = jsonDecode(response.body) as Map<String, dynamic>;
       final items = payload['items'] as List<dynamic>? ?? const [];
+      final totalPages = payload['totalPages'] as int? ?? 0;
       final courses = items
           .map((item) => _Course.fromJson(item as Map<String, dynamic>))
           .toList(growable: false);
@@ -61,6 +64,8 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
       if (!mounted) return;
       setState(() {
         _courses = courses;
+        _page = page;
+        _totalPages = totalPages;
         _loading = false;
       });
     } catch (_) {
@@ -90,7 +95,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                 child: TextField(
                   controller: _searchController,
                   textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _loadCourses(),
+                  onSubmitted: (_) => _loadCourses(page: 1),
                   decoration: InputDecoration(
                     labelText: 'جستجوی دوره',
                     hintText: 'نام دوره، درس یا توضیحات',
@@ -99,7 +104,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                       tooltip: 'پاک کردن جستجو',
                       onPressed: () {
                         _searchController.clear();
-                        _loadCourses();
+                        _loadCourses(page: 1);
                       },
                       icon: const Icon(Icons.clear),
                     ),
@@ -136,43 +141,72 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                                       : 'دوره‌ای مطابق جستجو پیدا نشد.',
                                 ),
                               )
-                            : RefreshIndicator(
-                                onRefresh: _loadCourses,
-                                child: ListView.separated(
-                                  padding: const EdgeInsets.all(16),
-                                  itemCount: _courses.length,
-                                  separatorBuilder: (_, __) =>
-                                      const SizedBox(height: 8),
-                                  itemBuilder: (context, index) {
-                                    final course = _courses[index];
-                                    return Card(
-                                      child: Padding(
+                            : Column(
+                                children: [
+                                  Expanded(
+                                    child: RefreshIndicator(
+                                      onRefresh: () => _loadCourses(page: _page),
+                                      child: ListView.separated(
                                         padding: const EdgeInsets.all(16),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              course.title,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium,
-                                            ),
+                                        itemCount: _courses.length,
+                                        separatorBuilder: (_, __) =>
                                             const SizedBox(height: 8),
-                                            Text(course.description),
-                                            const SizedBox(height: 12),
-                                            Text(
-                                              'پایه ${course.gradeLevel} • ${course.subjectCode}',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall,
+                                        itemBuilder: (context, index) {
+                                          final course = _courses[index];
+                                          return Card(
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(16),
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    course.title,
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .titleMedium,
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  Text(course.description),
+                                                  const SizedBox(height: 12),
+                                                  Text(
+                                                    'پایه ${course.gradeLevel} • ${course.subjectCode}',
+                                                    style: Theme.of(context)
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ],
+                                              ),
                                             ),
-                                          ],
-                                        ),
+                                          );
+                                        },
                                       ),
-                                    );
-                                  },
-                                ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        OutlinedButton.icon(
+                                          onPressed: _page > 1 && !_loading
+                                              ? () => _loadCourses(page: _page - 1)
+                                              : null,
+                                          icon: const Icon(Icons.chevron_right),
+                                          label: const Text('قبلی'),
+                                        ),
+                                        Text('صفحه $_page از $_totalPages'),
+                                        OutlinedButton.icon(
+                                          onPressed: _page < _totalPages && !_loading
+                                              ? () => _loadCourses(page: _page + 1)
+                                              : null,
+                                          icon: const Icon(Icons.chevron_left),
+                                          label: const Text('بعدی'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
               ),
             ],
