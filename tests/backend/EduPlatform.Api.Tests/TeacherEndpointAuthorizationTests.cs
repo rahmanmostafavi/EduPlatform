@@ -12,18 +12,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EduPlatform.Api.Tests;
 
-public sealed class TeacherEndpointAuthorizationTests : IClassFixture<TeacherApiFactory>
+public sealed class TeacherEndpointAuthorizationTests
 {
-    private readonly TeacherApiFactory _factory;
-
-    public TeacherEndpointAuthorizationTests(TeacherApiFactory factory) => _factory = factory;
 
     [Fact]
     public async Task StudentAccessTokenCannotUpdateTeacherProfile()
     {
-        using var client = _factory.CreateClient();
+        using var factory = new TeacherApiFactory();
+        using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", _factory.CreateStudentToken(_factory.TeacherId));
+            new AuthenticationHeaderValue("Bearer", factory.CreateStudentToken(factory.TeacherId));
 
         var response = await client.PutAsJsonAsync("/api/v1/teacher-auth/profile", new
         {
@@ -34,8 +32,8 @@ public sealed class TeacherEndpointAuthorizationTests : IClassFixture<TeacherApi
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal("Initial Teacher", _factory.Profile.DisplayName);
-        Assert.False(_factory.Profile.IsPubliclyVisible);
+        Assert.Equal("Initial Teacher", factory.Profile.DisplayName);
+        Assert.False(factory.Profile.IsPubliclyVisible);
     }
 
     [Fact]
@@ -43,7 +41,7 @@ public sealed class TeacherEndpointAuthorizationTests : IClassFixture<TeacherApi
     {
         using var client = _factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", _factory.CreateTeacherToken());
+            new AuthenticationHeaderValue("Bearer", factory.CreateTeacherToken());
 
         var response = await client.PutAsJsonAsync("/api/v1/teacher-auth/profile", new
         {
