@@ -9,4 +9,5 @@ public interface IAdminAccountRepository
     Task<bool> AnyAsync(CancellationToken cancellationToken);
     Task AddAsync(AdminAccount account, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
+    Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken);
 }
