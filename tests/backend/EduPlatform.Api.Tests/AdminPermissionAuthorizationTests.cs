@@ -2,6 +2,7 @@ using System.Security.Claims;
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
@@ -27,13 +28,15 @@ public sealed class AdminPermissionAuthorizationTests
     {
         var studentId = Guid.NewGuid();
         var user = CreatePrincipal("student", studentId);
-        var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(new FakeRepository(["*"])));
+        var repository = new RecordingRepository(["*"]);
+        var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(repository));
         var context = new AuthorizationHandlerContext(
             [new AdminPermissionRequirement("courses.publish")], user, null);
 
         await handler.HandleAsync(context);
 
         Assert.False(context.HasSucceeded);
+        Assert.Equal(0, repository.Calls);
     }
 
     [Fact]
@@ -47,6 +50,60 @@ public sealed class AdminPermissionAuthorizationTests
         await handler.HandleAsync(context);
 
         Assert.False(context.HasSucceeded);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("not-a-guid")]
+    [InlineData("")]
+    public async Task AdminWithMissingOrMalformedSubjectIsDenied(string? subject)
+    {
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("account_type", "admin")
+        ].Concat(subject is null ? [] : [new Claim("sub", subject)]), "test"));
+        var repository = new RecordingRepository(["*"]);
+        var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(repository));
+        var context = new AuthorizationHandlerContext(
+            [new AdminPermissionRequirement("courses.publish")], user, null);
+
+        await handler.HandleAsync(context);
+
+        Assert.False(context.HasSucceeded);
+        Assert.Equal(0, repository.Calls);
+    }
+
+    [Fact]
+    public async Task RequestCancellationTokenIsPassedToPermissionLookup()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var httpContext = new DefaultHttpContext();
+        httpContext.RequestAborted = cancellation.Token;
+        var repository = new RecordingRepository(["courses.publish"]);
+        var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(repository));
+        var context = new AuthorizationHandlerContext(
+            [new AdminPermissionRequirement("courses.publish")],
+            CreatePrincipal("admin", Guid.NewGuid()), httpContext);
+
+        await handler.HandleAsync(context);
+
+        Assert.True(context.HasSucceeded);
+        Assert.Equal(cancellation.Token, repository.LastCancellationToken);
+    }
+
+    [Fact]
+    public async Task NonHttpAuthorizationResourceUsesNonCancelableToken()
+    {
+        var repository = new RecordingRepository(["courses.publish"]);
+        var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(repository));
+        var context = new AuthorizationHandlerContext(
+            [new AdminPermissionRequirement("courses.publish")],
+            CreatePrincipal("admin", Guid.NewGuid()), new object());
+
+        await handler.HandleAsync(context);
+
+        Assert.True(context.HasSucceeded);
+        Assert.Equal(CancellationToken.None, repository.LastCancellationToken);
     }
 
     private static ClaimsPrincipal CreatePrincipal(string accountType, Guid accountId) =>
@@ -63,5 +120,21 @@ public sealed class AdminPermissionAuthorizationTests
 
         public Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(Guid adminAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(permissions);
+    }
+
+    private sealed class RecordingRepository(IReadOnlyList<string> permissions) : IAdminAuthorizationRepository
+    {
+        public int Calls { get; private set; }
+        public CancellationToken LastCancellationToken { get; private set; }
+
+        public Task AssignInitialSuperAdminAsync(Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(Guid adminAccountId, CancellationToken cancellationToken)
+        {
+            Calls++;
+            LastCancellationToken = cancellationToken;
+            return Task.FromResult(permissions);
+        }
     }
 }
