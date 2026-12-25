@@ -12,7 +12,9 @@ public static class AdminPermissionEndpointConventionExtensions
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(permissionCode);
         var normalized = permissionCode.Trim().ToLowerInvariant();
-        var policyName = AdminPermissionPolicyProvider.PolicyPrefix + normalized;
-        return (TBuilder)builder.RequireAuthorization(policyName);
+        if (!AdminPermissionPolicyProvider.IsValidPermissionCode(normalized) || normalized == "*")
+            throw new ArgumentException("A concrete, valid administrator permission code is required.", nameof(permissionCode));
+
+        return (TBuilder)builder.RequireAuthorization(AdminPermissionPolicyProvider.PolicyPrefix + normalized);
     }
 }
