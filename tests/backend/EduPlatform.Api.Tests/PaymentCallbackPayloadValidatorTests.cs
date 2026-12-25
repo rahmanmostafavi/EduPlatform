@@ -54,6 +54,17 @@ public sealed class PaymentCallbackPayloadValidatorTests
     }
 
     [Fact]
+    public void AcceptsPayloadAtEveryConfiguredLimit()
+    {
+        var payload = Enumerable.Range(0, PaymentCallbackPayloadValidator.MaximumEntries)
+            .ToDictionary(
+                index => index.ToString().PadLeft(PaymentCallbackPayloadValidator.MaximumKeyLength, 'k'),
+                _ => new string('v', PaymentCallbackPayloadValidator.MaximumValueLength));
+
+        Assert.True(PaymentCallbackPayloadValidator.IsValid(payload));
+    }
+
+    [Fact]
     public void AcceptsEmptyCallbackData()
     {
         Assert.True(PaymentCallbackPayloadValidator.IsValid(new Dictionary<string, string>()));
