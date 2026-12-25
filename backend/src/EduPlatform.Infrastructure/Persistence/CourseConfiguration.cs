@@ -19,7 +19,7 @@ public sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
         entity.Property(x => x.UpdatedAt).IsRequired();
         entity.Property(x => x.IsArchived).IsRequired();
         entity.HasIndex(x => new { x.IsArchived, x.GradeLevel, x.SubjectCode });
-        entity.HasOne<TeacherProfile>()
+        entity.HasOne(x => x.TeacherProfile)
             .WithMany()
             .HasForeignKey(x => x.OwnerTeacherId)
             .OnDelete(DeleteBehavior.Restrict);
