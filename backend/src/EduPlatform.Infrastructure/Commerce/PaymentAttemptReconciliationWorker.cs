@@ -34,15 +34,20 @@ public sealed class PaymentAttemptReconciliationWorker(
         var resolver=services.GetService<IPaymentGatewayResolver>();
         if(resolver is null) return; // No provider resolver configured yet.
         var confirmations=services.GetRequiredService<ICoursePaymentConfirmationRepository>();
-        var now=clock.GetUtcNow();
-        var due=await repository.GetDueForInquiryAsync(now,BatchSize,ct);
+        var due=await repository.GetDueForInquiryAsync(clock.GetUtcNow(),BatchSize,ct);
         foreach(var attempt in due)
         {
             ct.ThrowIfCancellationRequested();
-            var gateway=resolver.Resolve(attempt.ProviderCode);
-            if(gateway is not IPaymentGatewayInquiry inquiry) continue; // Adapter capability is optional.
             try
             {
+                var gateway=resolver.Resolve(attempt.ProviderCode);
+                if(gateway is not IPaymentGatewayInquiry inquiry)
+                {
+                    var checkedAt=clock.GetUtcNow();
+                    await repository.RecordInquiryAsync(attempt.AttemptId,"Unsupported",checkedAt,
+                        checkedAt.Add(RetryDelay(attempt.InquiryCount+1)),"InquiryNotSupported",ct);
+                    continue;
+                }
                 var result=await inquiry.InquiryAsync(new PaymentInquiryRequest(attempt.AttemptId,attempt.PurchaseId,
                     attempt.ProviderCode,attempt.IdempotencyKey,attempt.ProviderPaymentReference),ct);
                 result.Validate();
