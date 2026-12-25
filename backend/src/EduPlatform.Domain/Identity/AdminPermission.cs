@@ -24,7 +24,7 @@ public sealed class AdminPermission
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(description);
         var normalized = code.Trim().ToLowerInvariant();
-        if (!CodePattern.IsMatch(normalized) || normalized.Length > 100)
+        if (normalized != "*" && (!CodePattern.IsMatch(normalized) || normalized.Length > 100))
             throw new ArgumentException("Permission code is invalid.", nameof(code));
         if (description.Length > 300) throw new ArgumentOutOfRangeException(nameof(description));
         return new AdminPermission(normalized, description.Trim(), now);
