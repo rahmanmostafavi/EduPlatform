@@ -39,6 +39,7 @@ public sealed class InitialAdminRbac : Migration
             name: "AdminAccountRoles", schema: "identity",
             columns: table => new
             {
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 AdminAccountId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 RoleId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 AssignedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
@@ -47,7 +48,7 @@ public sealed class InitialAdminRbac : Migration
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_AdminAccountRoles", x => new { x.AdminAccountId, x.RoleId });
+                table.PrimaryKey("PK_AdminAccountRoles", x => x.Id);
                 table.ForeignKey("FK_AdminAccountRoles_AdminAccounts_AdminAccountId", x => x.AdminAccountId,
                     "identity", "AdminAccounts", "Id", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_AdminAccountRoles_AdminAccounts_AssignedByAdminAccountId", x => x.AssignedByAdminAccountId,
@@ -60,26 +61,37 @@ public sealed class InitialAdminRbac : Migration
             name: "AdminRolePermissions", schema: "identity",
             columns: table => new
             {
+                Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 RoleId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
                 PermissionCode = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
-                CreatedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false)
+                GrantedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: false),
+                GrantedByAdminAccountId = table.Column<Guid>(type: "uniqueidentifier", nullable: true),
+                RevokedAt = table.Column<DateTimeOffset>(type: "datetimeoffset", nullable: true)
             },
             constraints: table =>
             {
-                table.PrimaryKey("PK_AdminRolePermissions", x => new { x.RoleId, x.PermissionCode });
+                table.PrimaryKey("PK_AdminRolePermissions", x => x.Id);
                 table.ForeignKey("FK_AdminRolePermissions_AdminPermissions_PermissionCode", x => x.PermissionCode,
                     "identity", "AdminPermissions", "Code", onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_AdminRolePermissions_AdminRoles_RoleId", x => x.RoleId,
                     "identity", "AdminRoles", "Id", onDelete: ReferentialAction.Restrict);
+                table.ForeignKey("FK_AdminRolePermissions_AdminAccounts_GrantedByAdminAccountId", x => x.GrantedByAdminAccountId,
+                    "identity", "AdminAccounts", "Id", onDelete: ReferentialAction.Restrict);
             });
 
         migrationBuilder.CreateIndex("IX_AdminRoles_NormalizedName", "AdminRoles", "NormalizedName", schema: "identity", unique: true);
+        migrationBuilder.CreateIndex("IX_AdminAccountRoles_AdminAccountId_RoleId", "AdminAccountRoles",
+            new[] { "AdminAccountId", "RoleId" }, schema: "identity", unique: true, filter: "[RevokedAt] IS NULL");
         migrationBuilder.CreateIndex("IX_AdminAccountRoles_RoleId_RevokedAt", "AdminAccountRoles",
             new[] { "RoleId", "RevokedAt" }, schema: "identity");
         migrationBuilder.CreateIndex("IX_AdminAccountRoles_AssignedByAdminAccountId", "AdminAccountRoles",
             "AssignedByAdminAccountId", schema: "identity");
+        migrationBuilder.CreateIndex("IX_AdminRolePermissions_RoleId_PermissionCode", "AdminRolePermissions",
+            new[] { "RoleId", "PermissionCode" }, schema: "identity", unique: true, filter: "[RevokedAt] IS NULL");
         migrationBuilder.CreateIndex("IX_AdminRolePermissions_PermissionCode", "AdminRolePermissions",
             "PermissionCode", schema: "identity");
+        migrationBuilder.CreateIndex("IX_AdminRolePermissions_GrantedByAdminAccountId", "AdminRolePermissions",
+            "GrantedByAdminAccountId", schema: "identity");
 
         migrationBuilder.InsertData(
             table: "AdminRoles", schema: "identity",
@@ -96,15 +108,15 @@ public sealed class InitialAdminRbac : Migration
 
         migrationBuilder.InsertData(
             table: "AdminRolePermissions", schema: "identity",
-            columns: new[] { "RoleId", "PermissionCode", "CreatedAt" },
-            values: new object[] { SuperAdminRoleId, "*",
-                new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero) });
+            columns: new[] { "Id", "RoleId", "PermissionCode", "GrantedAt", "GrantedByAdminAccountId", "RevokedAt" },
+            values: new object[] { Guid.Parse("d1b72c2c-9e68-4d89-82b7-5bda40a2b803"), SuperAdminRoleId, "*",
+                new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero), null!, null! });
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DeleteData(table: "AdminRolePermissions", schema: "identity",
-            keyColumns: new[] { "RoleId", "PermissionCode" }, keyValues: new object[] { SuperAdminRoleId, "*" });
+            keyColumn: "Id", keyValue: Guid.Parse("d1b72c2c-9e68-4d89-82b7-5bda40a2b803"));
         migrationBuilder.DeleteData(table: "AdminPermissions", schema: "identity", keyColumn: "Code", keyValue: "*");
         migrationBuilder.DeleteData(table: "AdminRoles", schema: "identity", keyColumn: "Id", keyValue: SuperAdminRoleId);
         migrationBuilder.DropTable(name: "AdminAccountRoles", schema: "identity");
