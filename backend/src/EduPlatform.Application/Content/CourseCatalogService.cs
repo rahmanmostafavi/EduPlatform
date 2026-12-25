@@ -39,11 +39,13 @@ public sealed class CourseCatalogService(ICourseCatalogRepository catalog)
     private static string? NormalizeSearch(string? value)
     {
         var normalized = Normalize(value);
-        return normalized?
-            .Replace('ي', 'ی')
-            .Replace('ى', 'ی')
-            .Replace('ك', 'ک')
-            .ToUpperInvariant();
+        return normalized is null
+            ? null
+            : normalized
+                .Replace('ي', 'ی')
+                .Replace('ى', 'ی')
+                .Replace('ك', 'ک')
+                .ToUpperInvariant();
     }
 
 }
