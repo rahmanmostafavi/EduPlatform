@@ -42,6 +42,20 @@ public sealed class CourseCatalogServiceTests
         Assert.Equal($"ریاض{expectedCharacter}".ToUpperInvariant(), repository.Search);
     }
 
+
+    [Fact]
+    public async Task SubjectCodeFilterIsTrimmedAndCaseInsensitive()
+    {
+        var repository = new FakeCatalogRepository();
+        var service = new CourseCatalogService(repository);
+
+        await service.GetPublishedCoursesAsync(
+            new CourseCatalogQuery(null, "  math  ", null, 1, 20),
+            CancellationToken.None);
+
+        Assert.Equal("MATH", repository.SubjectCode);
+    }
+
     [Theory]
     [InlineData(0, 20)]
     [InlineData(1, 0)]
