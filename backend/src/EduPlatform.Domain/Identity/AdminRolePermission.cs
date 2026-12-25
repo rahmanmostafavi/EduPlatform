@@ -1,25 +1,40 @@
 namespace EduPlatform.Domain.Identity;
 
-/// <summary>Permission grant attached to an administrator role.</summary>
+/// <summary>Auditable permission grant attached to an administrator role.</summary>
 public sealed class AdminRolePermission
 {
     private AdminRolePermission() { }
 
-    private AdminRolePermission(Guid roleId, string permissionCode, DateTimeOffset createdAt)
+    private AdminRolePermission(Guid id, Guid roleId, string permissionCode, DateTimeOffset grantedAt, Guid? grantedByAdminAccountId)
     {
+        Id = id;
         RoleId = roleId;
         PermissionCode = permissionCode;
-        CreatedAt = createdAt;
+        GrantedAt = grantedAt;
+        GrantedByAdminAccountId = grantedByAdminAccountId;
     }
 
+    public Guid Id { get; private set; }
     public Guid RoleId { get; private set; }
     public string PermissionCode { get; private set; } = string.Empty;
-    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset GrantedAt { get; private set; }
+    public Guid? GrantedByAdminAccountId { get; private set; }
+    public DateTimeOffset? RevokedAt { get; private set; }
 
-    public static AdminRolePermission Grant(Guid roleId, string permissionCode, DateTimeOffset now)
+    public static AdminRolePermission Grant(Guid roleId, string permissionCode, DateTimeOffset now, Guid? grantedByAdminAccountId = null)
     {
         if (roleId == Guid.Empty) throw new ArgumentException("Role ID is required.", nameof(roleId));
         ArgumentException.ThrowIfNullOrWhiteSpace(permissionCode);
-        return new AdminRolePermission(roleId, permissionCode.Trim().ToLowerInvariant(), now);
+        if (grantedByAdminAccountId == Guid.Empty)
+            throw new ArgumentException("Granting administrator ID cannot be empty.", nameof(grantedByAdminAccountId));
+        return new AdminRolePermission(Guid.NewGuid(), roleId, permissionCode.Trim().ToLowerInvariant(), now, grantedByAdminAccountId);
     }
+
+    public void Revoke(DateTimeOffset now)
+    {
+        if (RevokedAt is not null) return;
+        RevokedAt = now;
+    }
+
+    public bool IsActive => RevokedAt is null;
 }
