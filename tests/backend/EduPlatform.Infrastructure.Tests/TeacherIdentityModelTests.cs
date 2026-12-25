@@ -11,7 +11,7 @@ public sealed class TeacherIdentityModelTests
 {
     private static readonly DbContextOptions<EduPlatformDbContext> Options =
         new DbContextOptionsBuilder<EduPlatformDbContext>()
-            .UseSqlServer("Server=(localdb)\\\\MSSQLLocalDB;Database=EduPlatformModelTests;Trusted_Connection=True")
+            .UseSqlServer("Server=localhost;Database=EduPlatformModelTests;TrustServerCertificate=True")
             .Options;
 
     [Fact]
