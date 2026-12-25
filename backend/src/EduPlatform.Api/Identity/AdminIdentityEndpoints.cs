@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
 using Microsoft.AspNetCore.RateLimiting;
@@ -61,6 +62,18 @@ public static class AdminIdentityEndpoints
                 .RevokeByRefreshTokenAsync(request.RefreshToken, cancellationToken);
             return revoked ? Results.NoContent() : Results.Unauthorized();
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
+
+        group.MapGet("/me/permissions", async Task<IResult> (
+            ClaimsPrincipal user, AdminAuthorizationService authorizationService, CancellationToken cancellationToken) =>
+        {
+            if (!string.Equals(user.FindFirstValue("account_type"), "admin", StringComparison.Ordinal))
+                return Results.Forbid();
+            if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub"), out var adminId))
+                return Results.Forbid();
+
+            var permissions = await authorizationService.GetPermissionsAsync(adminId, cancellationToken);
+            return Results.Ok(new { permissions });
+        }).RequireAuthorization();
 
         return endpoints;
     }
