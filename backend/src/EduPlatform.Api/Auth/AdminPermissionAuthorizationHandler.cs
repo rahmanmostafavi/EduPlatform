@@ -19,7 +19,10 @@ public sealed class AdminPermissionAuthorizationHandler(AdminAuthorizationServic
                            context.User.FindFirstValue("sub"), out var adminAccountId))
             return;
 
-        if (await authorizationService.HasPermissionAsync(adminAccountId, requirement.PermissionCode, CancellationToken.None))
+        var cancellationToken = context.Resource is HttpContext httpContext
+            ? httpContext.RequestAborted
+            : CancellationToken.None;
+        if (await authorizationService.HasPermissionAsync(adminAccountId, requirement.PermissionCode, cancellationToken))
             context.Succeed(requirement);
     }
 }
