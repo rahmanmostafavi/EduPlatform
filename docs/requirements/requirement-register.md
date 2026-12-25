@@ -23,11 +23,11 @@ Approved baseline: product market Iran; initial course Mathematics Grade 7; one 
 | SYN-000001 | Offline-first sync preserves pending data and resolves conflicts by data type, scoped to the student account | Must | Approved |
 | MED-000001 | Online media playback and PDF support | Must | Approved |
 | MED-000002 | Protected offline media with target 180-day license | Must | Needs PoC |
-| SEC-000001 | Admin MFA, least privilege, audit logs and security controls | Must | Approved |
+| SEC-000001 | Admin MFA, least privilege, audit logs and security controls | Must | Approved; decomposed in admin-identity-provisioning-acceptance.md; implementation pending credential/MFA/role/bootstrap decisions |
 | OPS-000001 | Independent Dev/Staging/Production environments and backup/restore | Must | Approved |
 | UX-000001 | Persian RTL, responsive Android phone/tablet UX and accessibility | Must | Approved |
 | REL-000001 | PR-gated CI and human approval for production release | Must | Approved |
 
-Detailed decomposition and acceptance criteria are maintained per capability. Identity/session, content/catalog, and commerce/purchase criteria have been decomposed. Other approved capabilities still require decomposition before their implementation. See `commerce-purchase-acceptance.md` for COM-000001.
+Detailed decomposition and acceptance criteria are maintained per capability. Identity/session, content/catalog, commerce/purchase, and administrator identity/provisioning criteria have been decomposed. Other approved capabilities still require decomposition before their implementation. See `commerce-purchase-acceptance.md` for COM-000001 and `admin-identity-provisioning-acceptance.md` for SEC-000001.
 
 Implementation note: the current `StudentAccount` is the authenticated student identity. Profile attributes can be modeled as a one-to-one student profile associated with that account if/when required; they must not introduce a parent account or multiple learner profiles in V1. Purchases, payment records, entitlements, progress, exams, Q&A, and synchronization must be attributable to the same authenticated student account.
