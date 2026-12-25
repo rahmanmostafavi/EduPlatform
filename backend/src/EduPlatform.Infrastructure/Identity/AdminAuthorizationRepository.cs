@@ -14,9 +14,14 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
     {
         var role = await dbContext.AdminRoles.SingleAsync(
             x => x.NormalizedName == InitialRoleName, cancellationToken);
-        var existing = await dbContext.AdminAccountRoles.FindAsync(
-            [adminAccountId, role.Id], cancellationToken);
-        if (existing is not null) return;
+        var existing = await dbContext.AdminAccountRoles.SingleOrDefaultAsync(
+            x => x.AdminAccountId == adminAccountId && x.RoleId == role.Id, cancellationToken);
+        if (existing is not null)
+        {
+            if (!existing.IsActive)
+                throw new InvalidOperationException("The initial SuperAdmin role assignment has been revoked and cannot be silently restored.");
+            return;
+        }
 
         await dbContext.AdminAccountRoles.AddAsync(
             AdminAccountRole.Assign(adminAccountId, role.Id, assignedAt, null), cancellationToken);
