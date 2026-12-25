@@ -33,4 +33,20 @@ void main() {
     expect(find.text('شماره موبایل'), findsOneWidget);
     expect(find.text('دریافت کد ورود'), findsOneWidget);
   });
+
+  testWidgets('Invalid phone number is rejected before API request',
+      (tester) async {
+    await tester.pumpWidget(_testApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('ورود / ثبت‌نام'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '12345');
+    await tester.tap(find.text('دریافت کد ورود'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('شماره موبایل معتبر ایران را وارد کنید.'), findsOneWidget);
+    expect(find.text('کد پیامک‌شده'), findsNothing);
+  });
 }
