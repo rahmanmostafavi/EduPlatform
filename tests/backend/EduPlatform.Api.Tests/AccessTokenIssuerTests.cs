@@ -57,7 +57,7 @@ public sealed class AccessTokenIssuerTests
         Assert.Equal(accountId.ToString(), parsed.Subject);
         Assert.Equal(sessionId.ToString(), parsed.Claims.Single(x => x.Type == "sid").Value);
         Assert.Equal("teacher", parsed.Claims.Single(x => x.Type == "account_type").Value);
-        Assert.Equal("Teacher", parsed.Claims.Single(x => x.Type == System.Security.Claims.ClaimTypes.Role).Value);
+        Assert.Equal("Teacher", parsed.Claims.Single(x => x.Type == "role").Value);
     }
 
     [Fact]
