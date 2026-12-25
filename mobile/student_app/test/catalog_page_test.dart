@@ -1,0 +1,80 @@
+import 'dart:convert';
+
+import 'package:eduplatform_student/catalog_page.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+void main() {
+  testWidgets('catalog renders published course items from API', (tester) async {
+    final client = MockClient((request) async {
+      expect(request.url.path, '/api/v1/catalog/courses');
+      expect(request.url.queryParameters['page'], '1');
+      expect(request.url.queryParameters['pageSize'], '50');
+      return http.Response(
+        jsonEncode({
+          'items': [
+            {
+              'courseId': '00000000-0000-0000-0000-000000000001',
+              'versionId': '00000000-0000-0000-0000-000000000002',
+              'title': 'ریاضی پایه هفتم',
+              'description': 'آموزش مفاهیم ریاضی',
+              'subjectCode': 'MATH',
+              'gradeLevel': 7,
+              'publishedAt': '2026-12-25T10:00:00Z',
+            },
+          ],
+          'page': 1,
+          'pageSize': 50,
+          'totalItems': 1,
+          'totalPages': 1,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('ریاضی پایه هفتم'), findsOneWidget);
+    expect(find.text('آموزش مفاهیم ریاضی'), findsOneWidget);
+    expect(find.text('پایه 7 • MATH'), findsOneWidget);
+  });
+
+  testWidgets('catalog shows retry state when API returns an error',
+      (tester) async {
+    final client = MockClient((_) async => http.Response('Unavailable', 503));
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('دریافت فهرست دوره‌ها انجام نشد. اتصال به سرور را بررسی کنید.'),
+      findsOneWidget,
+    );
+    expect(find.text('تلاش دوباره'), findsOneWidget);
+  });
+
+  testWidgets('catalog displays empty state for no published courses',
+      (tester) async {
+    final client = MockClient((_) async => http.Response(
+          jsonEncode({'items': [], 'page': 1, 'pageSize': 50,
+            'totalItems': 0, 'totalPages': 0}),
+          200,
+          headers: {'content-type': 'application/json'},
+        ));
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('هنوز دورهٔ منتشرشده‌ای وجود ندارد.'), findsOneWidget);
+  });
+}
