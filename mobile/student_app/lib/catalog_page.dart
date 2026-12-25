@@ -29,6 +29,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
   List<_Course> _courses = const [];
   int _page = 1;
   int _totalPages = 0;
+  int _requestGeneration = 0;
 
   @override
   void initState() {
@@ -37,6 +38,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
   }
 
   Future<void> _loadCourses({int page = 1}) async {
+    final requestGeneration = ++_requestGeneration;
     setState(() {
       _loading = true;
       _error = null;
@@ -66,7 +68,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
           .map((item) => _Course.fromJson(item as Map<String, dynamic>))
           .toList(growable: false);
 
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _requestGeneration) return;
       setState(() {
         _courses = courses;
         _page = page;
@@ -74,7 +76,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _requestGeneration) return;
       setState(() {
         _error = 'دریافت فهرست دوره‌ها انجام نشد. اتصال به سرور را بررسی کنید.';
         _loading = false;
