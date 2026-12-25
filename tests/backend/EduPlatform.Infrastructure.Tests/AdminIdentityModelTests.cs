@@ -90,6 +90,10 @@ public sealed class AdminIdentityModelTests
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.EventType))!.GetMaxLength());
         Assert.Equal(40, entity.FindProperty(nameof(SecurityAuditEvent.Outcome))!.GetMaxLength());
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.Source))!.GetMaxLength());
+
+        var account = context.Model.FindEntityType(typeof(AdminAccount));
+        Assert.NotNull(account);
+        Assert.Equal(typeof(long?), account!.FindProperty(nameof(AdminAccount.LastTotpAcceptedStep))!.ClrType);
     }
 
     [Fact]
@@ -101,11 +105,14 @@ public sealed class AdminIdentityModelTests
         Assert.Contains("202612250006_InitialAdminIdentity", migrations);
         Assert.Contains("202612250007_InitialAdminRbac", migrations);
         Assert.Contains("202612250008_InitialSecurityAuditEvents", migrations);
+        Assert.Contains("202612250009_PreventAdminTotpReplay", migrations);
         Assert.True(Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens") <
                     Array.IndexOf(migrations, "202612250006_InitialAdminIdentity"));
         Assert.True(Array.IndexOf(migrations, "202612250006_InitialAdminIdentity") <
                     Array.IndexOf(migrations, "202612250007_InitialAdminRbac"));
         Assert.True(Array.IndexOf(migrations, "202612250007_InitialAdminRbac") <
                     Array.IndexOf(migrations, "202612250008_InitialSecurityAuditEvents"));
+        Assert.True(Array.IndexOf(migrations, "202612250008_InitialSecurityAuditEvents") <
+                    Array.IndexOf(migrations, "202612250009_PreventAdminTotpReplay"));
     }
 }
