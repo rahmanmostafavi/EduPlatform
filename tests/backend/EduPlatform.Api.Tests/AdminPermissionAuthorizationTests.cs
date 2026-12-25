@@ -40,6 +40,42 @@ public sealed class AdminPermissionAuthorizationTests
     }
 
     [Fact]
+    public async Task RevokedAdministratorSessionCannotUseStillValidAccessToken()
+    {
+        var repository = new RecordingRepository(["*"]) { SessionActive = false };
+        var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(repository));
+        var context = new AuthorizationHandlerContext(
+            [new AdminPermissionRequirement("courses.publish")],
+            CreatePrincipal("admin", Guid.NewGuid()), null);
+
+        await handler.HandleAsync(context);
+
+        Assert.False(context.HasSucceeded);
+        Assert.Equal(0, repository.Calls);
+        Assert.Equal(1, repository.SessionChecks);
+    }
+
+    [Fact]
+    public async Task AdminTokenWithoutSessionClaimIsDenied()
+    {
+        var repository = new RecordingRepository(["*"]);
+        var user = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("account_type", "admin"),
+            new Claim("sub", Guid.NewGuid().ToString())
+        ], "test"));
+        var handler = new AdminPermissionAuthorizationHandler(new AdminAuthorizationService(repository));
+        var context = new AuthorizationHandlerContext(
+            [new AdminPermissionRequirement("courses.publish")], user, null);
+
+        await handler.HandleAsync(context);
+
+        Assert.False(context.HasSucceeded);
+        Assert.Equal(0, repository.SessionChecks);
+        Assert.Equal(0, repository.Calls);
+    }
+
+    [Fact]
     public async Task AdminWithoutPermissionIsDenied()
     {
         var user = CreatePrincipal("admin", Guid.NewGuid());
@@ -128,6 +164,8 @@ public sealed class AdminPermissionAuthorizationTests
     private sealed class RecordingRepository(IReadOnlyList<string> permissions) : IAdminAuthorizationRepository
     {
         public int Calls { get; private set; }
+        public int SessionChecks { get; private set; }
+        public bool SessionActive { get; init; } = true;
         public CancellationToken LastCancellationToken { get; private set; }
 
         public Task AssignInitialSuperAdminAsync(Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken) =>
@@ -138,6 +176,13 @@ public sealed class AdminPermissionAuthorizationTests
             Calls++;
             LastCancellationToken = cancellationToken;
             return Task.FromResult(permissions);
+        }
+
+        public Task<bool> IsSessionActiveAsync(Guid adminAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
+        {
+            SessionChecks++;
+            LastCancellationToken = cancellationToken;
+            return Task.FromResult(SessionActive);
         }
     }
 }
