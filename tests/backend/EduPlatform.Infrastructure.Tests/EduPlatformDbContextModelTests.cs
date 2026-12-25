@@ -17,16 +17,24 @@ public sealed class EduPlatformDbContextModelTests
         var version = context.Model.FindEntityType(typeof(CourseVersion));
         var section = context.Model.FindEntityType(typeof(CourseSection));
         var lesson = context.Model.FindEntityType(typeof(CourseLesson));
+        var teacherProfile = context.Model.FindEntityType(typeof(TeacherProfile));
 
         Assert.NotNull(course);
         Assert.NotNull(version);
         Assert.NotNull(section);
         Assert.NotNull(lesson);
+        Assert.NotNull(teacherProfile);
+        Assert.Equal("identity", teacherProfile.GetSchema());
+        Assert.Equal("TeacherProfiles", teacherProfile.GetTableName());
         Assert.Equal("content", course.GetSchema());
         Assert.Equal("Courses", course.GetTableName());
         Assert.Contains(version.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(CourseVersion.VersionNumber)));
         Assert.Contains(section.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(CourseSection.SortOrder)));
         Assert.Contains(lesson.GetIndexes(), index => index.IsUnique && index.Properties.Any(property => property.Name == nameof(CourseLesson.SortOrder)));
+        Assert.Contains(course.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(TeacherProfile) &&
+            foreignKey.Properties.Any(property => property.Name == nameof(Course.OwnerTeacherId)) &&
+            foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
         Assert.All(course.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
         Assert.All(version.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
         Assert.All(section.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
