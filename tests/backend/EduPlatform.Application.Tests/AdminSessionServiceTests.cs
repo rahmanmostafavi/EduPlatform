@@ -98,6 +98,8 @@ public sealed class AdminSessionServiceTests
         public Task<bool> AnyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
         public Task AddAsync(AdminAccount account, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
     }
 
     private sealed class FakeSessions : IAdminSessionRepository
