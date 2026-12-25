@@ -8,7 +8,7 @@ namespace EduPlatform.Infrastructure.Identity;
 public sealed class AdminRecoveryCodeRepository(EduPlatformDbContext dbContext) : IAdminRecoveryCodeRepository
 {
     public Task AddRangeAsync(IReadOnlyCollection<AdminRecoveryCode> recoveryCodes, CancellationToken cancellationToken) =>
-        dbContext.AdminRecoveryCodes.AddRangeAsync(recoveryCodes, cancellationToken).AsTask();
+        dbContext.AdminRecoveryCodes.AddRangeAsync(recoveryCodes, cancellationToken);
 
     public async Task<bool> TryConsumeAsync(Guid adminAccountId, string codeHash, DateTimeOffset consumedAt, CancellationToken cancellationToken)
     {
