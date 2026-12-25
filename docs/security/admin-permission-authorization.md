@@ -21,7 +21,7 @@ Permission codes are normalized to lowercase and follow this grammar:
 
 - First character: lowercase ASCII letter.
 - Remaining characters: lowercase ASCII letters or digits.
-- Optional segments separated by `.`, `: `, `_`, or `-` (without the space after the colon).
+- Optional segments separated by `.`, `:`, `_`, or `-` (without the space after the colon).
 - Maximum length: 100 characters.
 - The wildcard `*` is reserved for the initial system-owner bootstrap and must never be used as an endpoint permission.
 
