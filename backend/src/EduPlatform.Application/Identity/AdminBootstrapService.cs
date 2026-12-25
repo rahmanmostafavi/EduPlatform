@@ -12,8 +12,17 @@ public sealed class AdminBootstrapService(
     {
         if (!string.Equals(username?.Trim(), "admin", StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("The initial administrator username must be admin.", nameof(username));
+
         if (await accountRepository.AnyAsync(cancellationToken))
-            throw new InvalidOperationException("Administrator bootstrap has already been completed.");
+        {
+            var pendingAdmin = await accountRepository.GetByNormalizedUsernameAsync("ADMIN", cancellationToken);
+            if (pendingAdmin is not null &&
+                pendingAdmin.Status == AdminAccountStatus.PendingMfaEnrollment &&
+                passwordHasher.Verify(password, pendingAdmin.PasswordHash))
+                return pendingAdmin.Id;
+
+            throw new InvalidOperationException("Administrator bootstrap has already been completed or cannot be resumed.");
+        }
 
         var account = AdminAccount.Create("admin", passwordHasher.Hash(password), timeProvider.GetUtcNow());
         await accountRepository.AddAsync(account, cancellationToken);
