@@ -15,9 +15,10 @@ public sealed class AdminSessionRepository(EduPlatformDbContext dbContext) : IAd
     {
         if (maximumActiveSessions <= 0) throw new ArgumentOutOfRangeException(nameof(maximumActiveSessions));
         await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var inactivityCutoff = now - inactivityLimit;
         var activeCount = await dbContext.AdminSessions
             .Where(x => x.AdminAccountId == session.AdminAccountId && x.RevokedAt == null)
-            .Where(x => x.RefreshTokenExpiresAt > now && x.LastActivityAt + inactivityLimit > now)
+            .Where(x => x.RefreshTokenExpiresAt > now && x.LastActivityAt > inactivityCutoff)
             .CountAsync(cancellationToken);
 
         if (activeCount >= maximumActiveSessions)
