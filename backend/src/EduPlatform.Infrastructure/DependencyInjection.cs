@@ -40,6 +40,9 @@ public static class DependencyInjection
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();
+        services.AddScoped<IAdminAccountRepository, AdminAccountRepository>();
+        services.AddScoped<IAdminRecoveryCodeRepository, AdminRecoveryCodeRepository>();
+        services.AddScoped<IAdminSessionRepository, AdminSessionRepository>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IOneTimePasswordService, InMemoryOneTimePasswordService>();
         services.AddSingleton<ITeacherOneTimePasswordService>(provider =>
@@ -55,6 +58,10 @@ public static class DependencyInjection
         services.AddScoped<TeacherSessionService>();
         services.AddScoped<TeacherSignInService>();
         services.AddScoped<StudentSignInService>();
+        services.AddScoped<AdminBootstrapService>();
+        services.AddScoped<AdminMfaEnrollmentService>();
+        services.AddScoped<AdminSessionService>();
+        services.AddScoped<AdminSignInService>();
 
         return services;
     }
