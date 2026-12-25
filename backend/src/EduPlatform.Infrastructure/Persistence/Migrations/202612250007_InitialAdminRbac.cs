@@ -123,24 +123,25 @@ public sealed class InitialAdminRbac : Migration
         migrationBuilder.CreateIndex("IX_AdminRolePermissions_GrantedByAdminAccountId", "AdminRolePermissions",
             "GrantedByAdminAccountId", schema: "identity");
 
-        migrationBuilder.InsertData(
-            table: "AdminRoles", schema: "identity",
-            columns: new[] { "Id", "Name", "NormalizedName", "Description", "IsSystem", "CreatedAt" },
-            values: new object[] { SuperAdminRoleId, "SuperAdmin", "SUPERADMIN",
-                "Built-in system role assigned only by the controlled initial administrator bootstrap.", true,
-                new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero) });
+        migrationBuilder.Sql("""
+            INSERT INTO [identity].[AdminRoles]
+                ([Id], [Name], [NormalizedName], [Description], [IsSystem], [CreatedAt])
+            VALUES
+                ('2f75cb0e-caf0-4b9e-9f1a-8d5f9e2f5a01', N'SuperAdmin', N'SUPERADMIN',
+                 N'Built-in system role assigned only by the controlled initial administrator bootstrap.',
+                 1, '2026-12-25T00:00:00+00:00');
 
-        migrationBuilder.InsertData(
-            table: "AdminPermissions", schema: "identity",
-            columns: new[] { "Code", "Description", "CreatedAt" },
-            values: new object[] { "*", "Reserved wildcard permission for the initial system owner role.",
-                new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero) });
+            INSERT INTO [identity].[AdminPermissions] ([Code], [Description], [CreatedAt])
+            VALUES (N'*', N'Reserved wildcard permission for the initial system owner role',
+                    '2026-12-25T00:00:00+00:00');
 
-        migrationBuilder.InsertData(
-            table: "AdminRolePermissions", schema: "identity",
-            columns: new[] { "Id", "RoleId", "PermissionCode", "GrantedAt", "GrantedByAdminAccountId", "RevokedAt" },
-            values: new object[] { Guid.Parse("d1b72c2c-9e68-4d89-82b7-5bda40a2b803"), SuperAdminRoleId, "*",
-                new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero), null!, null! });
+            INSERT INTO [identity].[AdminRolePermissions]
+                ([Id], [RoleId], [PermissionCode], [GrantedAt], [GrantedByAdminAccountId], [RevokedAt])
+            VALUES
+                ('d1b72c2c-9e68-4d89-82b7-5bda40a2b803',
+                 '2f75cb0e-caf0-4b9e-9f1a-8d5f9e2f5a01', N'*',
+                 '2026-12-25T00:00:00+00:00', NULL, NULL);
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
