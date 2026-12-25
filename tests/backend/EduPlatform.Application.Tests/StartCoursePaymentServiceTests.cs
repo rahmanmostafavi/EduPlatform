@@ -124,6 +124,8 @@ public sealed class StartCoursePaymentServiceTests
 
         public Task<PaymentAttemptVerificationContext> GetForVerificationAsync(Guid attemptId,CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken cancellationToken)=>Task.FromResult(0);
     }
 
     private sealed class FakeGateway : IPaymentGateway
