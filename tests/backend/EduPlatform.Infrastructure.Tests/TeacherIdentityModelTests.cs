@@ -50,6 +50,24 @@ public sealed class TeacherIdentityModelTests
     }
 
     [Fact]
+    public void TeacherIdentityMigrationsAreRegisteredInOrder()
+    {
+        using var context = new EduPlatformDbContext(Options);
+        var migrations = context.Database.GetMigrations().ToArray();
+
+        Assert.Contains("202612250002_InitialTeacherProfiles", migrations);
+        Assert.Contains("202612250003_InitialTeacherAccounts", migrations);
+        Assert.Contains("202612250004_InitialTeacherSessions", migrations);
+        Assert.Contains("202612250005_InitialConsumedTeacherRefreshTokens", migrations);
+        Assert.True(Array.IndexOf(migrations, "202612250002_InitialTeacherProfiles") <
+                    Array.IndexOf(migrations, "202612250003_InitialTeacherAccounts"));
+        Assert.True(Array.IndexOf(migrations, "202612250003_InitialTeacherAccounts") <
+                    Array.IndexOf(migrations, "202612250004_InitialTeacherSessions"));
+        Assert.True(Array.IndexOf(migrations, "202612250004_InitialTeacherSessions") <
+                    Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens"));
+    }
+
+    [Fact]
     public void CourseOwnerReferencesTeacherProfileWithRestrictedDelete()
     {
         using var context = new EduPlatformDbContext(Options);
