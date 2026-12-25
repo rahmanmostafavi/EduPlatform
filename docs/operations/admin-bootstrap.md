@@ -4,7 +4,7 @@ This is a controlled, out-of-band operation. There is intentionally no public HT
 
 ## Preconditions
 
-1. Apply the backend SQL Server migrations, including `202612250006_InitialAdminIdentity`, to the target database.
+1. Apply the backend SQL Server migrations, including `202612250006_InitialAdminIdentity` and `202612250007_InitialAdminRbac`, to the target database.
 2. Run this command from a trusted operations workstation with a secure terminal.
 3. Supply the database connection string and a deployment-managed TOTP encryption key. The encryption key must be base64 for exactly 32 random bytes.
 
@@ -23,10 +23,18 @@ The command prompts for a password if `EDUPLATFORM_ADMIN_PASSWORD` is not suppli
 ## What the command does
 
 - Creates the initial account with username `admin` only if no administrator account exists.
+- Assigns the built-in `SuperAdmin` role through the out-of-band bootstrap process. The role's wildcard permission is reserved for this first trusted system owner.
 - If the process previously stopped during initial MFA enrollment, it resumes that pending account only when the same password is supplied. The encrypted pending TOTP secret is reused; a new secret is not generated.
 - Requires the operator to add the TOTP secret to Google Authenticator and verify a live six-digit code.
 - Activates the administrator only after successful TOTP verification.
 - Generates and displays 10 one-time recovery codes. Store them in an approved secrets vault or password manager; the database stores only their hashes.
 - Does not print or persist the password. The TOTP secret and recovery codes are displayed in the terminal and must not be copied into logs, tickets, screenshots, or Git.
+
+## Authorization behavior
+
+- Administrator role and permission assignments are stored in SQL Server, not copied into access tokens. Permission changes therefore take effect on the next authorized request.
+- The initial administrator receives the `SuperAdmin` role. The permission matrix and delegated role catalog must be reviewed before additional administrator roles are provisioned.
+- Use `RequireAdminPermission("permission.code")` on privileged endpoints. Student and teacher tokens cannot satisfy administrator permission requirements.
+- `GET /api/v1/admin-auth/me/permissions` returns the active administrator's current permission codes.
 
 A second bootstrap attempt after the administrator is active is rejected. For a lost MFA device, use a separately authorized recovery procedure; do not rerun bootstrap or manually insert an administrator row.
