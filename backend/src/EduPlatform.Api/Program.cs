@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Authorization;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddHealthChecks();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, AdminPermissionPolicyProvider>();
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton(TimeProvider.System);
 
