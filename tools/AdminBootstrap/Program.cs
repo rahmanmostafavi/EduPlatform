@@ -16,6 +16,8 @@ builder.Services.AddDbContext<EduPlatformDbContext>(options => options.UseSqlSer
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAdminAccountRepository, AdminAccountRepository>();
 builder.Services.AddScoped<IAdminRecoveryCodeRepository, AdminRecoveryCodeRepository>();
+builder.Services.AddScoped<IAdminSessionRepository, AdminSessionRepository>();
+builder.Services.AddScoped<IAdminAuthorizationRepository, AdminAuthorizationRepository>();
 builder.Services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();
 builder.Services.AddSingleton<IAdminPasswordHasher, AdminPasswordHasher>();
 builder.Services.AddSingleton<IAdminTotpService, AdminTotpService>();
@@ -38,6 +40,8 @@ if (password.Length < 16)
 var bootstrap = services.GetRequiredService<AdminBootstrapService>();
 var adminId = await bootstrap.CreateInitialAdminAsync("admin", password, CancellationToken.None);
 password = string.Empty;
+await services.GetRequiredService<IAdminAuthorizationRepository>()
+    .AssignInitialSuperAdminAsync(adminId, TimeProvider.System.GetUtcNow(), CancellationToken.None);
 
 var enrollmentService = services.GetRequiredService<AdminMfaEnrollmentService>();
 var enrollment = await enrollmentService.BeginAsync(adminId, "EduPlatform", CancellationToken.None);
@@ -60,6 +64,7 @@ foreach (var recoveryCode in recoveryCodes)
     Console.WriteLine(recoveryCode);
 Console.WriteLine();
 Console.WriteLine($"Initial administrator bootstrap completed. Administrator ID: {adminId}");
+Console.WriteLine("The initial administrator was assigned the built-in SuperAdmin role.");
 Console.WriteLine("Do not save this terminal output in logs or source control.");
 
 static string ReadSecret()
