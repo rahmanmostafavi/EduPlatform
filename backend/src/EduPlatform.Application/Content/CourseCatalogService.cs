@@ -15,7 +15,7 @@ public sealed class CourseCatalogService(ICourseCatalogRepository catalog)
         if (query.GradeLevel is < 1 or > 12)
             throw new ArgumentOutOfRangeException(nameof(query), "Grade level must be between 1 and 12.");
 
-        var search = Normalize(query.Search);
+        var search = NormalizeSearch(query.Search);
         var subjectCode = Normalize(query.SubjectCode);
         var skip = checked((query.Page - 1) * query.PageSize);
 
@@ -36,4 +36,14 @@ public sealed class CourseCatalogService(ICourseCatalogRepository catalog)
 
         return string.Join(' ', value.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
+    private static string? NormalizeSearch(string? value)
+    {
+        var normalized = Normalize(value);
+        return normalized?
+            .Replace('ي', 'ی')
+            .Replace('ى', 'ی')
+            .Replace('ك', 'ک')
+            .ToUpperInvariant();
+    }
+
 }
