@@ -96,6 +96,34 @@ public static class TeacherIdentityEndpoints
             return revoked ? Results.NoContent() : Results.Unauthorized();
         }).RequireRateLimiting("identity-otp");
 
+        group.MapPut("/profile", async Task<IResult> (
+            UpdateTeacherProfileRequest request,
+            HttpContext httpContext,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            var subject = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                ?? httpContext.User.FindFirst("sub")?.Value;
+            if (!Guid.TryParse(subject, out var teacherId) || teacherId == Guid.Empty)
+                return Results.Forbid();
+
+            try
+            {
+                var profile = await services.GetRequiredService<UpdateTeacherProfileService>()
+                    .UpdateAsync(teacherId, request.DisplayName, request.Bio, request.AvatarReference,
+                        request.IsPubliclyVisible, cancellationToken);
+                return profile is null ? Results.NotFound() : Results.Ok(profile);
+            }
+            catch (ArgumentException exception)
+            {
+                return Results.BadRequest(new { message = exception.Message });
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Results.BadRequest(new { message = exception.Message });
+            }
+        }).RequireAuthorization(policy => policy.RequireRole("Teacher"));
+
         return endpoints;
     }
 
@@ -103,4 +131,5 @@ public static class TeacherIdentityEndpoints
     public sealed record TeacherSignInVerifyCode(string PhoneNumberE164, string Code, string? DeviceLabel);
     public sealed record TeacherRefreshSessionRequest(string RefreshToken);
     public sealed record TeacherLogoutSessionRequest(string RefreshToken);
+    public sealed record UpdateTeacherProfileRequest(string DisplayName, string? Bio, string? AvatarReference, bool IsPubliclyVisible);
 }
