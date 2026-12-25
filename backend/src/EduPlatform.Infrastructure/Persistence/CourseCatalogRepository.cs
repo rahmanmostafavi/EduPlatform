@@ -42,7 +42,7 @@ public sealed class CourseCatalogRepository(EduPlatformDbContext dbContext) : IC
         }
 
         if (subjectCode is not null)
-            published = published.Where(item => item.SubjectCode == subjectCode);
+            published = published.Where(item => item.SubjectCode.ToUpper() == subjectCode);
 
         if (gradeLevel.HasValue)
             published = published.Where(item => item.GradeLevel == gradeLevel.Value);
