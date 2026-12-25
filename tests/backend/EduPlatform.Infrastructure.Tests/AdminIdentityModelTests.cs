@@ -46,7 +46,7 @@ public sealed class AdminIdentityModelTests
     }
 
     [Fact]
-    public void AdminRbacModelHasUniqueRoleNamesAndRestrictedRelationships()
+    public void AdminRbacModelHasUniqueNamesAndAuditedFilteredAssignments()
     {
         using var context = new EduPlatformDbContext(Options);
 
@@ -58,14 +58,23 @@ public sealed class AdminIdentityModelTests
 
         var assignment = context.Model.FindEntityType(typeof(AdminAccountRole));
         Assert.NotNull(assignment);
-        Assert.Equal(2, assignment!.GetForeignKeys().Count(key =>
-            key.PrincipalEntityType.ClrType == typeof(AdminAccount)));
+        Assert.Equal(3, assignment!.GetForeignKeys().Count);
         Assert.All(assignment.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
+        var activeAssignmentIndex = Assert.Single(assignment.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(AdminAccountRole.AdminAccountId), nameof(AdminAccountRole.RoleId)]));
+        Assert.True(activeAssignmentIndex.IsUnique);
+        Assert.Equal("[RevokedAt] IS NULL", activeAssignmentIndex.GetFilter());
 
         var roleGrant = context.Model.FindEntityType(typeof(AdminRolePermission));
         Assert.NotNull(roleGrant);
-        Assert.Equal(2, roleGrant!.GetForeignKeys().Count);
+        Assert.Equal(3, roleGrant!.GetForeignKeys().Count);
         Assert.All(roleGrant.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
+        var activeGrantIndex = Assert.Single(roleGrant.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name)
+                .SequenceEqual([nameof(AdminRolePermission.RoleId), nameof(AdminRolePermission.PermissionCode)]));
+        Assert.True(activeGrantIndex.IsUnique);
+        Assert.Equal("[RevokedAt] IS NULL", activeGrantIndex.GetFilter());
     }
 
     [Fact]
