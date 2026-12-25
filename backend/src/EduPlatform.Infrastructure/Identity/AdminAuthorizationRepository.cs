@@ -15,13 +15,15 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
         var role = await dbContext.AdminRoles.SingleAsync(
             x => x.NormalizedName == InitialRoleName, cancellationToken);
         var existing = await dbContext.AdminAccountRoles.SingleOrDefaultAsync(
-            x => x.AdminAccountId == adminAccountId && x.RoleId == role.Id, cancellationToken);
-        if (existing is not null)
-        {
-            if (!existing.IsActive)
-                throw new InvalidOperationException("The initial SuperAdmin role assignment has been revoked and cannot be silently restored.");
-            return;
-        }
+            x => x.AdminAccountId == adminAccountId && x.RoleId == role.Id && x.RevokedAt == null,
+            cancellationToken);
+        if (existing is not null) return;
+
+        var hasRevokedAssignment = await dbContext.AdminAccountRoles.AnyAsync(
+            x => x.AdminAccountId == adminAccountId && x.RoleId == role.Id && x.RevokedAt != null,
+            cancellationToken);
+        if (hasRevokedAssignment)
+            throw new InvalidOperationException("The initial SuperAdmin role assignment was revoked and requires a separately authorized recovery procedure.");
 
         await dbContext.AdminAccountRoles.AddAsync(
             AdminAccountRole.Assign(adminAccountId, role.Id, assignedAt, null), cancellationToken);
@@ -40,7 +42,9 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
         return await (
             from assignment in dbContext.AdminAccountRoles
             join grant in dbContext.AdminRolePermissions on assignment.RoleId equals grant.RoleId
-            where assignment.AdminAccountId == adminAccountId && assignment.RevokedAt == null
+            where assignment.AdminAccountId == adminAccountId &&
+                  assignment.RevokedAt == null &&
+                  grant.RevokedAt == null
             select grant.PermissionCode)
             .Distinct()
             .OrderBy(code => code)
