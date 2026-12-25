@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<IPaymentAttemptRepository, PaymentAttemptRepository>();
         services.AddScoped<StartCoursePaymentService>();
         services.AddHostedService<PaymentAttemptExpiryWorker>();
+        services.AddHostedService<PaymentAttemptReconciliationWorker>();
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();

@@ -44,7 +44,24 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
             throw new InvalidOperationException("Payment attempt has no provider reference to verify.");
         return new PaymentAttemptVerificationContext(attempt.Id,attempt.CoursePurchaseId,attempt.ProviderCode,attempt.ProviderPaymentReference,attempt.Status);
     }
-
+    public async Task<IReadOnlyList<PaymentAttemptInquiryContext>> GetDueForInquiryAsync(DateTimeOffset now,int batchSize,CancellationToken ct)
+    {
+        if(batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        return await db.PaymentAttempts.AsNoTracking()
+            .Where(x => (x.Status==PaymentAttemptStatus.Pending || x.Status==PaymentAttemptStatus.Expired) &&
+                x.NextInquiryAt!=null && x.NextInquiryAt<=now)
+            .OrderBy(x=>x.NextInquiryAt).ThenBy(x=>x.CreatedAt).Take(batchSize)
+            .Select(x=>new PaymentAttemptInquiryContext(x.Id,x.CoursePurchaseId,x.ProviderCode,x.IdempotencyKey,
+                x.ProviderPaymentReference,x.InquiryCount,x.NextInquiryAt,x.Status))
+            .ToListAsync(ct);
+    }
+    public async Task RecordInquiryAsync(Guid attemptId,string outcome,DateTimeOffset checkedAt,DateTimeOffset nextInquiryAt,string? errorCode,CancellationToken ct)
+    {
+        var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,ct)
+            ?? throw new KeyNotFoundException("Payment attempt not found.");
+        attempt.RecordInquiry(outcome,checkedAt,nextInquiryAt,errorCode);
+        await db.SaveChangesAsync(ct);
+    }
     public Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken ct) =>
         db.PaymentAttempts
             .Where(x => x.Status == PaymentAttemptStatus.Pending && x.ExpiresAt <= now)
