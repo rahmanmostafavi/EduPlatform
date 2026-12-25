@@ -40,17 +40,20 @@ public sealed class AdminTotpService(IConfiguration configuration) : IAdminTotpS
         return Encoding.UTF8.GetString(plaintext);
     }
 
-    public bool VerifyCode(string secret, string code, DateTimeOffset now)
+    public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now)
     {
-        if (code.Length != Digits || code.Any(character => character is < '0' or > '9')) return false;
+        if (code.Length != Digits || code.Any(character => character is < '0' or > '9')) return null;
         byte[] key;
         try { key = DecodeBase32(secret); }
-        catch (FormatException) { return false; }
+        catch (FormatException) { return null; }
 
         var currentStep = now.ToUnixTimeSeconds() / TimeStepSeconds;
+        long? matchedStep = null;
         for (var offset = -1; offset <= 1; offset++)
         {
-            var counter = BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(currentStep + offset));
+            var step = currentStep + offset;
+            if (step < 0) continue;
+            var counter = BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(step));
             var hash = HMACSHA1.HashData(key, counter);
             var index = hash[^1] & 0x0f;
             var binary = ((hash[index] & 0x7f) << 24) |
@@ -59,10 +62,13 @@ public sealed class AdminTotpService(IConfiguration configuration) : IAdminTotpS
                          (hash[index + 3] & 0xff);
             var expected = (binary % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
             if (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(code)))
-                return true;
+                matchedStep = step;
         }
-        return false;
+        return matchedStep;
     }
+
+    public bool VerifyCode(string secret, string code, DateTimeOffset now) =>
+        FindMatchingTimeStep(secret, code, now) is not null;
 
     public string CreateProvisioningUri(string issuer, string accountName, string secret)
     {
