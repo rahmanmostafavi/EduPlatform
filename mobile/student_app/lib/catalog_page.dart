@@ -198,9 +198,12 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
                         : _courses.isEmpty
                             ? Center(
                                 child: Text(
-                                  _searchController.text.trim().isEmpty
-                                      ? 'هنوز دوره‌ای منتشر نشده است.'
-                                      : 'دوره‌ای مطابق جستجو پیدا نشد.',
+                                  _searchController.text.trim().isNotEmpty
+                                      ? 'دوره‌ای مطابق جستجو پیدا نشد.'
+                                      : (_subjectController.text.trim().isNotEmpty ||
+                                              _gradeLevel != null)
+                                          ? 'دوره‌ای مطابق فیلترها پیدا نشد.'
+                                          : 'هنوز دوره‌ای منتشر نشده است.',
                                 ),
                               )
                             : Column(
