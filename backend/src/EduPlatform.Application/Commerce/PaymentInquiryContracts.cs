@@ -27,6 +27,35 @@ public sealed record PaymentInquiryResult(
     string? ProviderStatusCode,
     DateTimeOffset CheckedAt)
 {
+    /// <summary>Rejects malformed adapter responses before they can affect reconciliation state.</summary>
+    public void Validate()
+    {
+        if (CheckedAt == default)
+            throw new ArgumentOutOfRangeException(nameof(CheckedAt), "Inquiry timestamp is required.");
+        if (ProviderStatusCode is not null && ProviderStatusCode.Trim().Length > 100)
+            throw new ArgumentException("Provider status code is too long.", nameof(ProviderStatusCode));
+
+        if (Outcome == PaymentInquiryOutcome.Paid)
+        {
+            var verified = VerifiedPayment;
+            if (verified is null || !verified.IsVerified ||
+                string.IsNullOrWhiteSpace(verified.TransactionReference) ||
+                string.IsNullOrWhiteSpace(verified.CurrencyCode) ||
+                verified.ChargedAmount is null or < 0 ||
+                verified.GatewayFeeAmount is null or < 0 ||
+                verified.VerifiedAt is null)
+                throw new InvalidOperationException("Paid inquiry must contain a complete verified payment.");
+            if (verified.GatewayFeeAmount > verified.ChargedAmount)
+                throw new InvalidOperationException("Gateway fee cannot exceed the charged amount.");
+            return;
+        }
+
+        if (Outcome is not (PaymentInquiryOutcome.Pending or PaymentInquiryOutcome.DefinitelyNotPaid or PaymentInquiryOutcome.Unknown))
+            throw new ArgumentOutOfRangeException(nameof(Outcome));
+        if (VerifiedPayment is not null)
+            throw new InvalidOperationException("Non-paid inquiry outcomes must not include payment claims.");
+    }
+
     public static PaymentInquiryResult Pending(DateTimeOffset at, string? statusCode = null) =>
         new(PaymentInquiryOutcome.Pending, null, statusCode, at);
 
