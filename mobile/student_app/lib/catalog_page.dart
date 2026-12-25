@@ -19,6 +19,7 @@ class CourseCatalogPage extends StatefulWidget {
 
 class _CourseCatalogPageState extends State<CourseCatalogPage> {
   late final http.Client _client = widget.client ?? http.Client();
+  final _searchController = TextEditingController();
   bool _loading = true;
   String? _error;
   List<_Course> _courses = const [];
@@ -36,8 +37,11 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
     });
 
     try {
+      final query = <String, String>{'page': '1', 'pageSize': '50'};
+      final search = _searchController.text.trim();
+      if (search.isNotEmpty) query['search'] = search;
       final uri = Uri.parse('$_catalogApiBaseUrl/api/v1/catalog/courses')
-          .replace(queryParameters: {'page': '1', 'pageSize': '50'});
+          .replace(queryParameters: query);
       final response = await _client.get(uri, headers: {
         'Accept': 'application/json',
       }).timeout(const Duration(seconds: 25));
@@ -68,6 +72,7 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
 
   @override
   void dispose() {
+    _searchController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -76,68 +81,96 @@ class _CourseCatalogPageState extends State<CourseCatalogPage> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('دوره‌های آموزشی')),
         body: SafeArea(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : _error != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_error!, textAlign: TextAlign.center),
-                            const SizedBox(height: 16),
-                            FilledButton.icon(
-                              onPressed: _loadCourses,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('تلاش دوباره'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : _courses.isEmpty
-                      ? const Center(
-                          child: Text('هنوز دورهٔ منتشرشده‌ای وجود ندارد.'),
-                        )
-                      : RefreshIndicator(
-                          onRefresh: _loadCourses,
-                          child: ListView.separated(
-                            padding: const EdgeInsets.all(16),
-                            itemCount: _courses.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(height: 8),
-                            itemBuilder: (context, index) {
-                              final course = _courses[index];
-                              return Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        course.title,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium,
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(course.description),
-                                      const SizedBox(height: 12),
-                                      Text(
-                                        'پایه ${course.gradeLevel} • ${course.subjectCode}',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
-                                    ],
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: TextField(
+                  controller: _searchController,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _loadCourses(),
+                  decoration: InputDecoration(
+                    labelText: 'جستجوی دوره',
+                    hintText: 'نام دوره، درس یا توضیحات',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'پاک کردن جستجو',
+                      onPressed: () {
+                        _searchController.clear();
+                        _loadCourses();
+                      },
+                      icon: const Icon(Icons.clear),
+                    ),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _error != null
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(_error!, textAlign: TextAlign.center),
+                                  const SizedBox(height: 16),
+                                  FilledButton.icon(
+                                    onPressed: _loadCourses,
+                                    icon: const Icon(Icons.refresh),
+                                    label: const Text('تلاش دوباره'),
                                   ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : _courses.isEmpty
+                            ? const Center(
+                                child: Text('دوره‌ای مطابق جستجو پیدا نشد.'),
+                              )
+                            : RefreshIndicator(
+                                onRefresh: _loadCourses,
+                                child: ListView.separated(
+                                  padding: const EdgeInsets.all(16),
+                                  itemCount: _courses.length,
+                                  separatorBuilder: (_, __) =>
+                                      const SizedBox(height: 8),
+                                  itemBuilder: (context, index) {
+                                    final course = _courses[index];
+                                    return Card(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              course.title,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .titleMedium,
+                                            ),
+                                            const SizedBox(height: 8),
+                                            Text(course.description),
+                                            const SizedBox(height: 12),
+                                            Text(
+                                              'پایه ${course.gradeLevel} • ${course.subjectCode}',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                              );
-                            },
-                          ),
-                        ),
+                              ),
+              ),
+            ],
+          ),
         ),
       );
 }
