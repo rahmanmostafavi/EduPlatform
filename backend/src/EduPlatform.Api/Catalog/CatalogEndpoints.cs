@@ -44,6 +44,9 @@ public static class CatalogEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
+            if (teacherId == Guid.Empty)
+                return Results.BadRequest(new { message = "A valid teacher identifier is required." });
+
             if (services.GetService<ITeacherProfileRepository>() is null)
             {
                 return Results.Problem(
