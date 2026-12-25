@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:eduplatform_student/catalog_page.dart';
@@ -220,6 +221,70 @@ void main() {
 
     expect(find.text('دوره‌ای مطابق فیلترها پیدا نشد.'), findsOneWidget);
     expect(find.text('هنوز دوره‌ای منتشر نشده است.'), findsNothing);
+  });
+
+
+  testWidgets('latest catalog request wins when responses arrive out of order',
+      (tester) async {
+    final firstResponse = Completer<http.Response>();
+    var requestCount = 0;
+    final client = MockClient((request) async {
+      requestCount++;
+      if (requestCount == 1) return firstResponse.future;
+      return http.Response(
+        jsonEncode({
+          'items': [
+            {
+              'title': 'نتیجه جدید',
+              'description': 'شرح',
+              'subjectCode': 'MATH',
+              'gradeLevel': 7,
+            },
+          ],
+          'page': 1,
+          'pageSize': 50,
+          'totalItems': 1,
+          'totalPages': 1,
+        }),
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(home: CourseCatalogPage(client: client)),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byKey(const ValueKey('catalog-search')), 'جدید');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(find.text('نتیجه جدید'), findsOneWidget);
+
+    firstResponse.complete(http.Response(
+      jsonEncode({
+        'items': [
+          {
+            'title': 'نتیجه قدیمی',
+            'description': 'شرح',
+            'subjectCode': 'MATH',
+            'gradeLevel': 7,
+          },
+        ],
+        'page': 1,
+        'pageSize': 50,
+        'totalItems': 1,
+        'totalPages': 1,
+      }),
+      200,
+      headers: {'content-type': 'application/json'},
+    ));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.text('نتیجه جدید'), findsOneWidget);
+    expect(find.text('نتیجه قدیمی'), findsNothing);
   });
 
 }
