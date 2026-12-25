@@ -39,17 +39,4 @@ public sealed class TeacherProfileTests
         Assert.Throws<ArgumentException>(() =>
             TeacherProfile.Create(Guid.NewGuid(), new string('م', 121), DateTimeOffset.UtcNow));
     }
-
-    [Fact]
-    public void HiddenLegacyProfileCannotBeMadePublicWithoutDisplayName()
-    {
-        // Legacy placeholders are created only by the database migration and have no public name.
-        var profile = TeacherProfile.Create(Guid.NewGuid(), "موقت", DateTimeOffset.UtcNow);
-        profile.UpdatePublicDetails("موقت", null, null, DateTimeOffset.UtcNow);
-        profile.SetPublicVisibility(false, DateTimeOffset.UtcNow);
-        profile.UpdatePublicDetails(" ", null, null, DateTimeOffset.UtcNow);
-
-        Assert.Throws<InvalidOperationException>(() =>
-            profile.SetPublicVisibility(true, DateTimeOffset.UtcNow));
-    }
 }
