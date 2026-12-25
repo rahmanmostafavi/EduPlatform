@@ -1,0 +1,89 @@
+using System.Data;
+using EduPlatform.Application.Identity;
+using EduPlatform.Domain.Identity;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduPlatform.Infrastructure.Persistence;
+
+/// <summary>SQL-backed administrator session repository with atomic token-history writes.</summary>
+public sealed class AdminSessionRepository(EduPlatformDbContext dbContext) : IAdminSessionRepository
+{
+    public async Task<bool> AddWithinDeviceLimitAsync(
+        AdminSession session, int maximumActiveSessions, DateTimeOffset now,
+        TimeSpan inactivityLimit, CancellationToken cancellationToken)
+    {
+        if (maximumActiveSessions <= 0) throw new ArgumentOutOfRangeException(nameof(maximumActiveSessions));
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var activeCount = await dbContext.AdminSessions
+            .Where(x => x.AdminAccountId == session.AdminAccountId && x.RevokedAt == null)
+            .Where(x => x.RefreshTokenExpiresAt > now && x.LastActivityAt + inactivityLimit > now)
+            .CountAsync(cancellationToken);
+
+        if (activeCount >= maximumActiveSessions)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        dbContext.AdminSessions.Add(session);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    public Task<AdminSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
+        dbContext.AdminSessions.SingleOrDefaultAsync(x => x.RefreshTokenHash == refreshTokenHash, cancellationToken);
+
+    public async Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+    {
+        var session = await dbContext.AdminSessions.SingleOrDefaultAsync(x => x.Id == sessionId, cancellationToken);
+        if (session is null) return;
+        session.Revoke(revokedAt);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<bool> RotateWithHistoryAsync(AdminSession session, ConsumedAdminRefreshToken consumedToken, CancellationToken cancellationToken)
+    {
+        dbContext.ConsumedAdminRefreshTokens.Add(consumedToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            DetachFailedRotation(session, consumedToken);
+            return false;
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is SqlException sqlException && sqlException.Number is 2601 or 2627)
+        {
+            DetachFailedRotation(session, consumedToken);
+            return false;
+        }
+        catch (DbUpdateException)
+        {
+            DetachFailedRotation(session, consumedToken);
+            throw;
+        }
+    }
+
+    public Task<ConsumedAdminRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
+        dbContext.ConsumedAdminRefreshTokens.SingleOrDefaultAsync(x => x.TokenHash == tokenHash, cancellationToken);
+
+    public async Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+    {
+        var sessions = await dbContext.AdminSessions
+            .Where(x => x.TokenFamilyId == tokenFamilyId && x.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var session in sessions) session.Revoke(revokedAt);
+        if (sessions.Count > 0) await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private void DetachFailedRotation(AdminSession session, ConsumedAdminRefreshToken consumedToken)
+    {
+        dbContext.Entry(consumedToken).State = EntityState.Detached;
+        dbContext.Entry(session).State = EntityState.Detached;
+    }
+}
