@@ -32,14 +32,17 @@ public sealed class AdminMfaEnrollmentService(
         if (!totpService.VerifyCode(secret, verificationCode, now))
             throw new InvalidOperationException("The TOTP verification code is invalid.");
 
-        account.EnableTotp(totpService.ProtectSecret(secret), now);
-        await accountRepository.SaveChangesAsync(cancellationToken);
-
         var recoveryCodes = recoveryCodeGenerator.Generate(10);
         var entities = recoveryCodes
             .Select(code => AdminRecoveryCode.Create(adminAccountId, recoveryCodeGenerator.Hash(code), now))
             .ToArray();
+
+        account.EnableTotp(totpService.ProtectSecret(secret), now);
+        // Both the account transition and recovery-code inserts are tracked by the same
+        // scoped DbContext and committed by one SaveChanges transaction.
         await recoveryCodeRepository.AddRangeAsync(entities, cancellationToken);
+        await accountRepository.SaveChangesAsync(cancellationToken);
+
         await auditRepository.AppendAsync(
             SecurityAuditEvent.Create(now, "admin.mfa.enrolled", adminAccountId, null, "success", "admin"),
             cancellationToken);
