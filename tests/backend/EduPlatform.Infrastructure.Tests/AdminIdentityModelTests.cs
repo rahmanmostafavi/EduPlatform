@@ -46,13 +46,39 @@ public sealed class AdminIdentityModelTests
     }
 
     [Fact]
-    public void AdminIdentityMigrationIsRegisteredAfterTeacherIdentityMigrations()
+    public void AdminRbacModelHasUniqueRoleNamesAndRestrictedRelationships()
+    {
+        using var context = new EduPlatformDbContext(Options);
+
+        var role = context.Model.FindEntityType(typeof(AdminRole));
+        Assert.NotNull(role);
+        var nameIndex = Assert.Single(role!.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual([nameof(AdminRole.NormalizedName)]));
+        Assert.True(nameIndex.IsUnique);
+
+        var assignment = context.Model.FindEntityType(typeof(AdminAccountRole));
+        Assert.NotNull(assignment);
+        Assert.Equal(2, assignment!.GetForeignKeys().Count(key =>
+            key.PrincipalEntityType.ClrType == typeof(AdminAccount)));
+        Assert.All(assignment.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
+
+        var roleGrant = context.Model.FindEntityType(typeof(AdminRolePermission));
+        Assert.NotNull(roleGrant);
+        Assert.Equal(2, roleGrant!.GetForeignKeys().Count);
+        Assert.All(roleGrant.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
+    }
+
+    [Fact]
+    public void AdminMigrationsAreRegisteredInOrder()
     {
         using var context = new EduPlatformDbContext(Options);
         var migrations = context.Database.GetMigrations().ToArray();
 
         Assert.Contains("202612250006_InitialAdminIdentity", migrations);
+        Assert.Contains("202612250007_InitialAdminRbac", migrations);
         Assert.True(Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens") <
                     Array.IndexOf(migrations, "202612250006_InitialAdminIdentity"));
+        Assert.True(Array.IndexOf(migrations, "202612250006_InitialAdminIdentity") <
+                    Array.IndexOf(migrations, "202612250007_InitialAdminRbac"));
     }
 }
