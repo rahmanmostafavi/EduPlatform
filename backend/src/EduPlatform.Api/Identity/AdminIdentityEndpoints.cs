@@ -41,8 +41,9 @@ public static class AdminIdentityEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
-            if (services.GetService<AccessTokenIssuer>() is null)
-                return Results.Problem(title: "Access-token signing is not configured.",
+            if (services.GetService<AccessTokenIssuer>() is null ||
+                services.GetService<AdminSessionService>() is null)
+                return Results.Problem(title: "Administrator session or token signing is not configured.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
 
             var rotated = await services.GetRequiredService<AdminSessionService>()
@@ -66,6 +67,10 @@ public static class AdminIdentityEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
+            if (services.GetService<AdminSessionService>() is null)
+                return Results.Problem(title: "Administrator session service is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+
             var revoked = await services.GetRequiredService<AdminSessionService>()
                 .RevokeByRefreshTokenAsync(request.RefreshToken, cancellationToken);
             return revoked ? Results.NoContent() : Results.Unauthorized();
