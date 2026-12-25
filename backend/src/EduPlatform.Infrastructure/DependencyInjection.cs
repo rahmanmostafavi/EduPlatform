@@ -43,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<IAdminAccountRepository, AdminAccountRepository>();
         services.AddScoped<IAdminRecoveryCodeRepository, AdminRecoveryCodeRepository>();
         services.AddScoped<IAdminSessionRepository, AdminSessionRepository>();
+        services.AddScoped<IAdminAuthorizationRepository, AdminAuthorizationRepository>();
+        services.AddScoped<AdminAuthorizationService>();
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IOneTimePasswordService, InMemoryOneTimePasswordService>();
         services.AddSingleton<ITeacherOneTimePasswordService>(provider =>
