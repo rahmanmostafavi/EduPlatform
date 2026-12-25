@@ -64,6 +64,7 @@ public sealed class TeacherSessionServiceTests
         public Task AddAsync(TeacherAccount account, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<TeacherAccount?> GetByIdAsync(Guid teacherProfileId, CancellationToken cancellationToken) => Task.FromResult(account?.Id == teacherProfileId ? account : null);
         public Task<TeacherAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) => Task.FromResult<TeacherAccount?>(null);
+        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     private sealed class FakeSessions : ITeacherSessionRepository
