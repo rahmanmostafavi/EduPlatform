@@ -40,4 +40,4 @@ Examples: `courses.read`, `courses.publish`, `teachers:approve`, `reports_export
 
 This PR provides the policy mechanism, not the final business role matrix. Do not attach permissions to business endpoints until the approved role/permission matrix and delegation rules are implemented. Role-management endpoints, delegation ceilings, step-up MFA, and privileged-operation audit events remain separate work.
 
-Access tokens are short-lived (15 minutes). Revoking a refresh-token session prevents further refreshes; already-issued access tokens may remain valid until their expiry unless a request-level session-revocation check is added.
+Access tokens are short-lived (15 minutes) and include the administrator session ID (`sid`). Every permission-protected request checks that the matching SQL Server session is still active, unrevoked, unexpired, and within the 30-day inactivity window. The `/api/v1/admin-auth/me/permissions` endpoint performs the same check. Revoking a session therefore blocks subsequent administrator API requests even while an already-issued access token remains cryptographically unexpired.
