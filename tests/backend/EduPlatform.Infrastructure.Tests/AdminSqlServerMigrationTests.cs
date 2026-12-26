@@ -50,6 +50,19 @@ public sealed class AdminSqlServerMigrationTests
         return (binary % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    private static async Task<bool> SaveMfaActivationAsync(EduPlatformDbContext context)
+    {
+        try
+        {
+            await context.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return false;
+        }
+    }
+
     [Fact]
     public async Task AllMigrationsApplyAndSqlServerEnforcesAuditAndTotpReplayProtection()
     {
@@ -134,6 +147,41 @@ public sealed class AdminSqlServerMigrationTests
             {
                 seed.AdminAccounts.Add(account);
                 await seed.SaveChangesAsync();
+            }
+
+            // SQL Server rowversion must reject a second concurrent MFA activation
+            // based on the same pending account snapshot.
+            var concurrentMfaNow = DateTimeOffset.UtcNow;
+            var concurrentMfaAccount = AdminAccount.Create(
+                $"sqlmfacas-{Guid.NewGuid():N}", "integration-mfa-concurrency-hash", concurrentMfaNow);
+            concurrentMfaAccount.SetPendingTotpSecret("encrypted-concurrent-mfa-secret", concurrentMfaNow);
+            await using (var seedConcurrentMfa = new EduPlatformDbContext(options))
+            {
+                seedConcurrentMfa.AdminAccounts.Add(concurrentMfaAccount);
+                await seedConcurrentMfa.SaveChangesAsync();
+            }
+
+            await using var firstMfaContext = new EduPlatformDbContext(options);
+            await using var secondMfaContext = new EduPlatformDbContext(options);
+            var firstMfaAccount = await firstMfaContext.AdminAccounts
+                .SingleAsync(x => x.Id == concurrentMfaAccount.Id);
+            var secondMfaAccount = await secondMfaContext.AdminAccounts
+                .SingleAsync(x => x.Id == concurrentMfaAccount.Id);
+            firstMfaAccount.EnableTotp(concurrentMfaNow, 987654);
+            secondMfaAccount.EnableTotp(concurrentMfaNow, 987654);
+
+            var concurrentMfaResults = await Task.WhenAll(
+                SaveMfaActivationAsync(firstMfaContext),
+                SaveMfaActivationAsync(secondMfaContext));
+            Assert.Single(concurrentMfaResults, succeeded => succeeded);
+            Assert.Single(concurrentMfaResults, succeeded => !succeeded);
+
+            await using (var verifyConcurrentMfa = new EduPlatformDbContext(options))
+            {
+                var persisted = await verifyConcurrentMfa.AdminAccounts
+                    .SingleAsync(x => x.Id == concurrentMfaAccount.Id);
+                Assert.Equal(AdminAccountStatus.Active, persisted.Status);
+                Assert.Equal(987654, persisted.LastTotpAcceptedStep);
             }
 
             await using var firstContext = new EduPlatformDbContext(options);
