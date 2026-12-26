@@ -19,10 +19,12 @@ The current endpoint requires:
 - An authenticated administrator access token with an active server-side session.
 - The dedicated `admin.security.manage-mfa` permission, evaluated against current database-backed permissions.
 - Fresh password verification.
+- Exactly one existing-factor proof: a current TOTP code or an unused recovery code.
+- Atomic consumption of the TOTP time step or recovery code within the challenge-creation transaction.
 
-The server creates a pending encrypted TOTP secret with a 10-minute expiry. The active authenticator remains unchanged. The begin response returns the plaintext secret and provisioning URI once; confirmation does not accept a client-supplied secret and instead reads the encrypted pending challenge from server-side state.
+The server creates a pending encrypted TOTP secret with a 10-minute expiry. The active authenticator remains unchanged. The begin response returns the plaintext secret and provisioning URI once; confirmation does not accept a client-supplied secret and instead reads the encrypted pending challenge from server-side state. Failed begin attempts append a generic `admin.mfa.replacement.begin.failed` audit event without recording supplied credentials.
 
-**Known hardening gap:** begin currently verifies the password but does not require proof of the existing TOTP or a recovery code. Confirmation does require exactly one existing factor (current TOTP or an unused recovery code), as well as the password and a valid code from the pending authenticator. Therefore a stolen active session plus password can create or replace the pending challenge, but cannot complete replacement without an existing factor. A follow-up should decide whether to require existing-factor proof at begin as well, and add tests for challenge replacement/denial.
+A recovery code used at begin is consumed immediately. Confirmation independently requires exactly one existing-factor proof, so the administrator must use a later unused TOTP time step or a different unused recovery code at confirmation. The current TOTP step accepted at begin is atomically advanced in SQL Server and cannot be replayed.
 
 ### 2. Confirm replacement and rotate recovery codes
 
@@ -72,11 +74,11 @@ The exact operator roles, identity-verification evidence, approval records, and 
 
 - The shared `identity-otp` limiter is process-local, fixed-window, IP-partitioned, and permits four requests per minute. It is not sufficient for a multi-instance production deployment and does not provide account-aware throttling.
 - Trusted-proxy configuration and production alerting are not yet implemented.
-- Failure audit events exist for rejected sign-in/recovery sign-in attempts. Separate failure audit events for every failed MFA-replacement begin/confirm attempt still need review.
+- Failed MFA-replacement begin attempts are audited. Confirmation failures that are rejected before the transactional mutation still need comprehensive failure-audit coverage; the transactional invalid-recovery-code path is audited after rollback.
 - The all-factors-lost recovery process is operational governance, not an in-product feature.
 
 ## Consequences
 
-The implemented confirmation flow prevents a stolen session alone, or a password alone, from replacing MFA. Requiring existing-factor proof at both begin and confirm would further reduce challenge-reset nuisance/denial-of-service risk and is tracked as hardening work.
+The implemented flow requires an existing factor at both begin and confirm, in addition to password verification and the active session/permission checks. This makes challenge creation itself a step-up operation and consumes each proof atomically.
 
 This ADR records the implemented behavior and its remaining gaps; it does not claim that production-grade distributed throttling, trusted-proxy handling, all-factors-lost recovery, or response-loss recovery is complete.
