@@ -44,7 +44,7 @@ var adminId = await bootstrap.CreateInitialAdminAsync("admin", password, Cancell
 password = string.Empty;
 
 var now = TimeProvider.System.GetUtcNow();
-var assigned = await services.GetRequiredService<IAdminIdentityTransaction>().ExecuteAsync(
+await services.GetRequiredService<IAdminIdentityTransaction>().ExecuteAsync(
     async ct =>
     {
         var created = await services.GetRequiredService<IAdminAuthorizationRepository>()
