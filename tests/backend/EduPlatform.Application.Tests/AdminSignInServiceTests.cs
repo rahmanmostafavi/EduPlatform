@@ -237,15 +237,44 @@ public sealed class AdminSignInServiceTests
 
     private sealed class FakeIdentityTransaction(Action begin, Action rollback) : IAdminIdentityTransaction
     {
+        private int _depth;
+
         public async Task<T> ExecuteAsync<T>(
             Func<CancellationToken, Task<T>> operation,
             Func<T, bool> shouldCommit,
             CancellationToken cancellationToken)
         {
+            if (_depth > 0)
+            {
+                _depth++;
+                try
+                {
+                    return await operation(cancellationToken);
+                }
+                finally
+                {
+                    _depth--;
+                }
+            }
+
             begin();
-            var result = await operation(cancellationToken);
-            if (!shouldCommit(result)) rollback();
-            return result;
+            _depth = 1;
+            try
+            {
+                var result = await operation(cancellationToken);
+                if (!shouldCommit(result))
+                    rollback();
+                return result;
+            }
+            catch
+            {
+                rollback();
+                throw;
+            }
+            finally
+            {
+                _depth = 0;
+            }
         }
     }
 
