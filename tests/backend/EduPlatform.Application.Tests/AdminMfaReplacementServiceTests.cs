@@ -61,6 +61,32 @@ public sealed class AdminMfaReplacementServiceTests
     }
 
     [Fact]
+    public async Task PreviouslyAcceptedTotpStepCannotAuthorizeReplacementAgain()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "333333", null,
+            "new-secret", "222222", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, fixture.Transaction.Calls);
+    }
+
+    [Fact]
+    public async Task NewAuthenticatorCodeCannotMoveAcceptedStepBackwards()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "new-secret", "444444", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, fixture.Transaction.Calls);
+    }
+
+    [Fact]
     public async Task ReplacementRequiresExactlyOneExistingFactor()
     {
         var fixture = new Fixture();
@@ -175,7 +201,9 @@ public sealed class AdminMfaReplacementServiceTests
         public string UnprotectSecret(string encryptedSecret) => encryptedSecret == "old-encrypted" ? "old-secret" : encryptedSecret;
         public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now) =>
             (secret == "old-secret" && code == "111111") ? 100 :
-            (secret == "new-secret" && code == "222222") ? 101 : null;
+            (secret == "old-secret" && code == "333333") ? 99 :
+            (secret == "new-secret" && code == "222222") ? 101 :
+            (secret == "new-secret" && code == "444444") ? 99 : null;
         public bool VerifyCode(string secret, string code, DateTimeOffset now) => FindMatchingTimeStep(secret, code, now) is not null;
         public string CreateProvisioningUri(string issuer, string accountName, string secret) => $"otpauth://totp/{issuer}:{accountName}?secret={secret}";
     }
