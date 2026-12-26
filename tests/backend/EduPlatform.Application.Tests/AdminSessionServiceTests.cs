@@ -84,6 +84,22 @@ public sealed class AdminSessionServiceTests
     }
 
     [Fact]
+    public async Task SessionCreationAuditFailureRequestsTransactionRollback()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var audit = new FakeAudit { ThrowOnAppend = true };
+        var transaction = new TrackingTransaction();
+        var service = CreateService(account, sessions, audit, transaction);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateAsync(account.Id, null, CancellationToken.None));
+
+        Assert.Equal(1, transaction.RollbackCount);
+        Assert.Equal(0, transaction.CommitCount);
+    }
+
+    [Fact]
     public async Task RefreshAuditFailureRequestsTransactionRollback()
     {
         var account = CreateActiveAdmin();
