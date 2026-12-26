@@ -47,6 +47,24 @@ public sealed class AdminSqlServerMigrationTests
             {
                 await context.Database.MigrateAsync();
                 var applied = await context.Database.GetAppliedMigrationsAsync();
+
+                var identityTransaction = new AdminIdentityTransaction(context);
+                await identityTransaction.ExecuteAsync(
+                    async ct =>
+                    {
+                        var outerTransaction = context.Database.CurrentTransaction;
+                        Assert.NotNull(outerTransaction);
+                        var nestedResult = await identityTransaction.ExecuteAsync(
+                            _ => Task.FromResult(true),
+                            _ => false,
+                            ct);
+                        Assert.True(nestedResult);
+                        Assert.Same(outerTransaction, context.Database.CurrentTransaction);
+                        return nestedResult;
+                    },
+                    result => result,
+                    CancellationToken.None);
+
                 Assert.Contains("202612250006_InitialAdminIdentity", applied);
                 Assert.Contains("202612250007_InitialAdminRbac", applied);
                 Assert.Contains("202612250008_InitialSecurityAuditEvents", applied);
