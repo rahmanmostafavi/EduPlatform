@@ -14,13 +14,14 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
 
         var enrollment = await fixture.Service.BeginAsync(
-            fixture.Account.Id, "valid-password", "EduPlatform", CancellationToken.None);
+            fixture.Account.Id, "valid-password", "111111", null, "EduPlatform", CancellationToken.None);
 
         Assert.Equal("new-secret", enrollment.Secret);
         Assert.Contains("new-secret", enrollment.ProvisioningUri);
         Assert.Equal("protected:new-secret", fixture.Account.TotpReplacementSecretEncrypted);
         Assert.Equal(Now.AddMinutes(10), fixture.Account.TotpReplacementExpiresAt);
         Assert.Equal(1, fixture.Accounts.SaveCalls);
+        Assert.Equal(1, fixture.Accounts.TotpStepsConsumed);
         Assert.Contains("admin.mfa.replacement.started", fixture.Audit.Events);
         Assert.Equal(1, fixture.Transaction.Commits);
     }
@@ -179,6 +180,7 @@ public sealed class AdminMfaReplacementServiceTests
     private sealed class FakeAccounts(AdminAccount account) : IAdminAccountRepository
     {
         public int SaveCalls { get; private set; }
+        public int TotpStepsConsumed { get; private set; }
         public Task<AdminAccount?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<AdminAccount?>(id == account.Id ? account : null);
         public Task<AdminAccount?> GetByNormalizedUsernameAsync(string normalizedUsername, CancellationToken cancellationToken) =>
@@ -191,7 +193,7 @@ public sealed class AdminMfaReplacementServiceTests
             return Task.CompletedTask;
         }
         public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken) =>
-            Task.FromResult(false);
+            Task.FromResult(++TotpStepsConsumed == 1 && timeStep == 100);
     }
 
     private sealed class FakeRecoveryCodes : IAdminRecoveryCodeRepository
