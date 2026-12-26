@@ -40,15 +40,22 @@ public sealed class AdminMfaReplacementService(
         string? deviceLabel,
         CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(newTotpSecret) || newTotpSecret.Length > 128 ||
+            string.IsNullOrWhiteSpace(newTotpCode) || newTotpCode.Length > 16 ||
+            string.IsNullOrWhiteSpace(password) || password.Length > 1024)
+            return null;
+
         var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
         if (account is null || account.Status != AdminAccountStatus.Active ||
             string.IsNullOrWhiteSpace(account.TotpSecretEncrypted) ||
-            !passwordHasher.Verify(password ?? string.Empty, account.PasswordHash))
+            !passwordHasher.Verify(password, account.PasswordHash))
             return null;
 
         var hasTotpProof = !string.IsNullOrWhiteSpace(currentTotpCode);
         var hasRecoveryProof = !string.IsNullOrWhiteSpace(recoveryCode);
         if (hasTotpProof == hasRecoveryProof) return null;
+        if (hasTotpProof && currentTotpCode!.Length > 16) return null;
+        if (hasRecoveryProof && recoveryCode!.Length > 128) return null;
 
         var now = timeProvider.GetUtcNow();
         long? acceptedNewStep;
@@ -57,24 +64,27 @@ public sealed class AdminMfaReplacementService(
             acceptedNewStep = totpService.FindMatchingTimeStep(newTotpSecret, newTotpCode, now);
         }
         catch (FormatException) { return null; }
+        catch (ArgumentException) { return null; }
         catch (System.Security.Cryptography.CryptographicException) { return null; }
         if (acceptedNewStep is null) return null;
 
-        long? acceptedCurrentStep = null;
         if (hasTotpProof)
         {
+            long? acceptedCurrentStep;
             try
             {
                 var oldSecret = totpService.UnprotectSecret(account.TotpSecretEncrypted);
                 acceptedCurrentStep = totpService.FindMatchingTimeStep(oldSecret, currentTotpCode!, now);
             }
             catch (FormatException) { return null; }
+            catch (ArgumentException) { return null; }
             catch (System.Security.Cryptography.CryptographicException) { return null; }
             if (acceptedCurrentStep is null) return null;
         }
 
         string encryptedNewSecret;
         try { encryptedNewSecret = totpService.ProtectSecret(newTotpSecret); }
+        catch (ArgumentException) { return null; }
         catch (System.Security.Cryptography.CryptographicException) { return null; }
 
         var newRecoveryCodes = recoveryCodeGenerator.Generate(10);
