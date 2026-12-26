@@ -9,7 +9,7 @@ public sealed class AdminMfaEnrollmentServiceTests
     private static readonly DateTimeOffset Now = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public async Task ConfirmEnablesMfaIssuesTenRecoveryCodesAndAppendsAuditInsideTransaction()
+    public async Task ConfirmEnablesMfaRecordsAcceptedTotpStepAndIssuesTenRecoveryCodesInsideTransaction()
     {
         var account = CreatePendingAdmin();
         var accounts = new FakeAccounts(account);
@@ -22,6 +22,7 @@ public sealed class AdminMfaEnrollmentServiceTests
 
         Assert.Equal(10, issuedCodes.Count);
         Assert.Equal(AdminAccountStatus.Active, account.Status);
+        Assert.Equal(1234, account.LastTotpAcceptedStep);
         Assert.Equal(10, recoveryCodes.AddedCodes);
         Assert.Equal(1, audit.AppendCalls);
         Assert.Equal(1, transaction.ExecuteCalls);
@@ -44,6 +45,7 @@ public sealed class AdminMfaEnrollmentServiceTests
             service.ConfirmAsync(account.Id, "000000", CancellationToken.None));
 
         Assert.Equal(AdminAccountStatus.PendingMfaEnrollment, account.Status);
+        Assert.Null(account.LastTotpAcceptedStep);
         Assert.Equal(0, recoveryCodes.AddedCodes);
         Assert.Equal(0, audit.AppendCalls);
         Assert.Equal(0, transaction.ExecuteCalls);
