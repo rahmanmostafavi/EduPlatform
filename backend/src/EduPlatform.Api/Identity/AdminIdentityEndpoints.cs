@@ -21,7 +21,8 @@ public static class AdminIdentityEndpoints
             var session = await services.GetRequiredService<AdminSignInService>()
                 .SignInAsync(request.Username, request.Password, request.TotpCode, request.DeviceLabel, cancellationToken);
             if (session is null) return Results.Unauthorized();
-            return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken, session.ExpiresAt, services);
+            return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken,
+                session.ExpiresAt, services, session.RecoveryCodes);
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
         group.MapPost("/sign-in/recovery", async Task<IResult> (
@@ -149,9 +150,22 @@ public static class AdminIdentityEndpoints
 
     private static IResult CreateTokenResponse(
         Guid adminAccountId, Guid sessionId, string refreshToken, DateTimeOffset refreshTokenExpiresAt,
-        IServiceProvider services)
+        IServiceProvider services, IReadOnlyList<string>? recoveryCodes = null)
     {
         var accessToken = services.GetRequiredService<AccessTokenIssuer>().IssueAdmin(adminAccountId, sessionId);
+        if (recoveryCodes is not null)
+        {
+            return Results.Ok(new
+            {
+                SessionId = sessionId,
+                RefreshToken = refreshToken,
+                refreshTokenExpiresAt,
+                accessToken = accessToken.Token,
+                accessTokenExpiresAt = accessToken.ExpiresAt,
+                recoveryCodes
+            });
+        }
+
         return Results.Ok(new
         {
             SessionId = sessionId,
