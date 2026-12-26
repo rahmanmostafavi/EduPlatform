@@ -9,6 +9,7 @@ public sealed class AdminSessionService(
     IAdminAccountRepository accountRepository,
     IAdminSessionRepository sessionRepository,
     ISecurityAuditRepository auditRepository,
+    IAdminIdentityTransaction identityTransaction,
     TimeProvider timeProvider)
 {
     private static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(30);
@@ -32,7 +33,13 @@ public sealed class AdminSessionService(
         return new CreatedAdminSession(session.Id, adminAccountId, rawToken, session.RefreshTokenExpiresAt);
     }
 
-    public async Task<RotatedAdminSession?> RotateAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    public Task<RotatedAdminSession?> RotateAsync(string rawRefreshToken, CancellationToken cancellationToken) =>
+        identityTransaction.ExecuteAsync(
+            ct => RotateCoreAsync(rawRefreshToken, ct),
+            _ => true,
+            cancellationToken);
+
+    private async Task<RotatedAdminSession?> RotateCoreAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512) return null;
         var currentHash = HashToken(rawRefreshToken);
@@ -77,7 +84,13 @@ public sealed class AdminSessionService(
         return new RotatedAdminSession(session.Id, session.AdminAccountId, replacementToken, session.RefreshTokenExpiresAt);
     }
 
-    public async Task<bool> RevokeByRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    public Task<bool> RevokeByRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken) =>
+        identityTransaction.ExecuteAsync(
+            ct => RevokeByRefreshTokenCoreAsync(rawRefreshToken, ct),
+            _ => true,
+            cancellationToken);
+
+    private async Task<bool> RevokeByRefreshTokenCoreAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512) return false;
         var session = await sessionRepository.GetByRefreshTokenHashAsync(HashToken(rawRefreshToken), cancellationToken);
