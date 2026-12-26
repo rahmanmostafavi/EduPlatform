@@ -50,6 +50,13 @@ public sealed class AdminSqlServerMigrationTests
         return (binary % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    private static async Task<Guid> GetSingleAdminSessionIdAsync(DbContextOptions<EduPlatformDbContext> options, Guid adminAccountId)
+    {
+        await using var context = new EduPlatformDbContext(options);
+        return await context.AdminSessions.Where(x => x.AdminAccountId == adminAccountId && x.RevokedAt == null)
+            .Select(x => x.Id).SingleAsync();
+    }
+
     private static async Task<bool> SaveMfaActivationAsync(EduPlatformDbContext context)
     {
         try
@@ -543,12 +550,136 @@ public sealed class AdminSqlServerMigrationTests
                                 x.EventType == "admin.session.created").ToListAsync());
             }
 
+            // A failed MFA replacement audit must roll back the factor swap, recovery-code
+            // consumption/rotation, session revocation, and fresh-session creation together.
+            var replacementNow = totpSignInNow.AddSeconds(30);
+            const string replacementSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+            const string replacementRecoveryCode = "REPLACE-RECOVERY-ONE-TIME";
+            var replacementCode = CreateTotpCode(replacementSecret, replacementNow);
+            var replacementEncryptedSecret = totpService.ProtectSecret(replacementSecret);
+            var oldSessionId = await GetSingleAdminSessionIdAsync(options, totpAccount.Id);
+            await using (var seedReplacement = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await seedReplacement.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
+                persistedAccount.SetPendingTotpReplacement(
+                    replacementEncryptedSecret, replacementNow.AddMinutes(10), replacementNow);
+                seedReplacement.AdminRecoveryCodes.Add(AdminRecoveryCode.Create(
+                    totpAccount.Id, recoveryCodeGenerator.Hash(replacementRecoveryCode), replacementNow));
+                await seedReplacement.SaveChangesAsync();
+            }
+
+            await using (var createReplacementFailureTrigger = new EduPlatformDbContext(options))
+            {
+                await createReplacementFailureTrigger.Database.ExecuteSqlRawAsync("""
+                    CREATE OR ALTER TRIGGER [identity].[TR_TestRejectAdminMfaReplacementAudit]
+                    ON [identity].[SecurityAuditEvents]
+                    AFTER INSERT
+                    AS
+                    BEGIN
+                        IF EXISTS (
+                            SELECT 1 FROM inserted
+                            WHERE [EventType] = 'admin.mfa.replaced'
+                        )
+                        BEGIN
+                            THROW 51002, 'Injected administrator MFA replacement audit failure.', 1;
+                        END
+                    END
+                    """);
+            }
+
+            await using (var failedReplacementContext = new EduPlatformDbContext(options))
+            {
+                var accountRepository = new AdminAccountRepository(failedReplacementContext);
+                var recoveryRepository = new AdminRecoveryCodeRepository(failedReplacementContext);
+                var sessionRepository = new AdminSessionRepository(failedReplacementContext);
+                var auditRepository = new SecurityAuditRepository(failedReplacementContext);
+                var transaction = new AdminIdentityTransaction(failedReplacementContext);
+                var sessionService = new AdminSessionService(
+                    accountRepository, sessionRepository, auditRepository, transaction,
+                    new FixedTimeProvider(replacementNow));
+                var replacementService = new AdminMfaReplacementService(
+                    accountRepository, passwordHasher, totpService, recoveryRepository,
+                    recoveryCodeGenerator, sessionRepository, sessionService, auditRepository,
+                    transaction, new FixedTimeProvider(replacementNow));
+
+                var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    replacementService.ConfirmAsync(
+                        totpAccount.Id, totpSignInPassword, null, replacementRecoveryCode,
+                        replacementCode, "sqlserver-mfa-replacement", CancellationToken.None));
+                Assert.IsType<SqlException>(exception.InnerException);
+                Assert.Equal(51002, ((SqlException)exception.InnerException!).Number);
+            }
+
+            await using (var verifyFailedReplacement = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verifyFailedReplacement.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
+                Assert.Equal(totpService.ProtectSecret(totpSecret), persistedAccount.TotpSecretEncrypted);
+                Assert.Equal(replacementEncryptedSecret, persistedAccount.TotpReplacementSecretEncrypted);
+                Assert.Equal(replacementNow.AddMinutes(10), persistedAccount.TotpReplacementExpiresAt);
+                var recovery = await verifyFailedReplacement.AdminRecoveryCodes.SingleAsync(
+                    x => x.AdminAccountId == totpAccount.Id &&
+                         x.CodeHash == recoveryCodeGenerator.Hash(replacementRecoveryCode));
+                Assert.Null(recovery.ConsumedAt);
+                var oldSession = await verifyFailedReplacement.AdminSessions.SingleAsync(x => x.Id == oldSessionId);
+                Assert.Null(oldSession.RevokedAt);
+                Assert.False(await verifyFailedReplacement.SecurityAuditEvents.AnyAsync(
+                    x => x.AccountId == totpAccount.Id && x.EventType == "admin.mfa.replaced"));
+            }
+
+            await using (var removeReplacementFailureTrigger = new EduPlatformDbContext(options))
+            {
+                await removeReplacementFailureTrigger.Database.ExecuteSqlRawAsync(
+                    "DROP TRIGGER [identity].[TR_TestRejectAdminMfaReplacementAudit]");
+            }
+
+            await using (var retryReplacementContext = new EduPlatformDbContext(options))
+            {
+                var accountRepository = new AdminAccountRepository(retryReplacementContext);
+                var recoveryRepository = new AdminRecoveryCodeRepository(retryReplacementContext);
+                var sessionRepository = new AdminSessionRepository(retryReplacementContext);
+                var auditRepository = new SecurityAuditRepository(retryReplacementContext);
+                var transaction = new AdminIdentityTransaction(retryReplacementContext);
+                var sessionService = new AdminSessionService(
+                    accountRepository, sessionRepository, auditRepository, transaction,
+                    new FixedTimeProvider(replacementNow));
+                var replacementService = new AdminMfaReplacementService(
+                    accountRepository, passwordHasher, totpService, recoveryRepository,
+                    recoveryCodeGenerator, sessionRepository, sessionService, auditRepository,
+                    transaction, new FixedTimeProvider(replacementNow));
+
+                var result = await replacementService.ConfirmAsync(
+                    totpAccount.Id, totpSignInPassword, null, replacementRecoveryCode,
+                    replacementCode, "sqlserver-mfa-replacement", CancellationToken.None);
+                Assert.NotNull(result);
+                Assert.Equal(10, result!.RecoveryCodes.Count);
+            }
+
+            await using (var verifySuccessfulReplacement = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verifySuccessfulReplacement.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
+                Assert.Equal(replacementEncryptedSecret, persistedAccount.TotpSecretEncrypted);
+                Assert.Null(persistedAccount.TotpReplacementSecretEncrypted);
+                Assert.Null(persistedAccount.TotpReplacementExpiresAt);
+                var oldSession = await verifySuccessfulReplacement.AdminSessions.SingleAsync(x => x.Id == oldSessionId);
+                Assert.NotNull(oldSession.RevokedAt);
+                Assert.Single(await verifySuccessfulReplacement.AdminSessions
+                    .Where(x => x.AdminAccountId == totpAccount.Id && x.RevokedAt == null).ToListAsync());
+                var recovery = await verifySuccessfulReplacement.AdminRecoveryCodes.SingleAsync(
+                    x => x.AdminAccountId == totpAccount.Id &&
+                         x.CodeHash == recoveryCodeGenerator.Hash(replacementRecoveryCode));
+                Assert.NotNull(recovery.ConsumedAt);
+                Assert.Equal(10, await verifySuccessfulReplacement.AdminRecoveryCodes.CountAsync(
+                    x => x.AdminAccountId == totpAccount.Id && x.ConsumedAt == null));
+                Assert.Single(await verifySuccessfulReplacement.SecurityAuditEvents
+                    .Where(x => x.AccountId == totpAccount.Id && x.EventType == "admin.mfa.replaced").ToListAsync());
+            }
+
             // An already-issued access token must stop authorizing requests as soon
             // as the administrator account is suspended, without waiting for token expiry.
             await using (var authorizationContext = new EduPlatformDbContext(options))
             {
                 var authorizedSession = await authorizationContext.AdminSessions
-                    .SingleAsync(x => x.AdminAccountId == totpAccount.Id);
+                    .SingleAsync(x => x.AdminAccountId == totpAccount.Id && x.RevokedAt == null);
                 var authorizationRepository = new AdminAuthorizationRepository(authorizationContext);
                 Assert.True(await authorizationRepository.IsSessionActiveAsync(
                     totpAccount.Id, authorizedSession.Id, totpSignInNow, TimeSpan.FromDays(30), CancellationToken.None));
