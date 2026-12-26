@@ -26,6 +26,18 @@ public sealed class AdminSignInServiceTests
     }
 
     [Fact]
+    public async Task FailedPasswordOrTotpAttemptsAreRecordedAgainstKnownAccount()
+    {
+        var account = CreateActiveAdmin();
+        var (service, accountRepository) = CreateService(account, new FakeSessions(), new FakeRecoveryCodes());
+
+        await service.SignInAsync("admin", "wrong password", "123456", null, CancellationToken.None);
+        await service.SignInAsync("admin", "correct password", "000000", null, CancellationToken.None);
+
+        Assert.Equal(2, accountRepository.FailedSignInCalls);
+    }
+
+    [Fact]
     public async Task SameTotpTimeStepCannotBeUsedForTwoAdministratorSignIns()
     {
         var account = CreateActiveAdmin();
@@ -152,6 +164,7 @@ public sealed class AdminSignInServiceTests
     {
         private long? _lastTotpStep;
         public int TotpConsumeCalls { get; private set; }
+        public int FailedSignInCalls { get; private set; }
         private long? _previousTotpStep;
 
         public void BeginTransaction() => _previousTotpStep = _lastTotpStep;
@@ -173,6 +186,12 @@ public sealed class AdminSignInServiceTests
             Task.FromResult<AdminAccount?>(account.NormalizedUsername == normalizedUsername ? account : null);
 
         public Task<bool> AnyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task RegisterFailedSignInAsync(Guid adminAccountId, DateTimeOffset failedAt, CancellationToken cancellationToken)
+        {
+            if (adminAccountId == account.Id) FailedSignInCalls++;
+            return Task.CompletedTask;
+        }
+        public Task ClearFailedSignInAttemptsAsync(Guid adminAccountId, DateTimeOffset succeededAt, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task AddAsync(AdminAccount account, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }

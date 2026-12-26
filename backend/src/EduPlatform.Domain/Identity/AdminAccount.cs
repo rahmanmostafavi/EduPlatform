@@ -32,7 +32,11 @@ public sealed class AdminAccount
     public long? LastTotpAcceptedStep { get; private set; }
     public string? TotpReplacementSecretEncrypted { get; private set; }
     public DateTimeOffset? TotpReplacementExpiresAt { get; private set; }
+    public int FailedSignInAttempts { get; private set; }
+    public DateTimeOffset? LockedOutUntil { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+
+    public bool IsLockedOut(DateTimeOffset now) => LockedOutUntil is DateTimeOffset until && until > now;
 
     public static AdminAccount Create(string username, string passwordHash, DateTimeOffset now)
     {

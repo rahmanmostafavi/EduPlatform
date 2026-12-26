@@ -24,6 +24,9 @@ public sealed class AdminSignInService(
         var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? DummyPasswordHash);
         var now = timeProvider.GetUtcNow();
 
+        if (account is { Status: AdminAccountStatus.Active } && account.IsLockedOut(now))
+            return await RejectAsync(account.Id, now, "admin.sign_in.locked_out", cancellationToken);
+
         long? matchingTotpStep = null;
         if (account is { Status: AdminAccountStatus.Active, TotpSecretEncrypted: { Length: > 0 } encryptedSecret } &&
             passwordValid)
@@ -46,6 +49,7 @@ public sealed class AdminSignInService(
                 if (!await accountRepository.TryConsumeTotpStepAsync(account.Id, matchingTotpStep.Value, now, ct))
                     return new TotpSignInOutcome(false, null);
 
+                await accountRepository.ClearFailedSignInAttemptsAsync(account.Id, now, ct);
                 var session = await sessionService.CreateAsync(account.Id, deviceLabel, ct);
                 return new TotpSignInOutcome(true, session);
             },
@@ -65,6 +69,9 @@ public sealed class AdminSignInService(
         var passwordValid = passwordHasher.Verify(password ?? string.Empty, account?.PasswordHash ?? DummyPasswordHash);
         var now = timeProvider.GetUtcNow();
 
+        if (account is { Status: AdminAccountStatus.Active } && account.IsLockedOut(now))
+            return await RejectAsync(account.Id, now, "admin.recovery_sign_in.locked_out", cancellationToken);
+
         if (account is null || account.Status != AdminAccountStatus.Active || !passwordValid)
             return await RejectAsync(account?.Id, now, "admin.recovery_sign_in.failed", cancellationToken);
 
@@ -81,6 +88,7 @@ public sealed class AdminSignInService(
                 if (!await recoveryCodeRepository.TryConsumeAsync(account.Id, codeHash, now, ct))
                     return new RecoverySignInOutcome(false, null, Array.Empty<string>());
 
+                await accountRepository.ClearFailedSignInAttemptsAsync(account.Id, now, ct);
                 await auditRepository.AppendAsync(
                     SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", account.Id, null, "success", "admin"),
                     ct);
@@ -119,6 +127,9 @@ public sealed class AdminSignInService(
     private async Task<CreatedAdminSession?> RejectAsync(
         Guid? adminAccountId, DateTimeOffset now, string eventType, CancellationToken cancellationToken)
     {
+        if (adminAccountId is Guid accountId && eventType is "admin.sign_in.failed" or "admin.recovery_sign_in.failed")
+            await accountRepository.RegisterFailedSignInAsync(accountId, now, cancellationToken);
+
         await auditRepository.AppendAsync(
             SecurityAuditEvent.Create(now, eventType, adminAccountId, null, "rejected", "admin"),
             cancellationToken);
