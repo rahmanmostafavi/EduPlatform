@@ -125,6 +125,10 @@ public sealed class AdminSignInServiceTests
         var accounts = new FakeAccounts(account);
         var identityTransaction = new FakeIdentityTransaction(() =>
         {
+            accounts.BeginTransaction();
+            recoveryCodes.BeginTransaction();
+        }, () =>
+        {
             accounts.Rollback();
             recoveryCodes.Rollback();
         });
@@ -145,9 +149,10 @@ public sealed class AdminSignInServiceTests
     {
         private long? _lastTotpStep;
         public int TotpConsumeCalls { get; private set; }
-        private long? _committedTotpStep;
+        private long? _previousTotpStep;
 
-        public void Rollback() => _lastTotpStep = _committedTotpStep;
+        public void BeginTransaction() => _previousTotpStep = _lastTotpStep;
+        public void Rollback() => _lastTotpStep = _previousTotpStep;
 
         public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken)
         {
@@ -155,7 +160,6 @@ public sealed class AdminSignInServiceTests
             if (adminAccountId != account.Id || (_lastTotpStep is not null && _lastTotpStep >= timeStep))
                 return Task.FromResult(false);
             _lastTotpStep = timeStep;
-            _committedTotpStep = timeStep;
             return Task.FromResult(true);
         }
 
@@ -197,9 +201,10 @@ public sealed class AdminSignInServiceTests
     {
         public int ConsumeCalls { get; private set; }
         private bool _consumed;
-        private bool _committed;
+        private bool _previousConsumed;
 
-        public void Rollback() => _consumed = _committed;
+        public void BeginTransaction() => _previousConsumed = _consumed;
+        public void Rollback() => _consumed = _previousConsumed;
 
         public Task AddRangeAsync(IReadOnlyCollection<AdminRecoveryCode> recoveryCodes, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -208,7 +213,6 @@ public sealed class AdminSignInServiceTests
             ConsumeCalls++;
             if (_consumed || codeHash != "hash:RECOVERY-CODE") return Task.FromResult(false);
             _consumed = true;
-            _committed = true;
             return Task.FromResult(true);
         }
     }
@@ -231,13 +235,14 @@ public sealed class AdminSignInServiceTests
         public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class FakeIdentityTransaction(Action rollback) : IAdminIdentityTransaction
+    private sealed class FakeIdentityTransaction(Action begin, Action rollback) : IAdminIdentityTransaction
     {
         public async Task<T> ExecuteAsync<T>(
             Func<CancellationToken, Task<T>> operation,
             Func<T, bool> shouldCommit,
             CancellationToken cancellationToken)
         {
+            begin();
             var result = await operation(cancellationToken);
             if (!shouldCommit(result)) rollback();
             return result;
