@@ -282,7 +282,7 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.False(await verifyFailedSignIn.AdminSessions.AnyAsync(
                     x => x.AdminAccountId == signInAccount.Id));
                 Assert.False(await verifyFailedSignIn.SecurityAuditEvents.AnyAsync(
-                    x => x.AdminAccountId == signInAccount.Id &&
+                    x => x.AccountId == signInAccount.Id &&
                          x.EventType == "admin.recovery_code.consumed"));
             }
 
@@ -326,10 +326,10 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.Single(await verifySuccessfulSignIn.AdminSessions
                     .Where(x => x.AdminAccountId == signInAccount.Id).ToListAsync());
                 Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
-                    .Where(x => x.AdminAccountId == signInAccount.Id &&
+                    .Where(x => x.AccountId == signInAccount.Id &&
                                 x.EventType == "admin.recovery_code.consumed").ToListAsync());
                 Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
-                    .Where(x => x.AdminAccountId == signInAccount.Id &&
+                    .Where(x => x.AccountId == signInAccount.Id &&
                                 x.EventType == "admin.session.created").ToListAsync());
             }
 
