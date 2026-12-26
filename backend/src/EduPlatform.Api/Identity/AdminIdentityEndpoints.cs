@@ -36,7 +36,8 @@ public static class AdminIdentityEndpoints
                 .SignInWithRecoveryCodeAsync(request.Username, request.Password, request.RecoveryCode,
                     request.DeviceLabel, cancellationToken);
             if (session is null) return Results.Unauthorized();
-            return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken, session.ExpiresAt, services);
+            return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken,
+                session.ExpiresAt, services, session.RecoveryCodes);
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
         group.MapPost("/session/refresh", async Task<IResult> (
