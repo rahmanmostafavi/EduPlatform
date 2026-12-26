@@ -58,6 +58,9 @@ public sealed class AdminSignInServiceTests
         Assert.Null(replay);
         Assert.Equal(2, recoveryCodes.ConsumeCalls);
         Assert.Equal(1, sessions.CreateCalls);
+        Assert.Equal(1, recoveryCodes.RevokeCalls);
+        Assert.Equal(10, recoveryCodes.AddedCodes);
+        Assert.Equal(10, first!.RecoveryCodes?.Count);
     }
 
     [Fact]
@@ -202,11 +205,36 @@ public sealed class AdminSignInServiceTests
         public int ConsumeCalls { get; private set; }
         private bool _consumed;
         private bool _previousConsumed;
+        private int _previousAddedCodes;
+        private int _previousRevokeCalls;
+        public int AddedCodes { get; private set; }
+        public int RevokeCalls { get; private set; }
 
-        public void BeginTransaction() => _previousConsumed = _consumed;
-        public void Rollback() => _consumed = _previousConsumed;
+        public void BeginTransaction()
+        {
+            _previousConsumed = _consumed;
+            _previousAddedCodes = AddedCodes;
+            _previousRevokeCalls = RevokeCalls;
+        }
 
-        public Task AddRangeAsync(IReadOnlyCollection<AdminRecoveryCode> recoveryCodes, CancellationToken cancellationToken) => Task.CompletedTask;
+        public void Rollback()
+        {
+            _consumed = _previousConsumed;
+            AddedCodes = _previousAddedCodes;
+            RevokeCalls = _previousRevokeCalls;
+        }
+
+        public Task AddRangeAsync(IReadOnlyCollection<AdminRecoveryCode> recoveryCodes, CancellationToken cancellationToken)
+        {
+            AddedCodes += recoveryCodes.Count;
+            return Task.CompletedTask;
+        }
+
+        public Task<int> RevokeAllUnconsumedAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        {
+            RevokeCalls++;
+            return Task.FromResult(RevokeCalls);
+        }
 
         public Task<bool> TryConsumeAsync(Guid adminAccountId, string codeHash, DateTimeOffset consumedAt, CancellationToken cancellationToken)
         {
