@@ -25,6 +25,8 @@ public sealed class AdminMfaEnrollmentServiceTests
         Assert.Equal(10, recoveryCodes.AddedCodes);
         Assert.Equal(1, audit.AppendCalls);
         Assert.Equal(1, transaction.ExecuteCalls);
+        Assert.Equal(1, transaction.CommitCalls);
+        Assert.Equal(0, transaction.RollbackCalls);
         Assert.Equal("admin.mfa.enrolled", audit.LastEventType);
     }
 
@@ -61,6 +63,8 @@ public sealed class AdminMfaEnrollmentServiceTests
             service.ConfirmAsync(account.Id, "123456", CancellationToken.None));
 
         Assert.Equal(1, transaction.ExecuteCalls);
+        Assert.Equal(0, transaction.CommitCalls);
+        Assert.Equal(1, transaction.RollbackCalls);
         Assert.Equal(10, recoveryCodes.AddedCodes);
         Assert.Equal(1, audit.AppendCalls);
     }
@@ -169,6 +173,8 @@ public sealed class AdminMfaEnrollmentServiceTests
     private sealed class FakeIdentityTransaction : IAdminIdentityTransaction
     {
         public int ExecuteCalls { get; private set; }
+        public int CommitCalls { get; private set; }
+        public int RollbackCalls { get; private set; }
 
         public async Task<T> ExecuteAsync<T>(
             Func<CancellationToken, Task<T>> operation,
@@ -176,9 +182,18 @@ public sealed class AdminMfaEnrollmentServiceTests
             CancellationToken cancellationToken)
         {
             ExecuteCalls++;
-            var result = await operation(cancellationToken);
-            _ = shouldCommit(result);
-            return result;
+            try
+            {
+                var result = await operation(cancellationToken);
+                if (shouldCommit(result)) CommitCalls++;
+                else RollbackCalls++;
+                return result;
+            }
+            catch
+            {
+                RollbackCalls++;
+                throw;
+            }
         }
     }
 
