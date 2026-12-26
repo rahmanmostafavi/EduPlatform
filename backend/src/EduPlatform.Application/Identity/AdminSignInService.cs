@@ -40,10 +40,22 @@ public sealed class AdminSignInService(
         if (account is null || account.Status != AdminAccountStatus.Active || !passwordValid || matchingTotpStep is null)
             return await RejectAsync(account?.Id, now, "admin.sign_in.failed", cancellationToken);
 
-        if (!await accountRepository.TryConsumeTotpStepAsync(account.Id, matchingTotpStep.Value, now, cancellationToken))
+        var outcome = await identityTransaction.ExecuteAsync(
+            async ct =>
+            {
+                if (!await accountRepository.TryConsumeTotpStepAsync(account.Id, matchingTotpStep.Value, now, ct))
+                    return new TotpSignInOutcome(false, null);
+
+                var session = await sessionService.CreateAsync(account.Id, deviceLabel, ct);
+                return new TotpSignInOutcome(true, session);
+            },
+            result => result.StepConsumed && result.Session is not null,
+            cancellationToken);
+
+        if (outcome.Session is null)
             return await RejectAsync(account.Id, now, "admin.sign_in.failed", cancellationToken);
 
-        return await CreateSessionAsync(account.Id, deviceLabel, now, cancellationToken);
+        return outcome.Session;
     }
 
     public async Task<CreatedAdminSession?> SignInWithRecoveryCodeAsync(
@@ -83,6 +95,7 @@ public sealed class AdminSignInService(
         return outcome.Session;
     }
 
+    private sealed record TotpSignInOutcome(bool StepConsumed, CreatedAdminSession? Session);
     private sealed record RecoverySignInOutcome(bool CodeConsumed, CreatedAdminSession? Session);
 
     private Task<AdminAccount?> FindAccountAsync(string username, CancellationToken cancellationToken)
@@ -91,19 +104,6 @@ public sealed class AdminSignInService(
         return normalizedUsername.Length is >= 3 and <= 64
             ? accountRepository.GetByNormalizedUsernameAsync(normalizedUsername, cancellationToken)
             : Task.FromResult<AdminAccount?>(null);
-    }
-
-    private async Task<CreatedAdminSession?> CreateSessionAsync(
-        Guid adminAccountId, string? deviceLabel, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        var session = await sessionService.CreateAsync(adminAccountId, deviceLabel, cancellationToken);
-        if (session is null)
-        {
-            await auditRepository.AppendAsync(
-                SecurityAuditEvent.Create(now, "admin.sign_in.failed", adminAccountId, null, "session_limit", "admin"),
-                cancellationToken);
-        }
-        return session;
     }
 
     private async Task<CreatedAdminSession?> RejectAsync(
