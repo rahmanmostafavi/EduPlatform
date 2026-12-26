@@ -85,7 +85,7 @@ public sealed class AdminSessionServiceTests
 
     private static AdminSessionService CreateService(
         AdminAccount account, FakeSessions sessions, FakeAudit audit) =>
-        new(new FakeAccounts(account), sessions, audit, new FixedTimeProvider(Now));
+        new(new FakeAccounts(account), sessions, audit, new PassThroughTransaction(), new FixedTimeProvider(Now));
 
     private sealed class FakeAccounts(AdminAccount account) : IAdminAccountRepository
     {
@@ -154,6 +154,15 @@ public sealed class AdminSessionServiceTests
             Events.Add(auditEvent);
             return Task.CompletedTask;
         }
+    }
+
+
+    private sealed class PassThroughTransaction : IAdminIdentityTransaction
+    {
+        public Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> operation,
+            Func<T, bool> shouldCommit,
+            CancellationToken cancellationToken) => operation(cancellationToken);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
