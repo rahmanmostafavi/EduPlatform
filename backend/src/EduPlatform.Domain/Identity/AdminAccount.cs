@@ -30,6 +30,8 @@ public sealed class AdminAccount
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public long? LastTotpAcceptedStep { get; private set; }
+    public string? TotpReplacementSecretEncrypted { get; private set; }
+    public DateTimeOffset? TotpReplacementExpiresAt { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public static AdminAccount Create(string username, string passwordHash, DateTimeOffset now)
@@ -65,15 +67,29 @@ public sealed class AdminAccount
         UpdatedAt = now;
     }
 
-    public void ReplaceTotp(string encryptedSecret, DateTimeOffset now, long acceptedTimeStep)
+    public void SetPendingTotpReplacement(string encryptedSecret, DateTimeOffset expiresAt, DateTimeOffset now)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(encryptedSecret);
         if (Status != AdminAccountStatus.Active || string.IsNullOrWhiteSpace(TotpSecretEncrypted))
-            throw new InvalidOperationException("Only an active administrator with enrolled TOTP can replace the authenticator.");
+            throw new InvalidOperationException("Only an active administrator with enrolled TOTP can start replacement.");
+        if (encryptedSecret.Length > 512 || expiresAt <= now)
+            throw new ArgumentOutOfRangeException(nameof(expiresAt));
+        TotpReplacementSecretEncrypted = encryptedSecret;
+        TotpReplacementExpiresAt = expiresAt;
+        UpdatedAt = now;
+    }
+
+    public void ReplaceTotp(DateTimeOffset now, long acceptedTimeStep)
+    {
+        if (Status != AdminAccountStatus.Active || string.IsNullOrWhiteSpace(TotpSecretEncrypted) ||
+            string.IsNullOrWhiteSpace(TotpReplacementSecretEncrypted) || TotpReplacementExpiresAt <= now)
+            throw new InvalidOperationException("A valid pending TOTP replacement is required.");
         if (acceptedTimeStep < 0) throw new ArgumentOutOfRangeException(nameof(acceptedTimeStep));
         if (LastTotpAcceptedStep is long lastAcceptedStep && acceptedTimeStep <= lastAcceptedStep)
             throw new InvalidOperationException("The replacement TOTP step must be newer than the last accepted step.");
-        TotpSecretEncrypted = encryptedSecret;
+        TotpSecretEncrypted = TotpReplacementSecretEncrypted;
+        TotpReplacementSecretEncrypted = null;
+        TotpReplacementExpiresAt = null;
         TotpEnabledAt = now;
         LastTotpAcceptedStep = acceptedTimeStep;
         UpdatedAt = now;
