@@ -14,7 +14,10 @@ public sealed class AdminSessionRepository(EduPlatformDbContext dbContext) : IAd
         TimeSpan inactivityLimit, CancellationToken cancellationToken)
     {
         if (maximumActiveSessions <= 0) throw new ArgumentOutOfRangeException(nameof(maximumActiveSessions));
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        var ownsTransaction = dbContext.Database.CurrentTransaction is null;
+        await using var transaction = ownsTransaction
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
         var inactivityCutoff = now - inactivityLimit;
         var activeCount = await dbContext.AdminSessions
             .Where(x => x.AdminAccountId == session.AdminAccountId && x.RevokedAt == null)
@@ -23,13 +26,13 @@ public sealed class AdminSessionRepository(EduPlatformDbContext dbContext) : IAd
 
         if (activeCount >= maximumActiveSessions)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (ownsTransaction) await transaction!.RollbackAsync(cancellationToken);
             return false;
         }
 
         dbContext.AdminSessions.Add(session);
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (ownsTransaction) await transaction!.CommitAsync(cancellationToken);
         return true;
     }
 
