@@ -1,0 +1,216 @@
+using EduPlatform.Application.Identity;
+using EduPlatform.Domain.Identity;
+using Xunit;
+
+namespace EduPlatform.Application.Tests;
+
+public sealed class AdminMfaReplacementServiceTests
+{
+    private static readonly DateTimeOffset Now = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task TOTPReplacementRotatesRecoveryCodesRevokesSessionsAndCreatesFreshSessionAtomically()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "new-secret", "222222", "test-device", CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(10, result.RecoveryCodes.Count);
+        Assert.Equal("protected:new-secret", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(101, fixture.Account.LastTotpAcceptedStep);
+        Assert.Equal(1, fixture.RecoveryCodes.Revoked);
+        Assert.Equal(10, fixture.RecoveryCodes.Added);
+        Assert.Equal(1, fixture.Sessions.Revoked);
+        Assert.Equal(1, fixture.Sessions.Created);
+        Assert.Contains("admin.mfa.replaced", fixture.Audit.Events);
+        Assert.Contains("admin.recovery_codes.rotated", fixture.Audit.Events);
+        Assert.Contains("admin.session.created", fixture.Audit.Events);
+        Assert.Equal(1, fixture.Transaction.Commits);
+    }
+
+    [Fact]
+    public async Task RecoveryCodeCanAuthorizeReplacementWhenAuthenticatorIsLost()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", null, "valid-recovery",
+            "new-secret", "222222", null, CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.Equal(1, fixture.RecoveryCodes.Consumed);
+        Assert.Equal(1, fixture.RecoveryCodes.Revoked);
+        Assert.Equal(10, result.RecoveryCodes.Count);
+        Assert.Equal("protected:new-secret", fixture.Account.TotpSecretEncrypted);
+    }
+
+    [Fact]
+    public async Task InvalidOldFactorDoesNotChangeMfaOrRevokeSessions()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "000000", null,
+            "new-secret", "222222", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, fixture.RecoveryCodes.Revoked);
+        Assert.Equal(0, fixture.Sessions.Revoked);
+        Assert.Equal(0, fixture.Transaction.Commits);
+    }
+
+    [Fact]
+    public async Task ReplacementRequiresExactlyOneExistingFactor()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", "valid-recovery",
+            "new-secret", "222222", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, fixture.Transaction.Calls);
+    }
+
+    private sealed class Fixture
+    {
+        public AdminAccount Account { get; } = CreateActiveAdmin();
+        public FakeAccounts Accounts { get; }
+        public FakeRecoveryCodes RecoveryCodes { get; } = new();
+        public FakeSessions Sessions { get; } = new();
+        public FakeAudit Audit { get; } = new();
+        public FakeTransaction Transaction { get; } = new();
+        public AdminMfaReplacementService Service { get; }
+
+        public Fixture()
+        {
+            Accounts = new FakeAccounts(Account);
+            var totp = new FakeTotp();
+            var generator = new FakeRecoveryCodeGenerator();
+            var sessionService = new AdminSessionService(Accounts, Sessions, Audit, Transaction, new FixedTimeProvider(Now));
+            Service = new AdminMfaReplacementService(Accounts, new FakePasswordHasher(), totp,
+                RecoveryCodes, generator, Sessions, sessionService, Audit, Transaction, new FixedTimeProvider(Now));
+        }
+    }
+
+    private static AdminAccount CreateActiveAdmin()
+    {
+        var account = AdminAccount.Create("admin", "password-hash", Now);
+        account.SetPendingTotpSecret("old-encrypted", Now);
+        account.EnableTotp(Now, 99);
+        return account;
+    }
+
+    private sealed class FakeAccounts(AdminAccount account) : IAdminAccountRepository
+    {
+        public Task<AdminAccount?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+            Task.FromResult<AdminAccount?>(id == account.Id ? account : null);
+        public Task<AdminAccount?> GetByNormalizedUsernameAsync(string normalizedUsername, CancellationToken cancellationToken) =>
+            Task.FromResult<AdminAccount?>(normalizedUsername == account.NormalizedUsername ? account : null);
+        public Task<bool> AnyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task AddAsync(AdminAccount value, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+    }
+
+    private sealed class FakeRecoveryCodes : IAdminRecoveryCodeRepository
+    {
+        public int Consumed { get; private set; }
+        public int Revoked { get; private set; }
+        public int Added { get; private set; }
+        public Task AddRangeAsync(IReadOnlyCollection<AdminRecoveryCode> recoveryCodes, CancellationToken cancellationToken)
+        {
+            Added += recoveryCodes.Count;
+            return Task.CompletedTask;
+        }
+        public Task<bool> TryConsumeAsync(Guid adminAccountId, string codeHash, DateTimeOffset consumedAt, CancellationToken cancellationToken)
+        {
+            if (codeHash != "hash:valid-recovery") return Task.FromResult(false);
+            Consumed++;
+            return Task.FromResult(true);
+        }
+        public Task<int> RevokeAllUnconsumedAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        {
+            Revoked++;
+            return Task.FromResult(Revoked);
+        }
+    }
+
+    private sealed class FakeSessions : IAdminSessionRepository
+    {
+        public int Created { get; private set; }
+        public int Revoked { get; private set; }
+        public Task<bool> AddWithinDeviceLimitAsync(AdminSession session, int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
+        {
+            Created++;
+            return Task.FromResult(true);
+        }
+        public Task<AdminSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
+            Task.FromResult<AdminSession?>(null);
+        public Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<int> RevokeAllActiveAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        {
+            Revoked++;
+            return Task.FromResult(Revoked);
+        }
+        public Task<bool> RotateWithHistoryAsync(AdminSession session, ConsumedAdminRefreshToken consumedToken, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+        public Task<ConsumedAdminRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
+            Task.FromResult<ConsumedAdminRefreshToken?>(null);
+        public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FakePasswordHasher : IAdminPasswordHasher
+    {
+        public string Hash(string password) => "password-hash";
+        public bool Verify(string password, string passwordHash) => password == "valid-password" && passwordHash == "password-hash";
+    }
+
+    private sealed class FakeTotp : IAdminTotpService
+    {
+        public string GenerateSecret() => "new-secret";
+        public string ProtectSecret(string secret) => $"protected:{secret}";
+        public string UnprotectSecret(string encryptedSecret) => encryptedSecret == "old-encrypted" ? "old-secret" : encryptedSecret;
+        public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now) =>
+            (secret == "old-secret" && code == "111111") ? 100 :
+            (secret == "new-secret" && code == "222222") ? 101 : null;
+        public bool VerifyCode(string secret, string code, DateTimeOffset now) => FindMatchingTimeStep(secret, code, now) is not null;
+        public string CreateProvisioningUri(string issuer, string accountName, string secret) => $"otpauth://totp/{issuer}:{accountName}?secret={secret}";
+    }
+
+    private sealed class FakeRecoveryCodeGenerator : IAdminRecoveryCodeGenerator
+    {
+        public IReadOnlyList<string> Generate(int count) => Enumerable.Range(1, count).Select(i => $"NEW-{i:D2}").ToArray();
+        public string Hash(string recoveryCode) => $"hash:{recoveryCode}";
+    }
+
+    private sealed class FakeAudit : ISecurityAuditRepository
+    {
+        public List<string> Events { get; } = [];
+        public Task AppendAsync(SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
+        {
+            Events.Add(auditEvent.EventType);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeTransaction : IAdminIdentityTransaction
+    {
+        public int Calls { get; private set; }
+        public int Commits { get; private set; }
+        public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> operation, Func<T, bool> shouldCommit, CancellationToken cancellationToken)
+        {
+            Calls++;
+            var result = await operation(cancellationToken);
+            if (shouldCommit(result)) Commits++;
+            return result;
+        }
+    }
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+}
