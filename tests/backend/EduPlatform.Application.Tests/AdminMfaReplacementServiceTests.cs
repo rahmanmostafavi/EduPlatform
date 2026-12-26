@@ -27,6 +27,47 @@ public sealed class AdminMfaReplacementServiceTests
     }
 
     [Fact]
+    public async Task BeginRejectsMissingExistingFactorAndAuditsFailure()
+    {
+        var fixture = new Fixture();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.BeginAsync(
+            fixture.Account.Id, "valid-password", null, null, "EduPlatform", CancellationToken.None));
+
+        Assert.Null(fixture.Account.TotpReplacementSecretEncrypted);
+        Assert.Equal(0, fixture.Accounts.SaveCalls);
+        Assert.Contains("admin.mfa.replacement.begin.failed", fixture.Audit.Events);
+        Assert.Equal(0, fixture.Transaction.Commits);
+    }
+
+    [Fact]
+    public async Task BeginRejectsInvalidExistingTotpAndDoesNotCreateChallenge()
+    {
+        var fixture = new Fixture();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.BeginAsync(
+            fixture.Account.Id, "valid-password", "000000", null, "EduPlatform", CancellationToken.None));
+
+        Assert.Null(fixture.Account.TotpReplacementSecretEncrypted);
+        Assert.Equal(0, fixture.Accounts.TotpStepsConsumed);
+        Assert.Contains("admin.mfa.replacement.begin.failed", fixture.Audit.Events);
+    }
+
+    [Fact]
+    public async Task BeginCanUseAndConsumeOneRecoveryCodeAsExistingFactorProof()
+    {
+        var fixture = new Fixture();
+
+        var enrollment = await fixture.Service.BeginAsync(
+            fixture.Account.Id, "valid-password", null, "valid-recovery", "EduPlatform", CancellationToken.None);
+
+        Assert.Equal("new-secret", enrollment.Secret);
+        Assert.Equal(1, fixture.RecoveryCodes.Consumed);
+        Assert.Contains("admin.recovery_code.consumed", fixture.Audit.Events);
+        Assert.Contains("admin.mfa.replacement.started", fixture.Audit.Events);
+    }
+
+    [Fact]
     public async Task ExpiredPendingChallengeCannotReplaceAuthenticator()
     {
         var fixture = new Fixture();
