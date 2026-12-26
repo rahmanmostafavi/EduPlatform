@@ -97,7 +97,8 @@ public sealed class AdminMfaReplacementService(
             catch (System.Security.Cryptography.CryptographicException) { return null; }
 
             if (acceptedCurrentStep is null ||
-                (account.LastTotpAcceptedStep is long lastAcceptedStep && acceptedCurrentStep.Value <= lastAcceptedStep))
+                (account.LastTotpAcceptedStep is long lastAcceptedStep && acceptedCurrentStep.Value <= lastAcceptedStep) ||
+                acceptedNewStep.Value < acceptedCurrentStep.Value)
                 return null;
         }
 
