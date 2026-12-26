@@ -53,11 +53,14 @@ public sealed class AdminAccount
         UpdatedAt = now;
     }
 
-    public void EnableTotp(DateTimeOffset now)
+    public void EnableTotp(DateTimeOffset now, long? acceptedTimeStep = null)
     {
         if (Status != AdminAccountStatus.PendingMfaEnrollment || string.IsNullOrWhiteSpace(TotpSecretEncrypted))
             throw new InvalidOperationException("A verified pending TOTP secret is required to activate the administrator.");
+        if (acceptedTimeStep is < 0)
+            throw new ArgumentOutOfRangeException(nameof(acceptedTimeStep));
         TotpEnabledAt = now;
+        LastTotpAcceptedStep = acceptedTimeStep;
         Status = AdminAccountStatus.Active;
         UpdatedAt = now;
     }
