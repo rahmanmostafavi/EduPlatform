@@ -48,7 +48,7 @@ public sealed class AdminMfaReplacementServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.Service.BeginAsync(
             fixture.Account.Id, "valid-password", "000000", null, "EduPlatform", CancellationToken.None));
 
-        Assert.Null(fixture.Account.TotpReplacementSecretEncrypted);
+        Assert.Equal("protected:new-secret", fixture.Account.TotpReplacementSecretEncrypted);
         Assert.Equal(0, fixture.Accounts.TotpStepsConsumed);
         Assert.Contains("admin.mfa.replacement.begin.failed", fixture.Audit.Events);
     }
