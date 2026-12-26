@@ -39,19 +39,22 @@ The command prompts for a password if `EDUPLATFORM_ADMIN_PASSWORD` is not suppli
 - Each permission-protected request checks the administrator's active session in SQL Server; a revoked session cannot continue using an unexpired access token.
 - A TOTP time step can be consumed only once for sign-in. The last accepted step is atomically advanced in SQL Server to prevent concurrent or repeated code use.
 
-A second bootstrap attempt after the administrator is active is rejected. The current implementation does not provide an administrator self-service TOTP replacement, recovery-code rotation, or privileged account-reset workflow. A recovery code permits one emergency sign-in, but does not by itself enroll a replacement authenticator or issue new recovery codes.
+A second bootstrap attempt after the administrator is active is rejected. Active administrators must use the authenticated MFA replacement workflow; bootstrap is never an MFA reset mechanism.
 
-### Lost authenticator or exhausted recovery codes
+### Self-service MFA replacement
 
-Until a separately reviewed recovery workflow is implemented:
+1. An active administrator calls `POST /api/v1/admin-auth/mfa/replacement/begin` with the current password and an active administrator session. The response contains a new TOTP secret and provisioning URI. Add it to the replacement authenticator.
+2. Call `POST /api/v1/admin-auth/mfa/replacement/confirm` with the password, the new TOTP secret and its current code, and exactly one existing-factor proof: the current TOTP code or an unused recovery code.
+3. The server verifies both factors and performs the replacement in one SQL transaction: update the encrypted TOTP secret and accepted time step, invalidate all prior recovery codes, issue 10 new one-time recovery codes, revoke every existing administrator session, create a fresh session, and append audit events.
+4. The response contains the new session tokens and the 10 recovery codes. The codes are shown once; store them in an approved secrets vault or password manager. All prior sessions and recovery codes are invalid after success.
 
-- Do not use the initial bootstrap command to reset an active administrator; it intentionally refuses to do so.
-- Do not reset MFA, change account status, insert recovery-code hashes, or assign privileged roles through ad hoc SQL.
-- Do not treat possession of a logged-in browser session alone as proof sufficient to replace MFA.
-- Stop privileged administration and escalate to the designated system owner and database/security operators for a documented, independently authorized recovery decision.
-- Record the incident and all approved operator actions in the organization's change/incident record. The application currently has no supported in-product workflow to perform this recovery.
+A recovery-code sign-in at `POST /api/v1/admin-auth/sign-in/recovery` also rotates the recovery-code set in the same transaction. The response includes 10 new one-time codes, so an administrator who has lost the authenticator can sign in with a remaining code, receive a fresh set, and use one of those new codes as the existing-factor proof when confirming the replacement authenticator. The consumed code and all previously issued unused codes are invalidated. If session creation or audit persistence fails, the transaction rolls back and the original code remains usable.
 
-This is an explicit operational limitation, not a supported recovery procedure. Before production launch, approve and implement a recovery process with independent identity verification, dual control, audit evidence, session revocation, TOTP replacement, and fresh one-time recovery codes. Define the lost-device, lost-password, and exhausted-recovery-code cases separately.
+### Lost password and exhausted factors
+
+If the administrator has no valid TOTP code or recovery code, self-service replacement is not possible. Do not use the initial bootstrap command to reset an active administrator. Do not reset MFA, change account status, insert recovery-code hashes, or assign privileged roles through ad hoc SQL.
+
+Stop privileged administration and escalate to the designated system owner and database/security operators for an independently authorized, dual-control recovery decision. Verify identity out of band, document approvals and operator actions, revoke existing sessions, replace TOTP, issue fresh recovery codes, and retain the evidence in the organization's incident/change record. This out-of-band path is for loss of all factors or password; it is not an ordinary HTTP reset endpoint.
 
 ### Rate limiting deployment limitation
 
