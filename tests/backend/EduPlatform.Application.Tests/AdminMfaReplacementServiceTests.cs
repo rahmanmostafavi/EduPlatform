@@ -172,7 +172,7 @@ public sealed class AdminMfaReplacementServiceTests
         var account = AdminAccount.Create("admin", "password-hash", Now);
         account.SetPendingTotpSecret("old-encrypted", Now);
         account.EnableTotp(Now, 99);
-        account.SetPendingTotpReplacement("pending-encrypted", Now.AddMinutes(10), Now);
+        account.SetPendingTotpReplacement("protected:new-secret", Now.AddMinutes(10), Now);
         return account;
     }
 
@@ -251,7 +251,7 @@ public sealed class AdminMfaReplacementServiceTests
     {
         public string GenerateSecret() => "new-secret";
         public string ProtectSecret(string secret) => $"protected:{secret}";
-        public string UnprotectSecret(string encryptedSecret) => encryptedSecret == "old-encrypted" ? "old-secret" : encryptedSecret == "pending-encrypted" ? "new-secret" : encryptedSecret;
+        public string UnprotectSecret(string encryptedSecret) => encryptedSecret == "old-encrypted" ? "old-secret" : encryptedSecret == "protected:new-secret" ? "new-secret" : encryptedSecret;
         public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now) =>
             (secret == "old-secret" && code == "111111") ? 100 :
             (secret == "old-secret" && code == "333333") ? 99 :
