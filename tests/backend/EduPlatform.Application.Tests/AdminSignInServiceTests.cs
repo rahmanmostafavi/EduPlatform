@@ -94,6 +94,7 @@ public sealed class AdminSignInServiceTests
             new FakeRecoveryCodeGenerator(),
             new AdminSessionService(accounts, sessions, new FakeAudit(), new FixedTimeProvider(Now)),
             new FakeAudit(),
+            new FakeIdentityTransaction(),
             new FixedTimeProvider(Now));
         return (service, accounts);
     }
@@ -177,6 +178,19 @@ public sealed class AdminSignInServiceTests
         public Task<bool> RotateWithHistoryAsync(AdminSession session, ConsumedAdminRefreshToken consumedToken, CancellationToken cancellationToken) => Task.FromResult(true);
         public Task<ConsumedAdminRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) => Task.FromResult<ConsumedAdminRefreshToken?>(null);
         public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FakeIdentityTransaction : IAdminIdentityTransaction
+    {
+        public async Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> operation,
+            Func<T, bool> shouldCommit,
+            CancellationToken cancellationToken)
+        {
+            var result = await operation(cancellationToken);
+            _ = shouldCommit(result);
+            return result;
+        }
     }
 
     private sealed class FakeAudit : ISecurityAuditRepository
