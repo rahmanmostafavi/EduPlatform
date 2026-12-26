@@ -117,7 +117,7 @@ public sealed class AdminMfaReplacementSqlServerTests
 
                 Assert.Equal("old-encrypted", persistedAccount.TotpSecretEncrypted);
                 Assert.Null(persistedCode.ConsumedAt);
-                Assert.Equal(1, await verify.AdminRecoveryCodes.CountAsync(x => x.AdminAccountId == account.Id));
+                Assert.Equal(1, await verify.AdminRecoveryCodes.CountAsync(x => x.AccountId == account.Id));
                 Assert.Null(persistedSession.RevokedAt);
                 Assert.False(await verify.SecurityAuditEvents.AnyAsync(x =>
                     x.AdminAccountId == account.Id &&
