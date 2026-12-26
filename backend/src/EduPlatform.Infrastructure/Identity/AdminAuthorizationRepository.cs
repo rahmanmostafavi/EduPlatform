@@ -9,7 +9,7 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
 {
     private const string InitialRoleName = "SUPERADMIN";
 
-    public async Task AssignInitialSuperAdminAsync(
+    public async Task<bool> AssignInitialSuperAdminAsync(
         Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken)
     {
         var role = await dbContext.AdminRoles.SingleAsync(
@@ -17,7 +17,7 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
         var existing = await dbContext.AdminAccountRoles.SingleOrDefaultAsync(
             x => x.AdminAccountId == adminAccountId && x.RoleId == role.Id && x.RevokedAt == null,
             cancellationToken);
-        if (existing is not null) return;
+        if (existing is not null) return false;
 
         var hasRevokedAssignment = await dbContext.AdminAccountRoles.AnyAsync(
             x => x.AdminAccountId == adminAccountId && x.RoleId == role.Id && x.RevokedAt != null,
@@ -28,6 +28,7 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
         await dbContext.AdminAccountRoles.AddAsync(
             AdminAccountRole.Assign(adminAccountId, role.Id, assignedAt, null), cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public Task<bool> IsSessionActiveAsync(
