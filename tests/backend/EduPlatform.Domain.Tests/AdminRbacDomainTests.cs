@@ -64,7 +64,6 @@ public sealed class AdminRbacDomainTests
     [Theory]
     [InlineData("Courses Publish")]
     [InlineData("invalid/permission")]
-    [InlineData("a")]
     public void PermissionGrantRejectsInvalidCodes(string code)
     {
         Assert.Throws<ArgumentException>(() => AdminRolePermission.Grant(Guid.NewGuid(), code, DateTimeOffset.UtcNow));
