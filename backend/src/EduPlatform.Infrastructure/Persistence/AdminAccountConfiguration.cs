@@ -20,6 +20,8 @@ public sealed class AdminAccountConfiguration : IEntityTypeConfiguration<AdminAc
         account.Property(x => x.CreatedAt).IsRequired();
         account.Property(x => x.UpdatedAt).IsRequired();
         account.Property(x => x.LastTotpAcceptedStep);
+        account.Property(x => x.TotpReplacementSecretEncrypted).HasMaxLength(512);
+        account.Property(x => x.TotpReplacementExpiresAt);
         account.Property(x => x.RowVersion).IsRowVersion().IsConcurrencyToken();
     }
 }
