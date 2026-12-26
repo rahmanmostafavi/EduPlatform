@@ -138,7 +138,7 @@ public sealed class AdminSignInServiceTests
             new FakeTotp(),
             recoveryCodes,
             new FakeRecoveryCodeGenerator(),
-            new AdminSessionService(accounts, sessions, new FakeAudit(), new FixedTimeProvider(Now)),
+            new AdminSessionService(accounts, sessions, new FakeAudit(), identityTransaction, new FixedTimeProvider(Now)),
             new FakeAudit(),
             identityTransaction,
             new FixedTimeProvider(Now));
