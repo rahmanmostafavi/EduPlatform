@@ -39,7 +39,23 @@ The command prompts for a password if `EDUPLATFORM_ADMIN_PASSWORD` is not suppli
 - Each permission-protected request checks the administrator's active session in SQL Server; a revoked session cannot continue using an unexpired access token.
 - A TOTP time step can be consumed only once for sign-in. The last accepted step is atomically advanced in SQL Server to prevent concurrent or repeated code use.
 
-A second bootstrap attempt after the administrator is active is rejected. For a lost MFA device, use a separately authorized recovery procedure; do not rerun bootstrap or manually insert an administrator row.
+A second bootstrap attempt after the administrator is active is rejected. The current implementation does not provide an administrator self-service TOTP replacement, recovery-code rotation, or privileged account-reset workflow. A recovery code permits one emergency sign-in, but does not by itself enroll a replacement authenticator or issue new recovery codes.
+
+### Lost authenticator or exhausted recovery codes
+
+Until a separately reviewed recovery workflow is implemented:
+
+- Do not use the initial bootstrap command to reset an active administrator; it intentionally refuses to do so.
+- Do not reset MFA, change account status, insert recovery-code hashes, or assign privileged roles through ad hoc SQL.
+- Do not treat possession of a logged-in browser session alone as proof sufficient to replace MFA.
+- Stop privileged administration and escalate to the designated system owner and database/security operators for a documented, independently authorized recovery decision.
+- Record the incident and all approved operator actions in the organization's change/incident record. The application currently has no supported in-product workflow to perform this recovery.
+
+This is an explicit operational limitation, not a supported recovery procedure. Before production launch, approve and implement a recovery process with independent identity verification, dual control, audit evidence, session revocation, TOTP replacement, and fresh one-time recovery codes. Define the lost-device, lost-password, and exhausted-recovery-code cases separately.
+
+### Rate limiting deployment limitation
+
+The current `identity-otp` limiter is a process-local fixed-window limit of four requests per minute, partitioned by remote IP. It is shared by administrator sign-in, recovery-code sign-in, refresh, and logout endpoints. It is not a distributed or account-partitioned abuse control. Production deployment must not rely on it as the sole brute-force defense when multiple API instances are used. A distributed limiter, account-aware throttling, alerting, and trusted-proxy configuration must be designed and tested before production exposure.
 
 
 ## Security audit storage
