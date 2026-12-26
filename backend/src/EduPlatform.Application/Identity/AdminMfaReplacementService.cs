@@ -79,8 +79,13 @@ public sealed class AdminMfaReplacementService(
             catch (FormatException) { return null; }
             catch (ArgumentException) { return null; }
             catch (System.Security.Cryptography.CryptographicException) { return null; }
-            if (acceptedCurrentStep is null) return null;
+            if (acceptedCurrentStep is null ||
+                (account.LastTotpAcceptedStep is long lastAcceptedStep && acceptedCurrentStep.Value <= lastAcceptedStep))
+                return null;
         }
+
+        if (account.LastTotpAcceptedStep is long lastStep && acceptedNewStep.Value <= lastStep)
+            return null;
 
         string encryptedNewSecret;
         try { encryptedNewSecret = totpService.ProtectSecret(newTotpSecret); }
