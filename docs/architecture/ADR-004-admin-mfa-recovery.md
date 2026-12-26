@@ -74,7 +74,7 @@ The exact operator roles, identity-verification evidence, approval records, and 
 
 - The shared `identity-otp` limiter is process-local, fixed-window, IP-partitioned, and permits four requests per minute. It is not sufficient for a multi-instance production deployment and does not provide account-aware throttling.
 - Trusted-proxy configuration and production alerting are not yet implemented.
-- Failed MFA-replacement begin attempts are audited. Confirmation failures that are rejected before the transactional mutation still need comprehensive failure-audit coverage; the transactional invalid-recovery-code path is audited after rollback.
+- Failed MFA-replacement begin attempts are audited. The API endpoint also appends a generic `admin.mfa.replacement.confirm.rejected` event for ordinary confirmation rejection paths that return `null` before the transactional audit scope. Audit-write availability and coverage for exceptional failures (for example, an infrastructure exception before a response is produced) remain operational concerns.
 - The all-factors-lost recovery process is operational governance, not an in-product feature.
 
 ## Consequences
