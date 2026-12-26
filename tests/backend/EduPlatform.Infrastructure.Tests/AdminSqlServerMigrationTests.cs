@@ -6,6 +6,7 @@ using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Xunit;
 
@@ -133,8 +134,10 @@ public sealed class AdminSqlServerMigrationTests
                     new AdminIdentityTransaction(refreshContext),
                     new FixedTimeProvider(sessionNow));
 
-                await Assert.ThrowsAsync<SqlException>(() =>
+                var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     service.RotateAsync(rawRefreshToken, CancellationToken.None));
+                Assert.IsType<SqlException>(exception.InnerException);
+                Assert.Equal(51000, ((SqlException)exception.InnerException!).Number);
             }
 
             await using (var verifyRefresh = new EduPlatformDbContext(options))
@@ -154,8 +157,10 @@ public sealed class AdminSqlServerMigrationTests
                     new AdminIdentityTransaction(logoutContext),
                     new FixedTimeProvider(sessionNow));
 
-                await Assert.ThrowsAsync<SqlException>(() =>
+                var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     service.RevokeByRefreshTokenAsync(rawRefreshToken, CancellationToken.None));
+                Assert.IsType<SqlException>(exception.InnerException);
+                Assert.Equal(51000, ((SqlException)exception.InnerException!).Number);
             }
 
             await using (var verifyLogout = new EduPlatformDbContext(options))
