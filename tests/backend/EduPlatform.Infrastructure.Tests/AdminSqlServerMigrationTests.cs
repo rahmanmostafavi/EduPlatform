@@ -20,6 +20,36 @@ public sealed class AdminSqlServerMigrationTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
+    private static string CreateTotpCode(string base32Secret, DateTimeOffset now)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var key = new List<byte>();
+        var buffer = 0;
+        var bits = 0;
+        foreach (var character in base32Secret)
+        {
+            var value = alphabet.IndexOf(character);
+            if (value < 0) throw new FormatException("Invalid Base32 test secret.");
+            buffer = (buffer << 5) | value;
+            bits += 5;
+            if (bits >= 8)
+            {
+                key.Add((byte)(buffer >> (bits - 8)));
+                bits -= 8;
+            }
+        }
+
+        var step = now.ToUnixTimeSeconds() / 30;
+        var counter = BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(step));
+        var hash = HMACSHA1.HashData(key.ToArray(), counter);
+        var offset = hash[^1] & 0x0f;
+        var binary = ((hash[offset] & 0x7f) << 24) |
+                     ((hash[offset + 1] & 0xff) << 16) |
+                     ((hash[offset + 2] & 0xff) << 8) |
+                     (hash[offset + 3] & 0xff);
+        return (binary % 1_000_000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     [Fact]
     public async Task AllMigrationsApplyAndSqlServerEnforcesAuditAndTotpReplayProtection()
     {
@@ -330,6 +360,61 @@ public sealed class AdminSqlServerMigrationTests
                                 x.EventType == "admin.recovery_code.consumed").ToListAsync());
                 Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
                     .Where(x => x.AccountId == signInAccount.Id &&
+                                x.EventType == "admin.session.created").ToListAsync());
+            }
+
+
+            // Verify the real TOTP sign-in path participates in the outer transaction
+            // while AdminSessionService.CreateAsync performs its nested transaction call.
+            var totpSignInNow = DateTimeOffset.UtcNow;
+            const string totpSignInPassword = "integration-totp-password-long";
+            const string totpSecret = "JBSWY3DPEHPK3PXP";
+            var totpAccount = AdminAccount.Create(
+                $"sqltotp-{Guid.NewGuid():N}", passwordHasher.Hash(totpSignInPassword), totpSignInNow);
+            var totpService = new AdminTotpService(totpConfiguration);
+            totpAccount.SetPendingTotpSecret(totpService.ProtectSecret(totpSecret), totpSignInNow);
+            totpAccount.EnableTotp(totpSignInNow);
+            await using (var seedTotpSignIn = new EduPlatformDbContext(options))
+            {
+                seedTotpSignIn.AdminAccounts.Add(totpAccount);
+                await seedTotpSignIn.SaveChangesAsync();
+            }
+
+            var validTotpCode = CreateTotpCode(totpSecret, totpSignInNow);
+            await using (var totpSignInContext = new EduPlatformDbContext(options))
+            {
+                var accountRepository = new AdminAccountRepository(totpSignInContext);
+                var sessionService = new AdminSessionService(
+                    accountRepository,
+                    new AdminSessionRepository(totpSignInContext),
+                    new SecurityAuditRepository(totpSignInContext),
+                    new AdminIdentityTransaction(totpSignInContext),
+                    new FixedTimeProvider(totpSignInNow));
+                var signInService = new AdminSignInService(
+                    accountRepository,
+                    passwordHasher,
+                    totpService,
+                    new AdminRecoveryCodeRepository(totpSignInContext),
+                    recoveryCodeGenerator,
+                    sessionService,
+                    new SecurityAuditRepository(totpSignInContext),
+                    new AdminIdentityTransaction(totpSignInContext),
+                    new FixedTimeProvider(totpSignInNow));
+
+                var created = await signInService.SignInAsync(
+                    totpAccount.Username, totpSignInPassword, validTotpCode, "sqlserver-totp-nested-signin",
+                    CancellationToken.None);
+                Assert.NotNull(created);
+            }
+
+            await using (var verifyTotpSignIn = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verifyTotpSignIn.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
+                Assert.Equal(totpSignInNow.ToUnixTimeSeconds() / 30, persistedAccount.LastTotpAcceptedStep);
+                Assert.Single(await verifyTotpSignIn.AdminSessions
+                    .Where(x => x.AdminAccountId == totpAccount.Id).ToListAsync());
+                Assert.Single(await verifyTotpSignIn.SecurityAuditEvents
+                    .Where(x => x.AccountId == totpAccount.Id &&
                                 x.EventType == "admin.session.created").ToListAsync());
             }
 
