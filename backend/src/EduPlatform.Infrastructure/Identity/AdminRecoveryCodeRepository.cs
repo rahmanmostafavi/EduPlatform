@@ -14,6 +14,13 @@ public sealed class AdminRecoveryCodeRepository(EduPlatformDbContext dbContext) 
     {
         var affected = await dbContext.AdminRecoveryCodes
             .Where(x => x.AdminAccountId == adminAccountId && x.CodeHash == codeHash && x.ConsumedAt == null)
+            // Enforce account status and lockout in the same SQL statement that consumes the code.
+            // This closes the race where a sign-in request loaded the account before another
+            // request reached the lockout threshold.
+            .Where(x => dbContext.AdminAccounts.Any(account =>
+                account.Id == x.AdminAccountId &&
+                account.Status == AdminAccountStatus.Active &&
+                (account.LockedOutUntil == null || account.LockedOutUntil <= consumedAt)))
             .ExecuteUpdateAsync(update => update.SetProperty(x => x.ConsumedAt, consumedAt), cancellationToken);
         return affected == 1;
     }
