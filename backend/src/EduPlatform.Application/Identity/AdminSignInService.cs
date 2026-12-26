@@ -71,6 +71,10 @@ public sealed class AdminSignInService(
         var codeHash = recoveryCodeGenerator.Hash(string.IsNullOrWhiteSpace(recoveryCode)
             ? "invalid-recovery-code"
             : recoveryCode);
+        var replacementRecoveryCodes = recoveryCodeGenerator.Generate(10);
+        var replacementRecoveryEntities = replacementRecoveryCodes
+            .Select(code => AdminRecoveryCode.Create(account.Id, recoveryCodeGenerator.Hash(code), now))
+            .ToArray();
         var outcome = await identityTransaction.ExecuteAsync(
             async ct =>
             {
@@ -80,8 +84,13 @@ public sealed class AdminSignInService(
                 await auditRepository.AppendAsync(
                     SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", account.Id, null, "success", "admin"),
                     ct);
+                await recoveryCodeRepository.RevokeAllUnconsumedAsync(account.Id, now, ct);
+                await recoveryCodeRepository.AddRangeAsync(replacementRecoveryEntities, ct);
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.recovery_codes.rotated", account.Id, null, "success", "admin"),
+                    ct);
                 var session = await sessionService.CreateAsync(account.Id, deviceLabel, ct);
-                return new RecoverySignInOutcome(true, session);
+                return new RecoverySignInOutcome(true, session, replacementRecoveryCodes);
             },
             result => result.CodeConsumed && result.Session is not null,
             cancellationToken);
@@ -92,11 +101,12 @@ public sealed class AdminSignInService(
         if (outcome.Session is null)
             return await RejectAsync(account.Id, now, "admin.sign_in.failed", cancellationToken);
 
-        return outcome.Session;
+        return outcome.Session with { RecoveryCodes = outcome.RecoveryCodes };
     }
 
     private sealed record TotpSignInOutcome(bool StepConsumed, CreatedAdminSession? Session);
-    private sealed record RecoverySignInOutcome(bool CodeConsumed, CreatedAdminSession? Session);
+    private sealed record RecoverySignInOutcome(
+        bool CodeConsumed, CreatedAdminSession? Session, IReadOnlyList<string> RecoveryCodes);
 
     private Task<AdminAccount?> FindAccountAsync(string username, CancellationToken cancellationToken)
     {
