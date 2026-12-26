@@ -44,6 +44,24 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
                account.Status == AdminAccountStatus.Active
          select session.Id).AnyAsync(cancellationToken);
 
+    public Task<bool> HasPermissionForActiveSessionAsync(
+        Guid adminAccountId, Guid sessionId, string permissionCode, DateTimeOffset now,
+        TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+        (from session in dbContext.AdminSessions
+         join account in dbContext.AdminAccounts on session.AdminAccountId equals account.Id
+         join assignment in dbContext.AdminAccountRoles on account.Id equals assignment.AdminAccountId
+         join grant in dbContext.AdminRolePermissions on assignment.RoleId equals grant.RoleId
+         where session.Id == sessionId &&
+               session.AdminAccountId == adminAccountId &&
+               session.RevokedAt == null &&
+               session.RefreshTokenExpiresAt > now &&
+               session.LastActivityAt > now - inactivityLimit &&
+               account.Status == AdminAccountStatus.Active &&
+               assignment.RevokedAt == null &&
+               grant.RevokedAt == null &&
+               (grant.PermissionCode == "*" || grant.PermissionCode == permissionCode)
+         select grant.Id).AnyAsync(cancellationToken);
+
     public async Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(
         Guid adminAccountId, CancellationToken cancellationToken)
     {

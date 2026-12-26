@@ -204,6 +204,47 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.Null(unlocked.LockedOutUntil);
             }
 
+            // Authorization must evaluate the active session and the current role grant
+            // in one SQL query, so a revocation cannot slip between two independent reads.
+            var authorizationNow = now.AddSeconds(1);
+            var authorizationSession = AdminSession.Create(
+                account.Id, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
+                authorizationNow, authorizationNow.AddDays(30), "sqlserver-authorization");
+            var authorizationRole = AdminRole.Create(
+                $"sqlrole-{Guid.NewGuid():N}", "SQL Server authorization test role", false, authorizationNow);
+            var authorizationAssignment = AdminAccountRole.Assign(
+                account.Id, authorizationRole.Id, authorizationNow, null);
+            var authorizationGrant = AdminRolePermission.Grant(
+                authorizationRole.Id, "courses.publish", authorizationNow);
+            await using (var seedAuthorization = new EduPlatformDbContext(options))
+            {
+                seedAuthorization.AdminSessions.Add(authorizationSession);
+                seedAuthorization.AdminRoles.Add(authorizationRole);
+                seedAuthorization.AdminAccountRoles.Add(authorizationAssignment);
+                seedAuthorization.AdminRolePermissions.Add(authorizationGrant);
+                await seedAuthorization.SaveChangesAsync();
+            }
+
+            await using (var authorizationContext = new EduPlatformDbContext(options))
+            {
+                var authorizationRepository = new AdminAuthorizationRepository(authorizationContext);
+                Assert.True(await authorizationRepository.HasPermissionForActiveSessionAsync(
+                    account.Id, authorizationSession.Id, "courses.publish", authorizationNow,
+                    TimeSpan.FromDays(30), CancellationToken.None));
+                Assert.False(await authorizationRepository.HasPermissionForActiveSessionAsync(
+                    account.Id, authorizationSession.Id, "courses.delete", authorizationNow,
+                    TimeSpan.FromDays(30), CancellationToken.None));
+
+                var persistedGrant = await authorizationContext.AdminRolePermissions
+                    .SingleAsync(x => x.Id == authorizationGrant.Id);
+                persistedGrant.Revoke(authorizationNow.AddSeconds(1));
+                await authorizationContext.SaveChangesAsync();
+
+                Assert.False(await authorizationRepository.HasPermissionForActiveSessionAsync(
+                    account.Id, authorizationSession.Id, "courses.publish", authorizationNow.AddSeconds(2),
+                    TimeSpan.FromDays(30), CancellationToken.None));
+            }
+
             // SQL Server rowversion must reject a second concurrent MFA activation
             // based on the same pending account snapshot.
             var concurrentMfaNow = DateTimeOffset.UtcNow;

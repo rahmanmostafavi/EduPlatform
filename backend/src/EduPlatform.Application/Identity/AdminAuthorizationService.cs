@@ -12,6 +12,17 @@ public sealed class AdminAuthorizationService(IAdminAuthorizationRepository repo
                 TimeSpan.FromDays(30), cancellationToken)
             : Task.FromResult(false);
 
+    public Task<bool> HasPermissionForActiveSessionAsync(
+        Guid adminAccountId, Guid sessionId, string permissionCode, CancellationToken cancellationToken)
+    {
+        if (adminAccountId == Guid.Empty || sessionId == Guid.Empty || string.IsNullOrWhiteSpace(permissionCode))
+            return Task.FromResult(false);
+
+        return repository.HasPermissionForActiveSessionAsync(
+            adminAccountId, sessionId, permissionCode.Trim().ToLowerInvariant(),
+            timeProvider?.GetUtcNow() ?? DateTimeOffset.UtcNow, TimeSpan.FromDays(30), cancellationToken);
+    }
+
     public async Task<bool> HasPermissionAsync(Guid adminAccountId, string permissionCode, CancellationToken cancellationToken)
     {
         if (adminAccountId == Guid.Empty || string.IsNullOrWhiteSpace(permissionCode)) return false;

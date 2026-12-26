@@ -25,10 +25,8 @@ public sealed class AdminPermissionAuthorizationHandler(AdminAuthorizationServic
         var cancellationToken = context.Resource is HttpContext httpContext
             ? httpContext.RequestAborted
             : CancellationToken.None;
-        if (!await authorizationService.IsSessionActiveAsync(adminAccountId, sessionId, cancellationToken))
-            return;
-
-        if (await authorizationService.HasPermissionAsync(adminAccountId, requirement.PermissionCode, cancellationToken))
+        if (await authorizationService.HasPermissionForActiveSessionAsync(
+                adminAccountId, sessionId, requirement.PermissionCode, cancellationToken))
             context.Succeed(requirement);
     }
 }

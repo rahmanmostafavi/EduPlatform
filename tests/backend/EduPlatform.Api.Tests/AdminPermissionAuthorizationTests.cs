@@ -52,7 +52,8 @@ public sealed class AdminPermissionAuthorizationTests
 
         Assert.False(context.HasSucceeded);
         Assert.Equal(0, repository.Calls);
-        Assert.Equal(1, repository.SessionChecks);
+        Assert.Equal(0, repository.SessionChecks);
+        Assert.Equal(1, repository.CombinedChecks);
     }
 
     [Fact]
@@ -165,6 +166,7 @@ public sealed class AdminPermissionAuthorizationTests
     {
         public int Calls { get; private set; }
         public int SessionChecks { get; private set; }
+        public int CombinedChecks { get; private set; }
         public bool SessionActive { get; init; } = true;
         public CancellationToken LastCancellationToken { get; private set; }
 
@@ -183,6 +185,17 @@ public sealed class AdminPermissionAuthorizationTests
             SessionChecks++;
             LastCancellationToken = cancellationToken;
             return Task.FromResult(SessionActive);
+        }
+
+        public Task<bool> HasPermissionForActiveSessionAsync(
+            Guid adminAccountId, Guid sessionId, string permissionCode, DateTimeOffset now,
+            TimeSpan inactivityLimit, CancellationToken cancellationToken)
+        {
+            CombinedChecks++;
+            LastCancellationToken = cancellationToken;
+            return Task.FromResult(SessionActive &&
+                (permissions.Contains("*", StringComparer.Ordinal) ||
+                 permissions.Contains(permissionCode, StringComparer.Ordinal)));
         }
     }
 }
