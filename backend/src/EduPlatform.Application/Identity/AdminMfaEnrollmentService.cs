@@ -43,7 +43,8 @@ public sealed class AdminMfaEnrollmentService(
 
         var now = timeProvider.GetUtcNow();
         var secret = totpService.UnprotectSecret(account.TotpSecretEncrypted);
-        if (!totpService.VerifyCode(secret, verificationCode, now))
+        var acceptedTimeStep = totpService.FindMatchingTimeStep(secret, verificationCode, now);
+        if (acceptedTimeStep is null)
             throw new InvalidOperationException("The TOTP verification code is invalid.");
 
         var recoveryCodes = recoveryCodeGenerator.Generate(10);
@@ -54,7 +55,7 @@ public sealed class AdminMfaEnrollmentService(
         return await identityTransaction.ExecuteAsync(
             async ct =>
             {
-                account.EnableTotp(now);
+                account.EnableTotp(now, acceptedTimeStep.Value);
                 await recoveryCodeRepository.AddRangeAsync(entities, ct);
                 await accountRepository.SaveChangesAsync(ct);
                 await auditRepository.AppendAsync(
