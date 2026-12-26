@@ -61,6 +61,43 @@ public sealed class AdminSignInServiceTests
     }
 
     [Fact]
+    public async Task TotpStepIsRolledBackWhenSessionCreationFails()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions { AllowCreate = false };
+        var (service, accountRepository) = CreateService(account, sessions, new FakeRecoveryCodes());
+
+        var failed = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
+        sessions.AllowCreate = true;
+        var retried = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
+
+        Assert.Null(failed);
+        Assert.NotNull(retried);
+        Assert.Equal(2, accountRepository.TotpConsumeCalls);
+        Assert.Equal(2, sessions.CreateCalls);
+    }
+
+    [Fact]
+    public async Task RecoveryCodeIsRolledBackWhenSessionCreationFails()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions { AllowCreate = false };
+        var recoveryCodes = new FakeRecoveryCodes();
+        var (service, _) = CreateService(account, sessions, recoveryCodes);
+
+        var failed = await service.SignInWithRecoveryCodeAsync(
+            "admin", "correct password", "RECOVERY-CODE", null, CancellationToken.None);
+        sessions.AllowCreate = true;
+        var retried = await service.SignInWithRecoveryCodeAsync(
+            "admin", "correct password", "RECOVERY-CODE", null, CancellationToken.None);
+
+        Assert.Null(failed);
+        Assert.NotNull(retried);
+        Assert.Equal(2, recoveryCodes.ConsumeCalls);
+        Assert.Equal(2, sessions.CreateCalls);
+    }
+
+    [Fact]
     public async Task SuspendedAdministratorCannotSignInEvenWithValidCredentials()
     {
         var account = CreateActiveAdmin();
@@ -86,6 +123,11 @@ public sealed class AdminSignInServiceTests
         AdminAccount account, FakeSessions sessions, FakeRecoveryCodes recoveryCodes)
     {
         var accounts = new FakeAccounts(account);
+        var identityTransaction = new FakeIdentityTransaction(() =>
+        {
+            accounts.Rollback();
+            recoveryCodes.Rollback();
+        });
         var service = new AdminSignInService(
             accounts,
             new FakePasswordHasher(),
@@ -94,7 +136,7 @@ public sealed class AdminSignInServiceTests
             new FakeRecoveryCodeGenerator(),
             new AdminSessionService(accounts, sessions, new FakeAudit(), new FixedTimeProvider(Now)),
             new FakeAudit(),
-            new FakeIdentityTransaction(),
+            identityTransaction,
             new FixedTimeProvider(Now));
         return (service, accounts);
     }
@@ -103,6 +145,9 @@ public sealed class AdminSignInServiceTests
     {
         private long? _lastTotpStep;
         public int TotpConsumeCalls { get; private set; }
+        private long? _committedTotpStep;
+
+        public void Rollback() => _lastTotpStep = _committedTotpStep;
 
         public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken)
         {
@@ -110,6 +155,7 @@ public sealed class AdminSignInServiceTests
             if (adminAccountId != account.Id || (_lastTotpStep is not null && _lastTotpStep >= timeStep))
                 return Task.FromResult(false);
             _lastTotpStep = timeStep;
+            _committedTotpStep = timeStep;
             return Task.FromResult(true);
         }
 
@@ -151,6 +197,9 @@ public sealed class AdminSignInServiceTests
     {
         public int ConsumeCalls { get; private set; }
         private bool _consumed;
+        private bool _committed;
+
+        public void Rollback() => _consumed = _committed;
 
         public Task AddRangeAsync(IReadOnlyCollection<AdminRecoveryCode> recoveryCodes, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -159,6 +208,7 @@ public sealed class AdminSignInServiceTests
             ConsumeCalls++;
             if (_consumed || codeHash != "hash:RECOVERY-CODE") return Task.FromResult(false);
             _consumed = true;
+            _committed = true;
             return Task.FromResult(true);
         }
     }
@@ -166,11 +216,12 @@ public sealed class AdminSignInServiceTests
     private sealed class FakeSessions : IAdminSessionRepository
     {
         public int CreateCalls { get; private set; }
+        public bool AllowCreate { get; set; } = true;
 
         public Task<bool> AddWithinDeviceLimitAsync(AdminSession session, int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
         {
             CreateCalls++;
-            return Task.FromResult(true);
+            return Task.FromResult(AllowCreate);
         }
 
         public Task<AdminSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) => Task.FromResult<AdminSession?>(null);
@@ -180,7 +231,7 @@ public sealed class AdminSignInServiceTests
         public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
-    private sealed class FakeIdentityTransaction : IAdminIdentityTransaction
+    private sealed class FakeIdentityTransaction(Action rollback) : IAdminIdentityTransaction
     {
         public async Task<T> ExecuteAsync<T>(
             Func<CancellationToken, Task<T>> operation,
@@ -188,7 +239,7 @@ public sealed class AdminSignInServiceTests
             CancellationToken cancellationToken)
         {
             var result = await operation(cancellationToken);
-            _ = shouldCommit(result);
+            if (!shouldCommit(result)) rollback();
             return result;
         }
     }
