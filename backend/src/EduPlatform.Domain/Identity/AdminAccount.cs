@@ -82,7 +82,8 @@ public sealed class AdminAccount
     public void ReplaceTotp(DateTimeOffset now, long acceptedTimeStep)
     {
         if (Status != AdminAccountStatus.Active || string.IsNullOrWhiteSpace(TotpSecretEncrypted) ||
-            string.IsNullOrWhiteSpace(TotpReplacementSecretEncrypted) || TotpReplacementExpiresAt <= now)
+            string.IsNullOrWhiteSpace(TotpReplacementSecretEncrypted) ||
+            TotpReplacementExpiresAt is not DateTimeOffset expiresAt || expiresAt <= now)
             throw new InvalidOperationException("A valid pending TOTP replacement is required.");
         if (acceptedTimeStep < 0) throw new ArgumentOutOfRangeException(nameof(acceptedTimeStep));
         if (LastTotpAcceptedStep is long lastAcceptedStep && acceptedTimeStep <= lastAcceptedStep)
