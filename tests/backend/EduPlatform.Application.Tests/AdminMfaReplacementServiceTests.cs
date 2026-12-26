@@ -108,6 +108,19 @@ public sealed class AdminMfaReplacementServiceTests
     }
 
     [Fact]
+    public async Task NewAuthenticatorProofCannotBeOlderThanCurrentAuthenticatorProof()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "555555", null,
+            "222222", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, fixture.Transaction.Calls);
+    }
+
+    [Fact]
     public async Task NewAuthenticatorCodeCannotMoveAcceptedStepBackwards()
     {
         var fixture = new Fixture();
@@ -242,6 +255,7 @@ public sealed class AdminMfaReplacementServiceTests
         public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now) =>
             (secret == "old-secret" && code == "111111") ? 100 :
             (secret == "old-secret" && code == "333333") ? 99 :
+            (secret == "old-secret" && code == "555555") ? 102 :
             (secret == "new-secret" && code == "222222") ? 101 :
             (secret == "new-secret" && code == "444444") ? 99 : null;
         public bool VerifyCode(string secret, string code, DateTimeOffset now) => FindMatchingTimeStep(secret, code, now) is not null;
