@@ -9,6 +9,38 @@ public sealed class AdminMfaReplacementServiceTests
     private static readonly DateTimeOffset Now = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public async Task BeginPersistsEncryptedPendingSecretAndExpiryInsideTransaction()
+    {
+        var fixture = new Fixture();
+
+        var enrollment = await fixture.Service.BeginAsync(
+            fixture.Account.Id, "valid-password", "EduPlatform", CancellationToken.None);
+
+        Assert.Equal("new-secret", enrollment.Secret);
+        Assert.Contains("new-secret", enrollment.ProvisioningUri);
+        Assert.Equal("protected:new-secret", fixture.Account.TotpReplacementSecretEncrypted);
+        Assert.Equal(Now.AddMinutes(10), fixture.Account.TotpReplacementExpiresAt);
+        Assert.Equal(1, fixture.Accounts.SaveCalls);
+        Assert.Contains("admin.mfa.replacement.started", fixture.Audit.Events);
+        Assert.Equal(1, fixture.Transaction.Commits);
+    }
+
+    [Fact]
+    public async Task ExpiredPendingChallengeCannotReplaceAuthenticator()
+    {
+        var fixture = new Fixture();
+        fixture.Account.SetPendingTotpReplacement("pending-encrypted", Now.AddSeconds(-1), Now.AddMinutes(-1));
+
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, fixture.Transaction.Calls);
+    }
+
+    [Fact]
     public async Task TOTPReplacementRotatesRecoveryCodesRevokesSessionsAndCreatesFreshSessionAtomically()
     {
         var fixture = new Fixture();
@@ -19,6 +51,8 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.NotNull(result);
         Assert.Equal(10, result.RecoveryCodes.Count);
         Assert.Equal("protected:new-secret", fixture.Account.TotpSecretEncrypted);
+        Assert.Null(fixture.Account.TotpReplacementSecretEncrypted);
+        Assert.Null(fixture.Account.TotpReplacementExpiresAt);
         Assert.Equal(101, fixture.Account.LastTotpAcceptedStep);
         Assert.Equal(1, fixture.RecoveryCodes.Revoked);
         Assert.Equal(10, fixture.RecoveryCodes.Added);
@@ -131,13 +165,18 @@ public sealed class AdminMfaReplacementServiceTests
 
     private sealed class FakeAccounts(AdminAccount account) : IAdminAccountRepository
     {
+        public int SaveCalls { get; private set; }
         public Task<AdminAccount?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<AdminAccount?>(id == account.Id ? account : null);
         public Task<AdminAccount?> GetByNormalizedUsernameAsync(string normalizedUsername, CancellationToken cancellationToken) =>
             Task.FromResult<AdminAccount?>(normalizedUsername == account.NormalizedUsername ? account : null);
         public Task<bool> AnyAsync(CancellationToken cancellationToken) => Task.FromResult(true);
         public Task AddAsync(AdminAccount value, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task SaveChangesAsync(CancellationToken cancellationToken)
+        {
+            SaveCalls++;
+            return Task.CompletedTask;
+        }
         public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken) =>
             Task.FromResult(false);
     }
