@@ -88,7 +88,8 @@ public static class AdminIdentityEndpoints
             {
                 return Results.Unauthorized();
             }
-        }).RequireAuthorization().RequireRateLimiting("identity-otp");
+        }).RequireAuthorization($"{AdminPermissionPolicyProvider.PolicyPrefix}admin.security.manage-mfa")
+          .RequireRateLimiting("identity-otp");
 
         group.MapPost("/mfa/replacement/confirm", async Task<IResult> (
             AdminMfaReplacementConfirmRequest request, ClaimsPrincipal user, IServiceProvider services,
@@ -105,7 +106,7 @@ public static class AdminIdentityEndpoints
                 return Results.Forbid();
 
             var result = await replacement.ConfirmAsync(adminId, request.Password, request.CurrentTotpCode,
-                request.RecoveryCode, request.NewTotpSecret, request.NewTotpCode, request.DeviceLabel, cancellationToken);
+                request.RecoveryCode, request.NewTotpCode, request.DeviceLabel, cancellationToken);
             if (result is null) return Results.Unauthorized();
 
             var session = result.Session;
@@ -120,7 +121,8 @@ public static class AdminIdentityEndpoints
                 accessTokenExpiresAt = accessToken.ExpiresAt,
                 recoveryCodes = result.RecoveryCodes
             });
-        }).RequireAuthorization().RequireRateLimiting("identity-otp");
+        }).RequireAuthorization($"{AdminPermissionPolicyProvider.PolicyPrefix}admin.security.manage-mfa")
+          .RequireRateLimiting("identity-otp");
 
         group.MapGet("/me/permissions", async Task<IResult> (
             ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
@@ -184,5 +186,5 @@ public static class AdminIdentityEndpoints
     public sealed record AdminMfaReplacementBeginRequest(string Password);
     public sealed record AdminMfaReplacementConfirmRequest(
         string Password, string? CurrentTotpCode, string? RecoveryCode,
-        string NewTotpSecret, string NewTotpCode, string? DeviceLabel);
+        string NewTotpCode, string? DeviceLabel);
 }
