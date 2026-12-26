@@ -65,6 +65,18 @@ public sealed class AdminAccount
         UpdatedAt = now;
     }
 
+    public void ReplaceTotp(string encryptedSecret, DateTimeOffset now, long acceptedTimeStep)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(encryptedSecret);
+        if (Status != AdminAccountStatus.Active || string.IsNullOrWhiteSpace(TotpSecretEncrypted))
+            throw new InvalidOperationException("Only an active administrator with enrolled TOTP can replace the authenticator.");
+        if (acceptedTimeStep < 0) throw new ArgumentOutOfRangeException(nameof(acceptedTimeStep));
+        TotpSecretEncrypted = encryptedSecret;
+        TotpEnabledAt = now;
+        LastTotpAcceptedStep = acceptedTimeStep;
+        UpdatedAt = now;
+    }
+
     public void Suspend(DateTimeOffset now)
     {
         if (Status == AdminAccountStatus.Disabled)

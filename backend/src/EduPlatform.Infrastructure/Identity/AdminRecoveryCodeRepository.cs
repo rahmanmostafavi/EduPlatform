@@ -17,4 +17,9 @@ public sealed class AdminRecoveryCodeRepository(EduPlatformDbContext dbContext) 
             .ExecuteUpdateAsync(update => update.SetProperty(x => x.ConsumedAt, consumedAt), cancellationToken);
         return affected == 1;
     }
+
+    public Task<int> RevokeAllUnconsumedAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken) =>
+        dbContext.AdminRecoveryCodes
+            .Where(x => x.AdminAccountId == adminAccountId && x.ConsumedAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(x => x.ConsumedAt, revokedAt), cancellationToken);
 }

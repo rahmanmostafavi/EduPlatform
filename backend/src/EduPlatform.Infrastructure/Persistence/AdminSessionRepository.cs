@@ -47,6 +47,11 @@ public sealed class AdminSessionRepository(EduPlatformDbContext dbContext) : IAd
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public Task<int> RevokeAllActiveAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken) =>
+        dbContext.AdminSessions
+            .Where(x => x.AdminAccountId == adminAccountId && x.RevokedAt == null)
+            .ExecuteUpdateAsync(update => update.SetProperty(x => x.RevokedAt, revokedAt), cancellationToken);
+
     public async Task<bool> RotateWithHistoryAsync(AdminSession session, ConsumedAdminRefreshToken consumedToken, CancellationToken cancellationToken)
     {
         dbContext.ConsumedAdminRefreshTokens.Add(consumedToken);

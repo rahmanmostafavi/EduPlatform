@@ -22,6 +22,9 @@ public sealed class AdminSessionService(
             result => result is not null,
             cancellationToken);
 
+    public Task<int> RevokeAllActiveAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken) =>
+        sessionRepository.RevokeAllActiveAsync(adminAccountId, revokedAt, cancellationToken);
+
     private async Task<CreatedAdminSession?> CreateCoreAsync(
         Guid adminAccountId, string? deviceLabel, CancellationToken cancellationToken)
     {

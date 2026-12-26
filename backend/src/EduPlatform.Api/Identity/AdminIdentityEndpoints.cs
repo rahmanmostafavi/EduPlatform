@@ -63,14 +63,67 @@ public static class AdminIdentityEndpoints
             return revoked ? Results.NoContent() : Results.Unauthorized();
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
+        group.MapPost("/mfa/replacement/begin", async Task<IResult> (
+            AdminMfaReplacementBeginRequest request, ClaimsPrincipal user, IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
+                return Results.Forbid();
+            var authorization = services.GetService<AdminAuthorizationService>();
+            var replacement = services.GetService<AdminMfaReplacementService>();
+            if (authorization is null || replacement is null)
+                return Results.Problem(title: "Administrator MFA replacement is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!await authorization.IsSessionActiveAsync(adminId, sessionId, cancellationToken))
+                return Results.Forbid();
+
+            try
+            {
+                var enrollment = await replacement.BeginAsync(adminId, request.Password, "EduPlatform", cancellationToken);
+                return Results.Ok(enrollment);
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.Unauthorized();
+            }
+        }).RequireAuthorization().RequireRateLimiting("identity-otp");
+
+        group.MapPost("/mfa/replacement/confirm", async Task<IResult> (
+            AdminMfaReplacementConfirmRequest request, ClaimsPrincipal user, IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
+                return Results.Forbid();
+            var authorization = services.GetService<AdminAuthorizationService>();
+            var replacement = services.GetService<AdminMfaReplacementService>();
+            if (authorization is null || replacement is null || services.GetService<AccessTokenIssuer>() is null)
+                return Results.Problem(title: "Administrator MFA replacement or token signing is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!await authorization.IsSessionActiveAsync(adminId, sessionId, cancellationToken))
+                return Results.Forbid();
+
+            var result = await replacement.ConfirmAsync(adminId, request.Password, request.CurrentTotpCode,
+                request.RecoveryCode, request.NewTotpSecret, request.NewTotpCode, request.DeviceLabel, cancellationToken);
+            if (result is null) return Results.Unauthorized();
+
+            var session = result.Session;
+            var accessToken = services.GetRequiredService<AccessTokenIssuer>().IssueAdmin(
+                session.AdminAccountId, session.SessionId);
+            return Results.Ok(new
+            {
+                sessionId = session.SessionId,
+                refreshToken = session.RefreshToken,
+                refreshTokenExpiresAt = session.ExpiresAt,
+                accessToken = accessToken.Token,
+                accessTokenExpiresAt = accessToken.ExpiresAt,
+                recoveryCodes = result.RecoveryCodes
+            });
+        }).RequireAuthorization().RequireRateLimiting("identity-otp");
+
         group.MapGet("/me/permissions", async Task<IResult> (
             ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
         {
-            if (!string.Equals(user.FindFirstValue("account_type"), "admin", StringComparison.Ordinal))
-                return Results.Forbid();
-            if (!Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub"), out var adminId))
-                return Results.Forbid();
-            if (!Guid.TryParse(user.FindFirstValue("sid"), out var sessionId))
+            if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
                 return Results.Forbid();
             if (services.GetService<AdminAuthorizationService>() is not { } authorizationService)
                 return Results.Problem(title: "Administrator authorization storage is not configured.",
@@ -83,6 +136,15 @@ public static class AdminIdentityEndpoints
         }).RequireAuthorization();
 
         return endpoints;
+    }
+
+    private static bool TryGetAdminIdentity(ClaimsPrincipal user, out Guid adminId, out Guid sessionId)
+    {
+        adminId = Guid.Empty;
+        sessionId = Guid.Empty;
+        return string.Equals(user.FindFirstValue("account_type"), "admin", StringComparison.Ordinal) &&
+               Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub"), out adminId) &&
+               Guid.TryParse(user.FindFirstValue("sid"), out sessionId);
     }
 
     private static IResult CreateTokenResponse(
@@ -104,4 +166,8 @@ public static class AdminIdentityEndpoints
     public sealed record AdminRecoverySignInRequest(string Username, string Password, string RecoveryCode, string? DeviceLabel);
     public sealed record AdminRefreshSessionRequest(string RefreshToken);
     public sealed record AdminLogoutSessionRequest(string RefreshToken);
+    public sealed record AdminMfaReplacementBeginRequest(string Password);
+    public sealed record AdminMfaReplacementConfirmRequest(
+        string Password, string? CurrentTotpCode, string? RecoveryCode,
+        string NewTotpSecret, string NewTotpCode, string? DeviceLabel);
 }

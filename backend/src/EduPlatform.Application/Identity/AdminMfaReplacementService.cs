@@ -1,0 +1,115 @@
+using EduPlatform.Domain.Identity;
+
+namespace EduPlatform.Application.Identity;
+
+/// <summary>Replaces an administrator authenticator only after password and existing-factor proof.</summary>
+public sealed class AdminMfaReplacementService(
+    IAdminAccountRepository accountRepository,
+    IAdminPasswordHasher passwordHasher,
+    IAdminTotpService totpService,
+    IAdminRecoveryCodeRepository recoveryCodeRepository,
+    IAdminRecoveryCodeGenerator recoveryCodeGenerator,
+    IAdminSessionRepository sessionRepository,
+    AdminSessionService sessionService,
+    ISecurityAuditRepository auditRepository,
+    IAdminIdentityTransaction identityTransaction,
+    TimeProvider timeProvider)
+{
+    public async Task<AdminTotpEnrollment> BeginAsync(
+        Guid adminAccountId, string password, string issuer, CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
+        if (account is null || account.Status != AdminAccountStatus.Active ||
+            !passwordHasher.Verify(password ?? string.Empty, account.PasswordHash))
+            throw new InvalidOperationException("Administrator re-authentication failed.");
+
+        var secret = totpService.GenerateSecret();
+        await auditRepository.AppendAsync(
+            SecurityAuditEvent.Create(timeProvider.GetUtcNow(), "admin.mfa.replacement.started",
+                adminAccountId, null, "success", "admin"), cancellationToken);
+        return new AdminTotpEnrollment(secret, totpService.CreateProvisioningUri(issuer, account.Username, secret));
+    }
+
+    public async Task<AdminMfaReplacementResult?> ConfirmAsync(
+        Guid adminAccountId,
+        string password,
+        string? currentTotpCode,
+        string? recoveryCode,
+        string newTotpSecret,
+        string newTotpCode,
+        string? deviceLabel,
+        CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
+        if (account is null || account.Status != AdminAccountStatus.Active ||
+            string.IsNullOrWhiteSpace(account.TotpSecretEncrypted) ||
+            !passwordHasher.Verify(password ?? string.Empty, account.PasswordHash))
+            return null;
+
+        var hasTotpProof = !string.IsNullOrWhiteSpace(currentTotpCode);
+        var hasRecoveryProof = !string.IsNullOrWhiteSpace(recoveryCode);
+        if (hasTotpProof == hasRecoveryProof) return null;
+
+        var now = timeProvider.GetUtcNow();
+        long? acceptedNewStep;
+        try
+        {
+            acceptedNewStep = totpService.FindMatchingTimeStep(newTotpSecret, newTotpCode, now);
+        }
+        catch (FormatException) { return null; }
+        catch (System.Security.Cryptography.CryptographicException) { return null; }
+        if (acceptedNewStep is null) return null;
+
+        long? acceptedCurrentStep = null;
+        if (hasTotpProof)
+        {
+            try
+            {
+                var oldSecret = totpService.UnprotectSecret(account.TotpSecretEncrypted);
+                acceptedCurrentStep = totpService.FindMatchingTimeStep(oldSecret, currentTotpCode!, now);
+            }
+            catch (FormatException) { return null; }
+            catch (System.Security.Cryptography.CryptographicException) { return null; }
+            if (acceptedCurrentStep is null) return null;
+        }
+
+        string encryptedNewSecret;
+        try { encryptedNewSecret = totpService.ProtectSecret(newTotpSecret); }
+        catch (System.Security.Cryptography.CryptographicException) { return null; }
+
+        var newRecoveryCodes = recoveryCodeGenerator.Generate(10);
+        var recoveryEntities = newRecoveryCodes
+            .Select(code => AdminRecoveryCode.Create(adminAccountId, recoveryCodeGenerator.Hash(code), now))
+            .ToArray();
+
+        var created = await identityTransaction.ExecuteAsync(
+            async ct =>
+            {
+                if (hasRecoveryProof)
+                {
+                    var hash = recoveryCodeGenerator.Hash(recoveryCode!);
+                    if (!await recoveryCodeRepository.TryConsumeAsync(adminAccountId, hash, now, ct))
+                        return null;
+                }
+
+                account.ReplaceTotp(encryptedNewSecret, now, acceptedNewStep.Value);
+                await accountRepository.SaveChangesAsync(ct);
+                await recoveryCodeRepository.RevokeAllUnconsumedAsync(adminAccountId, now, ct);
+                await recoveryCodeRepository.AddRangeAsync(recoveryEntities, ct);
+                await sessionRepository.RevokeAllActiveAsync(adminAccountId, now, ct);
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.mfa.replaced", adminAccountId, null, "success", "admin"), ct);
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.recovery_codes.rotated", adminAccountId, null, "success", "admin"), ct);
+                return await sessionService.CreateAsync(adminAccountId, deviceLabel, ct);
+            },
+            result => result is not null,
+            cancellationToken);
+
+        return created is null ? null : new AdminMfaReplacementResult(created, newRecoveryCodes);
+    }
+}
+
+public sealed record AdminMfaReplacementResult(
+    CreatedAdminSession Session,
+    IReadOnlyList<string> RecoveryCodes);

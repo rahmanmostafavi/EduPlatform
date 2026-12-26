@@ -65,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<AdminMfaEnrollmentService>();
         services.AddScoped<AdminSessionService>();
         services.AddScoped<AdminSignInService>();
+        services.AddScoped<AdminMfaReplacementService>();
 
         return services;
     }
