@@ -11,6 +11,7 @@ public sealed class AdminSignInService(
     IAdminRecoveryCodeGenerator recoveryCodeGenerator,
     AdminSessionService sessionService,
     ISecurityAuditRepository auditRepository,
+    IAdminIdentityTransaction identityTransaction,
     TimeProvider timeProvider)
 {
     // Precomputed PBKDF2 hash keeps the unknown-user path to one password verification.
@@ -58,14 +59,31 @@ public sealed class AdminSignInService(
         var codeHash = recoveryCodeGenerator.Hash(string.IsNullOrWhiteSpace(recoveryCode)
             ? "invalid-recovery-code"
             : recoveryCode);
-        if (!await recoveryCodeRepository.TryConsumeAsync(account.Id, codeHash, now, cancellationToken))
+        var outcome = await identityTransaction.ExecuteAsync(
+            async ct =>
+            {
+                if (!await recoveryCodeRepository.TryConsumeAsync(account.Id, codeHash, now, ct))
+                    return new RecoverySignInOutcome(false, null);
+
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", account.Id, null, "success", "admin"),
+                    ct);
+                var session = await sessionService.CreateAsync(account.Id, deviceLabel, ct);
+                return new RecoverySignInOutcome(true, session);
+            },
+            result => result.CodeConsumed && result.Session is not null,
+            cancellationToken);
+
+        if (!outcome.CodeConsumed)
             return await RejectAsync(account.Id, now, "admin.recovery_sign_in.failed", cancellationToken);
 
-        await auditRepository.AppendAsync(
-            SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", account.Id, null, "success", "admin"),
-            cancellationToken);
-        return await CreateSessionAsync(account.Id, deviceLabel, now, cancellationToken);
+        if (outcome.Session is null)
+            return await RejectAsync(account.Id, now, "admin.sign_in.failed", cancellationToken);
+
+        return outcome.Session;
     }
+
+    private sealed record RecoverySignInOutcome(bool CodeConsumed, CreatedAdminSession? Session);
 
     private Task<AdminAccount?> FindAccountAsync(string username, CancellationToken cancellationToken)
     {
