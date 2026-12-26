@@ -79,7 +79,7 @@ public sealed class AdminSignInService(
             async ct =>
             {
                 if (!await recoveryCodeRepository.TryConsumeAsync(account.Id, codeHash, now, ct))
-                    return new RecoverySignInOutcome(false, null);
+                    return new RecoverySignInOutcome(false, null, Array.Empty<string>());
 
                 await auditRepository.AppendAsync(
                     SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", account.Id, null, "success", "admin"),
