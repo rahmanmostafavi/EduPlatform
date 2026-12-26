@@ -333,11 +333,7 @@ public sealed class AdminSqlServerMigrationTests
                                 x.EventType == "admin.session.created").ToListAsync());
             }
 
-            await using (var cleanup = new EduPlatformDbContext(options))
-            {
-                await cleanup.Database.ExecuteSqlRawAsync(
-                    "DROP TRIGGER [identity].[TR_TestRejectAdminSessionAudit]");
-            }
+
         }
         finally
         {
