@@ -110,12 +110,14 @@ public sealed class AdminSessionServiceTests
         var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
         Assert.NotNull(created);
 
+        var commitsBeforeFailure = transaction.CommitCount;
+        var rollbacksBeforeFailure = transaction.RollbackCount;
         audit.ThrowOnAppend = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.RotateAsync(created!.RefreshToken, CancellationToken.None));
 
-        Assert.Equal(1, transaction.RollbackCount);
-        Assert.Equal(0, transaction.CommitCount);
+        Assert.Equal(rollbacksBeforeFailure + 1, transaction.RollbackCount);
+        Assert.Equal(commitsBeforeFailure, transaction.CommitCount);
     }
 
     [Fact]
@@ -129,12 +131,14 @@ public sealed class AdminSessionServiceTests
         var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
         Assert.NotNull(created);
 
+        var commitsBeforeFailure = transaction.CommitCount;
+        var rollbacksBeforeFailure = transaction.RollbackCount;
         audit.ThrowOnAppend = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.RevokeByRefreshTokenAsync(created!.RefreshToken, CancellationToken.None));
 
-        Assert.Equal(1, transaction.RollbackCount);
-        Assert.Equal(0, transaction.CommitCount);
+        Assert.Equal(rollbacksBeforeFailure + 1, transaction.RollbackCount);
+        Assert.Equal(commitsBeforeFailure, transaction.CommitCount);
     }
 
     private static AdminSessionService CreateService(
