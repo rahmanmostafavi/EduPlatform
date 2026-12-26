@@ -1,6 +1,7 @@
 using System.Data;
 using EduPlatform.Application.Identity;
 using EduPlatform.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Infrastructure.Identity;
 
