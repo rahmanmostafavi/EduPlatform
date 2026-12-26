@@ -429,6 +429,75 @@ public sealed class AdminSqlServerMigrationTests
             }
 
             var validTotpCode = CreateTotpCode(totpSecret, totpSignInNow);
+            var expectedTotpStep = totpSignInNow.ToUnixTimeSeconds() / 30;
+
+            // If session creation audit fails, the accepted TOTP step must roll back
+            // with the session insert so the same code can be retried safely.
+            await using (var createTotpFailureTrigger = new EduPlatformDbContext(options))
+            {
+                await createTotpFailureTrigger.Database.ExecuteSqlRawAsync("""
+                    CREATE OR ALTER TRIGGER [identity].[TR_TestRejectAdminTotpSessionAudit]
+                    ON [identity].[SecurityAuditEvents]
+                    AFTER INSERT
+                    AS
+                    BEGIN
+                        IF EXISTS (
+                            SELECT 1 FROM inserted
+                            WHERE [EventType] = 'admin.session.created'
+                        )
+                        BEGIN
+                            THROW 51001, 'Injected TOTP sign-in audit failure for integration test.', 1;
+                        END
+                    END
+                    """);
+            }
+
+            await using (var failedTotpSignInContext = new EduPlatformDbContext(options))
+            {
+                var accountRepository = new AdminAccountRepository(failedTotpSignInContext);
+                var sessionService = new AdminSessionService(
+                    accountRepository,
+                    new AdminSessionRepository(failedTotpSignInContext),
+                    new SecurityAuditRepository(failedTotpSignInContext),
+                    new AdminIdentityTransaction(failedTotpSignInContext),
+                    new FixedTimeProvider(totpSignInNow));
+                var signInService = new AdminSignInService(
+                    accountRepository,
+                    passwordHasher,
+                    totpService,
+                    new AdminRecoveryCodeRepository(failedTotpSignInContext),
+                    recoveryCodeGenerator,
+                    sessionService,
+                    new SecurityAuditRepository(failedTotpSignInContext),
+                    new AdminIdentityTransaction(failedTotpSignInContext),
+                    new FixedTimeProvider(totpSignInNow));
+
+                var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    signInService.SignInAsync(
+                        totpAccount.Username, totpSignInPassword, validTotpCode, "sqlserver-totp-failed-signin",
+                        CancellationToken.None));
+                Assert.IsType<SqlException>(exception.InnerException);
+                Assert.Equal(51001, ((SqlException)exception.InnerException!).Number);
+            }
+
+            await using (var removeTotpFailureTrigger = new EduPlatformDbContext(options))
+            {
+                await removeTotpFailureTrigger.Database.ExecuteSqlRawAsync(
+                    "DROP TRIGGER [identity].[TR_TestRejectAdminTotpSessionAudit]");
+            }
+
+            await using (var verifyFailedTotpSignIn = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verifyFailedTotpSignIn.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
+                Assert.Null(persistedAccount.LastTotpAcceptedStep);
+                Assert.False(await verifyFailedTotpSignIn.AdminSessions
+                    .AnyAsync(x => x.AdminAccountId == totpAccount.Id));
+                Assert.False(await verifyFailedTotpSignIn.SecurityAuditEvents
+                    .AnyAsync(x => x.AccountId == totpAccount.Id &&
+                                   x.EventType == "admin.session.created"));
+            }
+
+            // Retry the exact same TOTP code after the failed transaction.
             await using (var totpSignInContext = new EduPlatformDbContext(options))
             {
                 var accountRepository = new AdminAccountRepository(totpSignInContext);
@@ -458,7 +527,7 @@ public sealed class AdminSqlServerMigrationTests
             await using (var verifyTotpSignIn = new EduPlatformDbContext(options))
             {
                 var persistedAccount = await verifyTotpSignIn.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
-                Assert.Equal(totpSignInNow.ToUnixTimeSeconds() / 30, persistedAccount.LastTotpAcceptedStep);
+                Assert.Equal(expectedTotpStep, persistedAccount.LastTotpAcceptedStep);
                 Assert.Single(await verifyTotpSignIn.AdminSessions
                     .Where(x => x.AdminAccountId == totpAccount.Id).ToListAsync());
                 Assert.Single(await verifyTotpSignIn.SecurityAuditEvents
