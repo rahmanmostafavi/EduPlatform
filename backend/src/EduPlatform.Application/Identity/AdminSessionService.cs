@@ -16,7 +16,14 @@ public sealed class AdminSessionService(
     private static readonly TimeSpan InactivityLimit = TimeSpan.FromDays(30);
     private const int MaximumActiveSessions = 3;
 
-    public async Task<CreatedAdminSession?> CreateAsync(Guid adminAccountId, string? deviceLabel, CancellationToken cancellationToken)
+    public Task<CreatedAdminSession?> CreateAsync(Guid adminAccountId, string? deviceLabel, CancellationToken cancellationToken) =>
+        identityTransaction.ExecuteAsync(
+            ct => CreateCoreAsync(adminAccountId, deviceLabel, ct),
+            result => result is not null,
+            cancellationToken);
+
+    private async Task<CreatedAdminSession?> CreateCoreAsync(
+        Guid adminAccountId, string? deviceLabel, CancellationToken cancellationToken)
     {
         var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
         if (account is null || account.Status != AdminAccountStatus.Active) return null;
