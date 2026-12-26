@@ -51,6 +51,12 @@ public sealed class AdminSignInService(
 
                 await accountRepository.ClearFailedSignInAttemptsAsync(account.Id, now, ct);
                 var session = await sessionService.CreateAsync(account.Id, deviceLabel, ct);
+                if (session is not null)
+                {
+                    await auditRepository.AppendAsync(
+                        SecurityAuditEvent.Create(now, "admin.sign_in.success", account.Id, session.SessionId, "success", "admin"),
+                        ct);
+                }
                 return new TotpSignInOutcome(true, session);
             },
             result => result.StepConsumed && result.Session is not null,

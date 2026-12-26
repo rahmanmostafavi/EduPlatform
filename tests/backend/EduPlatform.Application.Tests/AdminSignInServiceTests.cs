@@ -13,7 +13,7 @@ public sealed class AdminSignInServiceTests
     {
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions();
-        var (service, accountRepository) = CreateService(account, sessions, new FakeRecoveryCodes());
+        var (service, accountRepository, audit) = CreateService(account, sessions, new FakeRecoveryCodes());
 
         var denied = await service.SignInAsync("admin", "wrong password", "123456", null, CancellationToken.None);
         var accepted = await service.SignInAsync("ADMIN", "correct password", "123456", "Windows", CancellationToken.None);
@@ -23,13 +23,14 @@ public sealed class AdminSignInServiceTests
         Assert.Equal(1, sessions.CreateCalls);
         Assert.Equal(account.Id, accepted!.AdminAccountId);
         Assert.Equal(1, accountRepository.TotpConsumeCalls);
+        Assert.Contains(audit.Events, item => item.EventType == "admin.sign_in.success" && item.AccountId == account.Id);
     }
 
     [Fact]
     public async Task FailedPasswordOrTotpAttemptsAreRecordedAgainstKnownAccount()
     {
         var account = CreateActiveAdmin();
-        var (service, accountRepository) = CreateService(account, new FakeSessions(), new FakeRecoveryCodes());
+        var (service, accountRepository, _) = CreateService(account, new FakeSessions(), new FakeRecoveryCodes());
 
         await service.SignInAsync("admin", "wrong password", "123456", null, CancellationToken.None);
         await service.SignInAsync("admin", "correct password", "000000", null, CancellationToken.None);
@@ -42,7 +43,7 @@ public sealed class AdminSignInServiceTests
     {
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions();
-        var (service, accountRepository) = CreateService(account, sessions, new FakeRecoveryCodes());
+        var (service, accountRepository, _) = CreateService(account, sessions, new FakeRecoveryCodes());
 
         var first = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
         var replay = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
@@ -59,7 +60,7 @@ public sealed class AdminSignInServiceTests
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions();
         var recoveryCodes = new FakeRecoveryCodes();
-        var (service, _) = CreateService(account, sessions, recoveryCodes);
+        var (service, _, _) = CreateService(account, sessions, recoveryCodes);
 
         var first = await service.SignInWithRecoveryCodeAsync(
             "admin", "correct password", "RECOVERY-CODE", null, CancellationToken.None);
@@ -80,7 +81,7 @@ public sealed class AdminSignInServiceTests
     {
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions { AllowCreate = false };
-        var (service, accountRepository) = CreateService(account, sessions, new FakeRecoveryCodes());
+        var (service, accountRepository, _) = CreateService(account, sessions, new FakeRecoveryCodes());
 
         var failed = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
         sessions.AllowCreate = true;
@@ -98,7 +99,7 @@ public sealed class AdminSignInServiceTests
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions { AllowCreate = false };
         var recoveryCodes = new FakeRecoveryCodes();
-        var (service, _) = CreateService(account, sessions, recoveryCodes);
+        var (service, _, _) = CreateService(account, sessions, recoveryCodes);
 
         var failed = await service.SignInWithRecoveryCodeAsync(
             "admin", "correct password", "RECOVERY-CODE", null, CancellationToken.None);
@@ -118,7 +119,7 @@ public sealed class AdminSignInServiceTests
         var account = CreateActiveAdmin();
         account.Suspend(Now);
         var sessions = new FakeSessions();
-        var (service, _) = CreateService(account, sessions, new FakeRecoveryCodes());
+        var (service, _, _) = CreateService(account, sessions, new FakeRecoveryCodes());
 
         var result = await service.SignInAsync("admin", "correct password", "123456", null, CancellationToken.None);
 
@@ -138,6 +139,7 @@ public sealed class AdminSignInServiceTests
         AdminAccount account, FakeSessions sessions, FakeRecoveryCodes recoveryCodes)
     {
         var accounts = new FakeAccounts(account);
+        var audit = new FakeAudit();
         var identityTransaction = new FakeIdentityTransaction(() =>
         {
             accounts.BeginTransaction();
@@ -153,11 +155,11 @@ public sealed class AdminSignInServiceTests
             new FakeTotp(),
             recoveryCodes,
             new FakeRecoveryCodeGenerator(),
-            new AdminSessionService(accounts, sessions, new FakeAudit(), identityTransaction, new FixedTimeProvider(Now)),
-            new FakeAudit(),
+            new AdminSessionService(accounts, sessions, audit, identityTransaction, new FixedTimeProvider(Now)),
+            audit,
             identityTransaction,
             new FixedTimeProvider(Now));
-        return (service, accounts);
+        return (service, accounts, audit);
     }
 
     private sealed class FakeAccounts(AdminAccount account) : IAdminAccountRepository
@@ -327,7 +329,12 @@ public sealed class AdminSignInServiceTests
 
     private sealed class FakeAudit : ISecurityAuditRepository
     {
-        public Task AppendAsync(SecurityAuditEvent auditEvent, CancellationToken cancellationToken) => Task.CompletedTask;
+        public List<SecurityAuditEvent> Events { get; } = [];
+        public Task AppendAsync(SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
+        {
+            Events.Add(auditEvent);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
