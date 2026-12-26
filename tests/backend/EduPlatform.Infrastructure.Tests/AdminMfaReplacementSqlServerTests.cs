@@ -21,7 +21,7 @@ public sealed class AdminMfaReplacementSqlServerTests
     {
         public string GenerateSecret() => "new-secret";
         public string ProtectSecret(string secret) => $"protected:{secret}";
-        public string UnprotectSecret(string encryptedSecret) => "old-secret";
+        public string UnprotectSecret(string encryptedSecret) => encryptedSecret == "protected:new-secret" ? "new-secret" : "old-secret";
         public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now) =>
             secret == "new-secret" && code == "222222" ? 101 : null;
         public bool VerifyCode(string secret, string code, DateTimeOffset now) =>
@@ -65,6 +65,7 @@ public sealed class AdminMfaReplacementSqlServerTests
             var account = AdminAccount.Create($"mfareplace-{Guid.NewGuid():N}", passwordHasher.Hash(password), now);
             account.SetPendingTotpSecret("old-encrypted", now);
             account.EnableTotp(now, 100);
+            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now);
             var recoveryEntity = AdminRecoveryCode.Create(account.Id, recoveryGenerator.Hash(recoveryCode), now);
             var refreshHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
             var session = AdminSession.Create(account.Id, refreshHash, now, now.AddDays(30), "sqlserver-test");
@@ -104,7 +105,7 @@ public sealed class AdminMfaReplacementSqlServerTests
 
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacement.ConfirmAsync(account.Id, password, null, recoveryCode,
-                        "new-secret", "222222", "replacement-device", CancellationToken.None));
+                        "222222", "replacement-device", CancellationToken.None));
                 Assert.IsType<SqlException>(exception.InnerException);
                 Assert.Equal(51000, ((SqlException)exception.InnerException!).Number);
             }
@@ -116,6 +117,8 @@ public sealed class AdminMfaReplacementSqlServerTests
                 var persistedSession = await verify.AdminSessions.SingleAsync(x => x.Id == session.Id);
 
                 Assert.Equal("old-encrypted", persistedAccount.TotpSecretEncrypted);
+                Assert.Equal("protected:new-secret", persistedAccount.TotpReplacementSecretEncrypted);
+                Assert.Equal(now.AddMinutes(10), persistedAccount.TotpReplacementExpiresAt);
                 Assert.Null(persistedCode.ConsumedAt);
                 Assert.Equal(1, await verify.AdminRecoveryCodes.CountAsync(x => x.AdminAccountId == account.Id));
                 Assert.Null(persistedSession.RevokedAt);
