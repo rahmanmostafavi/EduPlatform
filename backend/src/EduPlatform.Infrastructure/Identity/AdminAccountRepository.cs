@@ -44,6 +44,15 @@ public sealed class AdminAccountRepository(EduPlatformDbContext dbContext) : IAd
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(x => x.LastTotpAcceptedStep, (long?)timeStep)
                 .SetProperty(x => x.UpdatedAt, acceptedAt), cancellationToken);
-        return affected == 1;
+        if (affected != 1) return false;
+
+        // ExecuteUpdate bypasses EF's change tracker and advances the SQL rowversion.
+        // Refresh any already tracked instance before a later SaveChanges in this transaction.
+        var tracked = dbContext.ChangeTracker.Entries<AdminAccount>()
+            .FirstOrDefault(entry => entry.Entity.Id == adminAccountId);
+        if (tracked is not null)
+            await tracked.ReloadAsync(cancellationToken);
+
+        return true;
     }
 }
