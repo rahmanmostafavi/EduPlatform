@@ -437,7 +437,8 @@ public sealed class AdminSqlServerMigrationTests
             var totpAccount = AdminAccount.Create(
                 $"sqltotp-{Guid.NewGuid():N}", passwordHasher.Hash(totpSignInPassword), totpSignInNow);
             var totpService = new AdminTotpService(totpConfiguration);
-            totpAccount.SetPendingTotpSecret(totpService.ProtectSecret(totpSecret), totpSignInNow);
+            var totpEncryptedSecret = totpService.ProtectSecret(totpSecret);
+            totpAccount.SetPendingTotpSecret(totpEncryptedSecret, totpSignInNow);
             totpAccount.EnableTotp(totpSignInNow);
             await using (var seedTotpSignIn = new EduPlatformDbContext(options))
             {
@@ -615,7 +616,7 @@ public sealed class AdminSqlServerMigrationTests
             await using (var verifyFailedReplacement = new EduPlatformDbContext(options))
             {
                 var persistedAccount = await verifyFailedReplacement.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
-                Assert.Equal(totpService.ProtectSecret(totpSecret), persistedAccount.TotpSecretEncrypted);
+                Assert.Equal(totpEncryptedSecret, persistedAccount.TotpSecretEncrypted);
                 Assert.Equal(replacementEncryptedSecret, persistedAccount.TotpReplacementSecretEncrypted);
                 Assert.Equal(replacementNow.AddMinutes(10), persistedAccount.TotpReplacementExpiresAt);
                 var recovery = await verifyFailedReplacement.AdminRecoveryCodes.SingleAsync(
