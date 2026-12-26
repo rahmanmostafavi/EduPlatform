@@ -98,6 +98,8 @@ public sealed class AdminSqlServerMigrationTests
             {
                 await context.Database.MigrateAsync();
                 var applied = await context.Database.GetAppliedMigrationsAsync();
+                Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", applied);
+                Assert.True(await context.AdminPermissions.AnyAsync(x => x.Code == "admin.security.manage-mfa"));
 
                 var identityTransaction = new AdminIdentityTransaction(context);
                 await identityTransaction.ExecuteAsync(
