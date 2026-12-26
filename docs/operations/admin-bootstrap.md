@@ -4,7 +4,7 @@ This is a controlled, out-of-band operation. There is intentionally no public HT
 
 ## Preconditions
 
-1. Apply all backend SQL Server migrations, including `202612250006_InitialAdminIdentity`, `202612250007_InitialAdminRbac`, `202612250008_InitialSecurityAuditEvents`, and `202612250009_PreventAdminTotpReplay`, to the target database.
+1. Apply all backend SQL Server migrations, including `202612250006_InitialAdminIdentity`, `202612250007_InitialAdminRbac`, `202612250008_InitialSecurityAuditEvents`, `202612250009_PreventAdminTotpReplay`, and `202612260010_AddAdminTotpReplacementChallenge`, to the target database.
 2. Run this command from a trusted operations workstation with a secure terminal.
 3. Supply the database connection string and a deployment-managed TOTP encryption key. The encryption key must be base64 for exactly 32 random bytes.
 
@@ -43,10 +43,10 @@ A second bootstrap attempt after the administrator is active is rejected. Active
 
 ### Self-service MFA replacement
 
-1. An active administrator calls `POST /api/v1/admin-auth/mfa/replacement/begin` with the current password and an active administrator session. The response contains a new TOTP secret and provisioning URI. Add it to the replacement authenticator.
-2. Call `POST /api/v1/admin-auth/mfa/replacement/confirm` with the password, the new TOTP secret and its current code, and exactly one existing-factor proof: the current TOTP code or an unused recovery code.
-3. The server verifies both factors and performs the replacement in one SQL transaction: update the encrypted TOTP secret and accepted time step, invalidate all prior recovery codes, issue 10 new one-time recovery codes, revoke every existing administrator session, create a fresh session, and append audit events.
-4. The response contains the new session tokens and the 10 recovery codes. The codes are shown once; store them in an approved secrets vault or password manager. All prior sessions and recovery codes are invalid after success.
+1. An active administrator with the `admin.security.manage-mfa` permission calls `POST /api/v1/admin-auth/mfa/replacement/begin` with the current password and an active administrator session. The server stores the pending TOTP secret encrypted with a 10-minute expiry. The response contains the plaintext secret and provisioning URI once; add them to the replacement authenticator immediately.
+2. Call `POST /api/v1/admin-auth/mfa/replacement/confirm` with the password, the new authenticator's current TOTP code, and exactly one existing-factor proof: the current TOTP code or an unused recovery code. Do not send the new secret back to the server; confirmation uses the encrypted pending secret stored by the server.
+3. The server verifies the pending challenge and both factors, then performs the replacement in one SQL transaction: activate the pending encrypted TOTP secret and accepted time step, clear the pending challenge, invalidate all prior recovery codes, issue 10 new one-time recovery codes, revoke every existing administrator session, create a fresh session, and append audit events. The pending challenge cannot be confirmed after expiry.
+4. The response contains the new session tokens and the 10 recovery codes. Tokens, provisioning secrets, and recovery codes are returned with `Cache-Control: no-store`; the codes are shown once. Store them in an approved secrets vault or password manager. All prior sessions and recovery codes are invalid after success.
 
 A recovery-code sign-in at `POST /api/v1/admin-auth/sign-in/recovery` also rotates the recovery-code set in the same transaction. The response includes 10 new one-time codes, so an administrator who has lost the authenticator can sign in with a remaining code, receive a fresh set, and use one of those new codes as the existing-factor proof when confirming the replacement authenticator. The consumed code and all previously issued unused codes are invalidated. If session creation or audit persistence fails, the transaction rolls back and the original code remains usable.
 
@@ -58,11 +58,11 @@ Stop privileged administration and escalate to the designated system owner and d
 
 ### Rate limiting deployment limitation
 
-The current `identity-otp` limiter is a process-local fixed-window limit of four requests per minute, partitioned by remote IP. It is shared by administrator sign-in, recovery-code sign-in, refresh, and logout endpoints. It is not a distributed or account-partitioned abuse control. Production deployment must not rely on it as the sole brute-force defense when multiple API instances are used. A distributed limiter, account-aware throttling, alerting, and trusted-proxy configuration must be designed and tested before production exposure.
+The current `identity-otp` limiter is a process-local fixed-window limit of four requests per minute, partitioned by remote IP. It is shared by administrator sign-in, recovery-code sign-in, refresh, logout, and MFA replacement begin/confirm endpoints. It is not a distributed or account-partitioned abuse control. Production deployment must not rely on it as the sole brute-force defense when multiple API instances are used. A distributed limiter, account-aware throttling, alerting, and trusted-proxy configuration must be designed and tested before production exposure.
 
 
 ## Security audit storage
 
 - Migration `202612250008_InitialSecurityAuditEvents` creates the `identity.SecurityAuditEvents` table and its account/time and event/time indexes.
 - SQL Server rejects ordinary `UPDATE` and `DELETE` statements against audit rows through the append-only trigger. Database administrators with permissions to disable triggers or alter the schema remain privileged and must be controlled through database operations policy.
-- Apply migrations `202612250008_InitialSecurityAuditEvents` and `202612250009_PreventAdminTotpReplay` before starting the API or running the initial administrator bootstrap; authentication and session workflows append security events and persist the last accepted TOTP step.
+- Apply migrations `202612250008_InitialSecurityAuditEvents`, `202612250009_PreventAdminTotpReplay`, and `202612260010_AddAdminTotpReplacementChallenge` before starting the API or running the initial administrator bootstrap; authentication and session workflows append security events and persist the last accepted TOTP step.
