@@ -109,7 +109,22 @@ public static class AdminIdentityEndpoints
 
             var result = await replacement.ConfirmAsync(adminId, request.Password, request.CurrentTotpCode,
                 request.RecoveryCode, request.NewTotpCode, request.DeviceLabel, cancellationToken);
-            if (result is null) return Results.Unauthorized();
+            if (result is null)
+            {
+                // Capture all ordinary confirmation rejection paths, including validation exits
+                // that occur before the service enters its transactional audit scope.
+                var audit = services.GetService<ISecurityAuditRepository>();
+                if (audit is not null)
+                {
+                    await audit.AppendAsync(
+                        EduPlatform.Domain.Identity.SecurityAuditEvent.Create(
+                            DateTimeOffset.UtcNow, "admin.mfa.replacement.confirm.rejected",
+                            adminId, sessionId, "rejected", "admin"),
+                        cancellationToken);
+                }
+
+                return Results.Unauthorized();
+            }
 
             SetNoStore(httpContext);
             var session = result.Session;
