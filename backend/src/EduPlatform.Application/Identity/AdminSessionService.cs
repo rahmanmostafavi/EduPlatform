@@ -120,5 +120,8 @@ public sealed class AdminSessionService(
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }
 
-public sealed record CreatedAdminSession(Guid SessionId, Guid AdminAccountId, string RefreshToken, DateTimeOffset ExpiresAt);
+public sealed record CreatedAdminSession(Guid SessionId, Guid AdminAccountId, string RefreshToken, DateTimeOffset ExpiresAt)
+{
+    public IReadOnlyList<string>? RecoveryCodes { get; init; }
+}
 public sealed record RotatedAdminSession(Guid SessionId, Guid AdminAccountId, string RefreshToken, DateTimeOffset ExpiresAt);
