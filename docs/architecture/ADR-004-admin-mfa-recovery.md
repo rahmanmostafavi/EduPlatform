@@ -17,18 +17,18 @@ A normal authenticated browser session is not sufficient evidence to replace MFA
 Require all of the following:
 
 - An authenticated administrator access token with an active server-side session.
-- A dedicated permission, `admin.security.manage-mfa`, evaluated from current database-backed permissions.
+- A dedicated permission, `admin.security.manage-mfa`, evaluated from current database-backed permissions and seeded by the administrator MFA migration.
 - Fresh step-up verification of the administrator password and one currently valid factor: TOTP or an unused recovery code.
 - Rate-limited attempts and generic failure responses that do not disclose which credential was incorrect.
 
-The operation creates or reuses a short-lived pending encrypted TOTP secret. It must not disable the currently active authenticator at this stage. The pending secret is never returned again after successful confirmation.
+The operation creates a pending encrypted TOTP secret with a 10-minute expiry. It must not disable the currently active authenticator at this stage. The API returns the plaintext secret and provisioning URI only in the begin response; confirmation accepts only the new TOTP code and reads the secret from encrypted server-side state. The pending secret is cleared after successful confirmation.
 
 ### 2. Confirm replacement and rotate recovery codes
 
 Require fresh step-up verification again, including proof of the new authenticator by a valid TOTP code. In one SQL Server transaction:
 
 1. Atomically claim the new TOTP time step, preventing replay and concurrent confirmation.
-2. Replace the active encrypted TOTP secret only after successful verification.
+2. Replace the active encrypted TOTP secret only after successful verification and only while the server-side challenge remains unexpired.
 3. Revoke every unconsumed recovery code from the previous set.
 4. Persist hashes of a newly generated recovery-code set; never persist or audit plaintext codes.
 5. Revoke every existing administrator session, including the session performing the operation.
@@ -54,6 +54,10 @@ The exact operator roles, identity-verification evidence, approval records, and 
 - Revoke all previous sessions after successful factor replacement; issue a new session only after commit.
 - Add SQL Server integration tests for concurrent confirmation, TOTP replay, recovery-code invalidation, old-session revocation, audit failure rollback, and failure during fresh-session creation.
 - Test authorization denial for non-admin identities, inactive sessions, and administrators lacking the dedicated permission.
+
+## Implementation status
+
+The current branch now includes the dedicated permission and route policy, encrypted 10-minute pending challenge storage, server-bound confirmation, recovery-code rotation, session revocation, fresh-session issuance, and unit plus SQL Server failure-injection coverage. CI validation is tracked in PR #3. The out-of-band all-factors-lost governance process remains a documented operational limitation, not an in-product feature.
 
 ## Consequences
 
