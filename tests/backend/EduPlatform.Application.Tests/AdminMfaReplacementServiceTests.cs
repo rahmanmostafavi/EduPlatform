@@ -200,12 +200,24 @@ public sealed class AdminMfaReplacementServiceTests
     {
         public int Calls { get; private set; }
         public int Commits { get; private set; }
+        private bool _insideTransaction;
+
         public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> operation, Func<T, bool> shouldCommit, CancellationToken cancellationToken)
         {
             Calls++;
-            var result = await operation(cancellationToken);
-            if (shouldCommit(result)) Commits++;
-            return result;
+            if (_insideTransaction) return await operation(cancellationToken);
+
+            _insideTransaction = true;
+            try
+            {
+                var result = await operation(cancellationToken);
+                if (shouldCommit(result)) Commits++;
+                return result;
+            }
+            finally
+            {
+                _insideTransaction = false;
+            }
         }
     }
 
