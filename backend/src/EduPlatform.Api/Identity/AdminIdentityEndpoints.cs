@@ -12,7 +12,7 @@ public static class AdminIdentityEndpoints
         var group = endpoints.MapGroup("/api/v1/admin-auth").WithTags("Administrator Identity");
 
         group.MapPost("/sign-in", async Task<IResult> (
-            AdminSignInRequest request, IServiceProvider services, CancellationToken cancellationToken) =>
+            AdminSignInRequest request, HttpContext httpContext, IServiceProvider services, CancellationToken cancellationToken) =>
         {
             if (services.GetService<AdminSignInService>() is null || services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Administrator identity or token signing is not configured.",
@@ -22,11 +22,11 @@ public static class AdminIdentityEndpoints
                 .SignInAsync(request.Username, request.Password, request.TotpCode, request.DeviceLabel, cancellationToken);
             if (session is null) return Results.Unauthorized();
             return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken,
-                session.ExpiresAt, services, session.RecoveryCodes);
+                session.ExpiresAt, services, httpContext, session.RecoveryCodes);
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
         group.MapPost("/sign-in/recovery", async Task<IResult> (
-            AdminRecoverySignInRequest request, IServiceProvider services, CancellationToken cancellationToken) =>
+            AdminRecoverySignInRequest request, HttpContext httpContext, IServiceProvider services, CancellationToken cancellationToken) =>
         {
             if (services.GetService<AdminSignInService>() is null || services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Administrator identity or token signing is not configured.",
@@ -37,11 +37,11 @@ public static class AdminIdentityEndpoints
                     request.DeviceLabel, cancellationToken);
             if (session is null) return Results.Unauthorized();
             return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken,
-                session.ExpiresAt, services, session.RecoveryCodes);
+                session.ExpiresAt, services, httpContext, session.RecoveryCodes);
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
         group.MapPost("/session/refresh", async Task<IResult> (
-            AdminRefreshSessionRequest request, IServiceProvider services, CancellationToken cancellationToken) =>
+            AdminRefreshSessionRequest request, HttpContext httpContext, IServiceProvider services, CancellationToken cancellationToken) =>
         {
             if (services.GetService<AccessTokenIssuer>() is null || services.GetService<AdminSessionService>() is null)
                 return Results.Problem(title: "Administrator session or token signing is not configured.",
@@ -50,7 +50,7 @@ public static class AdminIdentityEndpoints
             var rotated = await services.GetRequiredService<AdminSessionService>()
                 .RotateAsync(request.RefreshToken, cancellationToken);
             if (rotated is null) return Results.Unauthorized();
-            return CreateTokenResponse(rotated.AdminAccountId, rotated.SessionId, rotated.RefreshToken, rotated.ExpiresAt, services);
+            return CreateTokenResponse(rotated.AdminAccountId, rotated.SessionId, rotated.RefreshToken, rotated.ExpiresAt, services, httpContext);
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
         group.MapPost("/session/logout", async Task<IResult> (
@@ -66,7 +66,7 @@ public static class AdminIdentityEndpoints
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
         group.MapPost("/mfa/replacement/begin", async Task<IResult> (
-            AdminMfaReplacementBeginRequest request, ClaimsPrincipal user, IServiceProvider services,
+            AdminMfaReplacementBeginRequest request, ClaimsPrincipal user, HttpContext httpContext, IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
@@ -82,6 +82,7 @@ public static class AdminIdentityEndpoints
             try
             {
                 var enrollment = await replacement.BeginAsync(adminId, request.Password, "EduPlatform", cancellationToken);
+                SetNoStore(httpContext);
                 return Results.Ok(enrollment);
             }
             catch (InvalidOperationException)
@@ -92,7 +93,7 @@ public static class AdminIdentityEndpoints
           .RequireRateLimiting("identity-otp");
 
         group.MapPost("/mfa/replacement/confirm", async Task<IResult> (
-            AdminMfaReplacementConfirmRequest request, ClaimsPrincipal user, IServiceProvider services,
+            AdminMfaReplacementConfirmRequest request, ClaimsPrincipal user, HttpContext httpContext, IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
@@ -109,6 +110,7 @@ public static class AdminIdentityEndpoints
                 request.RecoveryCode, request.NewTotpCode, request.DeviceLabel, cancellationToken);
             if (result is null) return Results.Unauthorized();
 
+            SetNoStore(httpContext);
             var session = result.Session;
             var accessToken = services.GetRequiredService<AccessTokenIssuer>().IssueAdmin(
                 session.AdminAccountId, session.SessionId);
@@ -142,6 +144,13 @@ public static class AdminIdentityEndpoints
         return endpoints;
     }
 
+    private static void SetNoStore(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store, no-cache, max-age=0";
+        context.Response.Headers.Pragma = "no-cache";
+        context.Response.Headers.Expires = "0";
+    }
+
     private static bool TryGetAdminIdentity(ClaimsPrincipal user, out Guid adminId, out Guid sessionId)
     {
         adminId = Guid.Empty;
@@ -153,8 +162,9 @@ public static class AdminIdentityEndpoints
 
     private static IResult CreateTokenResponse(
         Guid adminAccountId, Guid sessionId, string refreshToken, DateTimeOffset refreshTokenExpiresAt,
-        IServiceProvider services, IReadOnlyList<string>? recoveryCodes = null)
+        IServiceProvider services, HttpContext httpContext, IReadOnlyList<string>? recoveryCodes = null)
     {
+        SetNoStore(httpContext);
         var accessToken = services.GetRequiredService<AccessTokenIssuer>().IssueAdmin(adminAccountId, sessionId);
         if (recoveryCodes is not null)
         {
