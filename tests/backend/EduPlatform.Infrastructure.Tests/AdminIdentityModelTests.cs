@@ -31,6 +31,23 @@ public sealed class AdminIdentityModelTests
     }
 
     [Fact]
+    public void AdminAccountMapsPersistentSignInLockoutState()
+    {
+        using var context = new EduPlatformDbContext(Options);
+        var entity = context.Model.FindEntityType(typeof(AdminAccount));
+        Assert.NotNull(entity);
+
+        var attempts = entity!.FindProperty(nameof(AdminAccount.FailedSignInAttempts));
+        Assert.NotNull(attempts);
+        Assert.Equal(typeof(int), attempts!.ClrType);
+        Assert.True(attempts.IsNullable is false);
+
+        var lockedOutUntil = entity.FindProperty(nameof(AdminAccount.LockedOutUntil));
+        Assert.NotNull(lockedOutUntil);
+        Assert.Equal(typeof(DateTimeOffset?), lockedOutUntil!.ClrType);
+    }
+
+    [Fact]
     public void AdminSessionsAndRecoveryCodesHaveRestrictedAccountRelationships()
     {
         using var context = new EduPlatformDbContext(Options);

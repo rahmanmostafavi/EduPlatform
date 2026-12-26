@@ -99,6 +99,7 @@ public sealed class AdminSqlServerMigrationTests
                 await context.Database.MigrateAsync();
                 var applied = await context.Database.GetAppliedMigrationsAsync();
                 Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", applied);
+                Assert.Contains("202612270011_AddAdminSignInLockout", applied);
                 Assert.True(await context.AdminPermissions.AnyAsync(x => x.Code == "admin.security.manage-mfa"));
 
                 var identityTransaction = new AdminIdentityTransaction(context);
@@ -156,6 +157,51 @@ public sealed class AdminSqlServerMigrationTests
             {
                 seed.AdminAccounts.Add(account);
                 await seed.SaveChangesAsync();
+            }
+
+            // Failed administrator sign-ins are counted atomically in SQL Server.
+            // The fifth failure locks the account for fifteen minutes and both MFA paths
+            // must refuse authentication while the lock is active.
+            var lockoutNow = DateTimeOffset.UtcNow;
+            var lockoutAccount = AdminAccount.Create(
+                $"sqllockout-{Guid.NewGuid():N}", "integration-lockout-hash", lockoutNow);
+            lockoutAccount.SetPendingTotpSecret("encrypted-lockout-secret", lockoutNow);
+            lockoutAccount.EnableTotp(lockoutNow);
+            const string lockoutRecoveryHash = "lockout-recovery-code-hash";
+            await using (var seedLockout = new EduPlatformDbContext(options))
+            {
+                seedLockout.AdminAccounts.Add(lockoutAccount);
+                seedLockout.AdminRecoveryCodes.Add(
+                    AdminRecoveryCode.Create(lockoutAccount.Id, lockoutRecoveryHash, lockoutNow));
+                await seedLockout.SaveChangesAsync();
+            }
+
+            await using (var lockoutContext = new EduPlatformDbContext(options))
+            {
+                var accounts = new AdminAccountRepository(lockoutContext);
+                for (var attempt = 0; attempt < 5; attempt++)
+                    await accounts.RegisterFailedSignInAsync(
+                        lockoutAccount.Id, lockoutNow.AddSeconds(attempt), CancellationToken.None);
+
+                var persisted = await lockoutContext.AdminAccounts.SingleAsync(x => x.Id == lockoutAccount.Id);
+                Assert.Equal(5, persisted.FailedSignInAttempts);
+                Assert.Equal(lockoutNow.AddSeconds(4).AddMinutes(15), persisted.LockedOutUntil);
+
+                var recoveryCodes = new AdminRecoveryCodeRepository(lockoutContext);
+                Assert.False(await recoveryCodes.TryConsumeAsync(
+                    lockoutAccount.Id, lockoutRecoveryHash, lockoutNow.AddSeconds(5), CancellationToken.None));
+                Assert.False(await accounts.TryConsumeTotpStepAsync(
+                    lockoutAccount.Id, 7654321, lockoutNow.AddSeconds(5), CancellationToken.None));
+
+                var afterLockout = lockoutNow.AddMinutes(16);
+                Assert.True(await recoveryCodes.TryConsumeAsync(
+                    lockoutAccount.Id, lockoutRecoveryHash, afterLockout, CancellationToken.None));
+                await accounts.ClearFailedSignInAttemptsAsync(
+                    lockoutAccount.Id, afterLockout, CancellationToken.None);
+
+                var unlocked = await lockoutContext.AdminAccounts.SingleAsync(x => x.Id == lockoutAccount.Id);
+                Assert.Equal(0, unlocked.FailedSignInAttempts);
+                Assert.Null(unlocked.LockedOutUntil);
             }
 
             // SQL Server rowversion must reject a second concurrent MFA activation
