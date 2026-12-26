@@ -15,6 +15,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 builder.Services.AddDbContext<EduPlatformDbContext>(options => options.UseSqlServer(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IAdminAccountRepository, AdminAccountRepository>();
+builder.Services.AddScoped<IAdminIdentityTransaction, AdminIdentityTransaction>();
 builder.Services.AddScoped<IAdminRecoveryCodeRepository, AdminRecoveryCodeRepository>();
 builder.Services.AddScoped<IAdminSessionRepository, AdminSessionRepository>();
 builder.Services.AddScoped<IAdminAuthorizationRepository, AdminAuthorizationRepository>();
