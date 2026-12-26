@@ -25,9 +25,10 @@ public sealed class AdminRolePermission
     {
         if (roleId == Guid.Empty) throw new ArgumentException("Role ID is required.", nameof(roleId));
         ArgumentException.ThrowIfNullOrWhiteSpace(permissionCode);
+        var normalizedPermissionCode = AdminPermission.Create(permissionCode, "Grant validation", now).Code;
         if (grantedByAdminAccountId == Guid.Empty)
             throw new ArgumentException("Granting administrator ID cannot be empty.", nameof(grantedByAdminAccountId));
-        return new AdminRolePermission(Guid.NewGuid(), roleId, permissionCode.Trim().ToLowerInvariant(), now, grantedByAdminAccountId);
+        return new AdminRolePermission(Guid.NewGuid(), roleId, normalizedPermissionCode, now, grantedByAdminAccountId);
     }
 
     public void Revoke(DateTimeOffset now)

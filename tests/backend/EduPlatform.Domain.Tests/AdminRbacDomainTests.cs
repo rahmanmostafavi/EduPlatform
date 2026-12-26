@@ -61,6 +61,15 @@ public sealed class AdminRbacDomainTests
         Assert.Equal(revokedAt, assignment.RevokedAt);
     }
 
+    [Theory]
+    [InlineData("Courses Publish")]
+    [InlineData("invalid/permission")]
+    [InlineData("a")]
+    public void PermissionGrantRejectsInvalidCodes(string code)
+    {
+        Assert.Throws<ArgumentException>(() => AdminRolePermission.Grant(Guid.NewGuid(), code, DateTimeOffset.UtcNow));
+    }
+
     [Fact]
     public void PermissionGrantCanBeRevokedWithoutDeletingItsHistory()
     {
