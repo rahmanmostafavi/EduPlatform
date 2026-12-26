@@ -9,6 +9,7 @@ public sealed class AdminMfaEnrollmentService(
     IAdminTotpService totpService,
     IAdminRecoveryCodeGenerator recoveryCodeGenerator,
     ISecurityAuditRepository auditRepository,
+    IAdminIdentityTransaction identityTransaction,
     TimeProvider timeProvider)
 {
     public async Task<AdminTotpEnrollment> BeginAsync(Guid adminAccountId, string issuer, CancellationToken cancellationToken)
@@ -50,16 +51,18 @@ public sealed class AdminMfaEnrollmentService(
             .Select(code => AdminRecoveryCode.Create(adminAccountId, recoveryCodeGenerator.Hash(code), now))
             .ToArray();
 
-        account.EnableTotp(now);
-        // Both the account transition and recovery-code inserts are tracked by the same
-        // scoped DbContext and committed by one SaveChanges transaction.
-        await recoveryCodeRepository.AddRangeAsync(entities, cancellationToken);
-        await accountRepository.SaveChangesAsync(cancellationToken);
-
-        await auditRepository.AppendAsync(
-            SecurityAuditEvent.Create(now, "admin.mfa.enrolled", adminAccountId, null, "success", "admin"),
+        return await identityTransaction.ExecuteAsync(
+            async ct =>
+            {
+                account.EnableTotp(now);
+                await recoveryCodeRepository.AddRangeAsync(entities, ct);
+                await accountRepository.SaveChangesAsync(ct);
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.mfa.enrolled", adminAccountId, null, "success", "admin"), ct);
+                return recoveryCodes;
+            },
+            _ => true,
             cancellationToken);
-        return recoveryCodes;
     }
 }
 
