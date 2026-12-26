@@ -199,7 +199,7 @@ public sealed class AdminMfaReplacementServiceTests
     {
         public string GenerateSecret() => "new-secret";
         public string ProtectSecret(string secret) => $"protected:{secret}";
-        public string UnprotectSecret(string encryptedSecret) => encryptedSecret == "old-encrypted" ? "old-secret" : encryptedSecret;
+        public string UnprotectSecret(string encryptedSecret) => encryptedSecret == "old-encrypted" ? "old-secret" : encryptedSecret == "pending-encrypted" ? "new-secret" : encryptedSecret;
         public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now) =>
             (secret == "old-secret" && code == "111111") ? 100 :
             (secret == "old-secret" && code == "333333") ? 99 :
