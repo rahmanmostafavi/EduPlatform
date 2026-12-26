@@ -83,9 +83,47 @@ public sealed class AdminSessionServiceTests
         return account;
     }
 
+    [Fact]
+    public async Task RefreshAuditFailureRequestsTransactionRollback()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var audit = new FakeAudit();
+        var transaction = new TrackingTransaction();
+        var service = CreateService(account, sessions, audit, transaction);
+        var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
+        Assert.NotNull(created);
+
+        audit.ThrowOnAppend = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RotateAsync(created!.RefreshToken, CancellationToken.None));
+
+        Assert.Equal(1, transaction.RollbackCount);
+        Assert.Equal(0, transaction.CommitCount);
+    }
+
+    [Fact]
+    public async Task LogoutAuditFailureRequestsTransactionRollback()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var audit = new FakeAudit();
+        var transaction = new TrackingTransaction();
+        var service = CreateService(account, sessions, audit, transaction);
+        var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
+        Assert.NotNull(created);
+
+        audit.ThrowOnAppend = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RevokeByRefreshTokenAsync(created!.RefreshToken, CancellationToken.None));
+
+        Assert.Equal(1, transaction.RollbackCount);
+        Assert.Equal(0, transaction.CommitCount);
+    }
+
     private static AdminSessionService CreateService(
-        AdminAccount account, FakeSessions sessions, FakeAudit audit) =>
-        new(new FakeAccounts(account), sessions, audit, new PassThroughTransaction(), new FixedTimeProvider(Now));
+        AdminAccount account, FakeSessions sessions, FakeAudit audit, IAdminIdentityTransaction? transaction = null) =>
+        new(new FakeAccounts(account), sessions, audit, transaction ?? new PassThroughTransaction(), new FixedTimeProvider(Now));
 
     private sealed class FakeAccounts(AdminAccount account) : IAdminAccountRepository
     {
@@ -149,13 +187,41 @@ public sealed class AdminSessionServiceTests
     private sealed class FakeAudit : ISecurityAuditRepository
     {
         public List<SecurityAuditEvent> Events { get; } = [];
+        public bool ThrowOnAppend { get; set; }
         public Task AppendAsync(SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
         {
+            if (ThrowOnAppend) throw new InvalidOperationException("Simulated audit storage failure.");
             Events.Add(auditEvent);
             return Task.CompletedTask;
         }
     }
 
+
+
+    private sealed class TrackingTransaction : IAdminIdentityTransaction
+    {
+        public int CommitCount { get; private set; }
+        public int RollbackCount { get; private set; }
+
+        public async Task<T> ExecuteAsync<T>(
+            Func<CancellationToken, Task<T>> operation,
+            Func<T, bool> shouldCommit,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                var result = await operation(cancellationToken);
+                if (shouldCommit(result)) CommitCount++;
+                else RollbackCount++;
+                return result;
+            }
+            catch
+            {
+                RollbackCount++;
+                throw;
+            }
+        }
+    }
 
     private sealed class PassThroughTransaction : IAdminIdentityTransaction
     {
