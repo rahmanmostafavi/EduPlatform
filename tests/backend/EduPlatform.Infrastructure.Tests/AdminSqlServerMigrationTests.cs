@@ -8,6 +8,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Update;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace EduPlatform.Infrastructure.Tests;
@@ -214,6 +215,122 @@ public sealed class AdminSqlServerMigrationTests
                 var persistedSession = await verifyLogout.AdminSessions.SingleAsync(x => x.Id == adminSession.Id);
                 Assert.Null(persistedSession.RevokedAt);
                 Assert.Equal(refreshTokenHash, persistedSession.RefreshTokenHash);
+            }
+
+            // Exercise the real recovery-code sign-in path with nested session creation.
+            // A failure in the innermost session-created audit must roll back the consumed
+            // recovery code and the preceding recovery-code audit event as well.
+            var signInNow = DateTimeOffset.UtcNow;
+            const string signInPassword = "integration-password-long";
+            const string recoveryCode = "A1B2C3D4E5F607182930";
+            var passwordHasher = new AdminPasswordHasher();
+            var signInAccount = AdminAccount.Create(
+                $"sqlsignin-{Guid.NewGuid():N}", passwordHasher.Hash(signInPassword), signInNow);
+            signInAccount.SetPendingTotpSecret("integration-encrypted-secret", signInNow);
+            signInAccount.EnableTotp(signInNow);
+            var recoveryCodeGenerator = new AdminRecoveryCodeGenerator();
+            var recoveryCodeHash = recoveryCodeGenerator.Hash(recoveryCode);
+            await using (var seedSignIn = new EduPlatformDbContext(options))
+            {
+                seedSignIn.AdminAccounts.Add(signInAccount);
+                seedSignIn.AdminRecoveryCodes.Add(
+                    AdminRecoveryCode.Create(signInAccount.Id, recoveryCodeHash, signInNow));
+                await seedSignIn.SaveChangesAsync();
+            }
+
+            var totpConfiguration = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["AdminSecurity:TotpEncryptionKey"] =
+                        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+                })
+                .Build();
+
+            await using (var signInContext = new EduPlatformDbContext(options))
+            {
+                var accountRepository = new AdminAccountRepository(signInContext);
+                var sessionService = new AdminSessionService(
+                    accountRepository,
+                    new AdminSessionRepository(signInContext),
+                    new SecurityAuditRepository(signInContext),
+                    new AdminIdentityTransaction(signInContext),
+                    new FixedTimeProvider(signInNow));
+                var signInService = new AdminSignInService(
+                    accountRepository,
+                    passwordHasher,
+                    new AdminTotpService(totpConfiguration),
+                    new AdminRecoveryCodeRepository(signInContext),
+                    recoveryCodeGenerator,
+                    sessionService,
+                    new SecurityAuditRepository(signInContext),
+                    new AdminIdentityTransaction(signInContext),
+                    new FixedTimeProvider(signInNow));
+
+                var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    signInService.SignInWithRecoveryCodeAsync(
+                        signInAccount.Username, signInPassword, recoveryCode, "sqlserver-nested-signin",
+                        CancellationToken.None));
+                Assert.IsType<SqlException>(exception.InnerException);
+                Assert.Equal(51000, ((SqlException)exception.InnerException!).Number);
+            }
+
+            await using (var verifyFailedSignIn = new EduPlatformDbContext(options))
+            {
+                var persistedCode = await verifyFailedSignIn.AdminRecoveryCodes.SingleAsync(
+                    x => x.AdminAccountId == signInAccount.Id);
+                Assert.Null(persistedCode.ConsumedAt);
+                Assert.False(await verifyFailedSignIn.AdminSessions.AnyAsync(
+                    x => x.AdminAccountId == signInAccount.Id));
+                Assert.False(await verifyFailedSignIn.SecurityAuditEvents.AnyAsync(
+                    x => x.AdminAccountId == signInAccount.Id &&
+                         x.EventType == "admin.recovery_code.consumed"));
+            }
+
+            await using (var removeFailureTrigger = new EduPlatformDbContext(options))
+            {
+                await removeFailureTrigger.Database.ExecuteSqlRawAsync(
+                    "DROP TRIGGER [identity].[TR_TestRejectAdminSessionAudit]");
+            }
+
+            await using (var retrySignInContext = new EduPlatformDbContext(options))
+            {
+                var accountRepository = new AdminAccountRepository(retrySignInContext);
+                var sessionService = new AdminSessionService(
+                    accountRepository,
+                    new AdminSessionRepository(retrySignInContext),
+                    new SecurityAuditRepository(retrySignInContext),
+                    new AdminIdentityTransaction(retrySignInContext),
+                    new FixedTimeProvider(signInNow));
+                var signInService = new AdminSignInService(
+                    accountRepository,
+                    passwordHasher,
+                    new AdminTotpService(totpConfiguration),
+                    new AdminRecoveryCodeRepository(retrySignInContext),
+                    recoveryCodeGenerator,
+                    sessionService,
+                    new SecurityAuditRepository(retrySignInContext),
+                    new AdminIdentityTransaction(retrySignInContext),
+                    new FixedTimeProvider(signInNow));
+
+                var created = await signInService.SignInWithRecoveryCodeAsync(
+                    signInAccount.Username, signInPassword, recoveryCode, "sqlserver-nested-signin",
+                    CancellationToken.None);
+                Assert.NotNull(created);
+            }
+
+            await using (var verifySuccessfulSignIn = new EduPlatformDbContext(options))
+            {
+                var persistedCode = await verifySuccessfulSignIn.AdminRecoveryCodes.SingleAsync(
+                    x => x.AdminAccountId == signInAccount.Id);
+                Assert.NotNull(persistedCode.ConsumedAt);
+                Assert.Single(await verifySuccessfulSignIn.AdminSessions
+                    .Where(x => x.AdminAccountId == signInAccount.Id).ToListAsync());
+                Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
+                    .Where(x => x.AdminAccountId == signInAccount.Id &&
+                                x.EventType == "admin.recovery_code.consumed").ToListAsync());
+                Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
+                    .Where(x => x.AdminAccountId == signInAccount.Id &&
+                                x.EventType == "admin.session.created").ToListAsync());
             }
 
             await using (var cleanup = new EduPlatformDbContext(options))
