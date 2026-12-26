@@ -470,11 +470,11 @@ public sealed class AdminSqlServerMigrationTests
             // as the administrator account is suspended, without waiting for token expiry.
             await using (var authorizationContext = new EduPlatformDbContext(options))
             {
-                var adminSession = await authorizationContext.AdminSessions
+                var authorizedSession = await authorizationContext.AdminSessions
                     .SingleAsync(x => x.AdminAccountId == totpAccount.Id);
                 var authorizationRepository = new AdminAuthorizationRepository(authorizationContext);
                 Assert.True(await authorizationRepository.IsSessionActiveAsync(
-                    totpAccount.Id, adminSession.Id, totpSignInNow, TimeSpan.FromDays(30), CancellationToken.None));
+                    totpAccount.Id, authorizedSession.Id, totpSignInNow, TimeSpan.FromDays(30), CancellationToken.None));
 
                 var persistedAccount = await authorizationContext.AdminAccounts
                     .SingleAsync(x => x.Id == totpAccount.Id);
@@ -482,7 +482,7 @@ public sealed class AdminSqlServerMigrationTests
                 await authorizationContext.SaveChangesAsync();
 
                 Assert.False(await authorizationRepository.IsSessionActiveAsync(
-                    totpAccount.Id, adminSession.Id, totpSignInNow.AddMinutes(1),
+                    totpAccount.Id, authorizedSession.Id, totpSignInNow.AddMinutes(1),
                     TimeSpan.FromDays(30), CancellationToken.None));
             }
 
