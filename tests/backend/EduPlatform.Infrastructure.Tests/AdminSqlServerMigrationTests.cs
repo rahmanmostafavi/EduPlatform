@@ -117,12 +117,40 @@ public sealed class AdminSqlServerMigrationTests
                     BEGIN
                         IF EXISTS (
                             SELECT 1 FROM inserted
-                            WHERE [EventType] IN ('admin.session.refresh', 'admin.session.logout'))
+                            WHERE [EventType] IN ('admin.session.created', 'admin.session.refresh', 'admin.session.logout'))
                         BEGIN
                             THROW 51000, 'Injected audit failure for integration test.', 1;
                         END
                     END
                     """);
+            }
+
+            var sessionsBeforeFailedCreate = 0;
+            await using (var countBefore = new EduPlatformDbContext(options))
+            {
+                sessionsBeforeFailedCreate = await countBefore.AdminSessions.CountAsync(x => x.AdminAccountId == account.Id);
+            }
+
+            await using (var createContext = new EduPlatformDbContext(options))
+            {
+                var service = new AdminSessionService(
+                    new AdminAccountRepository(createContext),
+                    new AdminSessionRepository(createContext),
+                    new SecurityAuditRepository(createContext),
+                    new AdminIdentityTransaction(createContext),
+                    new FixedTimeProvider(sessionNow));
+
+                var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    service.CreateAsync(account.Id, "sqlserver-create-rollback", CancellationToken.None));
+                Assert.IsType<SqlException>(exception.InnerException);
+                Assert.Equal(51000, ((SqlException)exception.InnerException!).Number);
+            }
+
+            await using (var verifyCreate = new EduPlatformDbContext(options))
+            {
+                Assert.Equal(
+                    sessionsBeforeFailedCreate,
+                    await verifyCreate.AdminSessions.CountAsync(x => x.AdminAccountId == account.Id));
             }
 
             await using (var refreshContext = new EduPlatformDbContext(options))
