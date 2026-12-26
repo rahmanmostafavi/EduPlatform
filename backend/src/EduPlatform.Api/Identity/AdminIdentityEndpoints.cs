@@ -81,7 +81,8 @@ public static class AdminIdentityEndpoints
 
             try
             {
-                var enrollment = await replacement.BeginAsync(adminId, request.Password, "EduPlatform", cancellationToken);
+                var enrollment = await replacement.BeginAsync(adminId, request.Password, request.CurrentTotpCode,
+                    request.RecoveryCode, "EduPlatform", cancellationToken);
                 SetNoStore(httpContext);
                 return Results.Ok(enrollment);
             }
@@ -193,7 +194,7 @@ public static class AdminIdentityEndpoints
     public sealed record AdminRecoverySignInRequest(string Username, string Password, string RecoveryCode, string? DeviceLabel);
     public sealed record AdminRefreshSessionRequest(string RefreshToken);
     public sealed record AdminLogoutSessionRequest(string RefreshToken);
-    public sealed record AdminMfaReplacementBeginRequest(string Password);
+    public sealed record AdminMfaReplacementBeginRequest(string Password, string? CurrentTotpCode, string? RecoveryCode);
     public sealed record AdminMfaReplacementConfirmRequest(
         string Password, string? CurrentTotpCode, string? RecoveryCode,
         string NewTotpCode, string? DeviceLabel);
