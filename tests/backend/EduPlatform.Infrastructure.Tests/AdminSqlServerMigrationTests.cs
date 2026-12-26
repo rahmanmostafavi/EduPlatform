@@ -1,3 +1,6 @@
+using System.Security.Cryptography;
+using System.Text;
+using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
@@ -10,6 +13,11 @@ namespace EduPlatform.Infrastructure.Tests;
 
 public sealed class AdminSqlServerMigrationTests
 {
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
     [Fact]
     public async Task AllMigrationsApplyAndSqlServerEnforcesAuditAndTotpReplayProtection()
     {
@@ -88,6 +96,80 @@ public sealed class AdminSqlServerMigrationTests
 
             Assert.Single(attempts, accepted => accepted);
             Assert.Single(attempts, accepted => !accepted);
+
+            // Force SQL Server to reject refresh/logout audit inserts. The enclosing identity
+            // transaction must roll back the preceding session/token mutations as well.
+            var rawRefreshToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(64));
+            var refreshTokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawRefreshToken)));
+            var sessionNow = DateTimeOffset.UtcNow;
+            var adminSession = AdminSession.Create(
+                account.Id, refreshTokenHash, sessionNow, sessionNow.AddDays(30), "sqlserver-integration");
+            await using (var seedSession = new EduPlatformDbContext(options))
+            {
+                seedSession.AdminSessions.Add(adminSession);
+                await seedSession.SaveChangesAsync();
+                await seedSession.Database.ExecuteSqlRawAsync("""
+                    CREATE OR ALTER TRIGGER [identity].[TR_TestRejectAdminSessionAudit]
+                    ON [identity].[SecurityAuditEvents]
+                    AFTER INSERT
+                    AS
+                    BEGIN
+                        IF EXISTS (
+                            SELECT 1 FROM inserted
+                            WHERE [EventType] IN ('admin.session.refresh', 'admin.session.logout'))
+                        BEGIN
+                            THROW 51000, 'Injected audit failure for integration test.', 1;
+                        END
+                    END
+                    """);
+            }
+
+            await using (var refreshContext = new EduPlatformDbContext(options))
+            {
+                var service = new AdminSessionService(
+                    new AdminAccountRepository(refreshContext),
+                    new AdminSessionRepository(refreshContext),
+                    new SecurityAuditRepository(refreshContext),
+                    new AdminIdentityTransaction(refreshContext),
+                    new FixedTimeProvider(sessionNow));
+
+                await Assert.ThrowsAsync<SqlException>(() =>
+                    service.RotateAsync(rawRefreshToken, CancellationToken.None));
+            }
+
+            await using (var verifyRefresh = new EduPlatformDbContext(options))
+            {
+                var persistedSession = await verifyRefresh.AdminSessions.SingleAsync(x => x.Id == adminSession.Id);
+                Assert.Equal(refreshTokenHash, persistedSession.RefreshTokenHash);
+                Assert.Null(persistedSession.RevokedAt);
+                Assert.False(await verifyRefresh.ConsumedAdminRefreshTokens.AnyAsync(x => x.TokenHash == refreshTokenHash));
+            }
+
+            await using (var logoutContext = new EduPlatformDbContext(options))
+            {
+                var service = new AdminSessionService(
+                    new AdminAccountRepository(logoutContext),
+                    new AdminSessionRepository(logoutContext),
+                    new SecurityAuditRepository(logoutContext),
+                    new AdminIdentityTransaction(logoutContext),
+                    new FixedTimeProvider(sessionNow));
+
+                await Assert.ThrowsAsync<SqlException>(() =>
+                    service.RevokeByRefreshTokenAsync(rawRefreshToken, CancellationToken.None));
+            }
+
+            await using (var verifyLogout = new EduPlatformDbContext(options))
+            {
+                var persistedSession = await verifyLogout.AdminSessions.SingleAsync(x => x.Id == adminSession.Id);
+                Assert.Null(persistedSession.RevokedAt);
+                Assert.Equal(refreshTokenHash, persistedSession.RefreshTokenHash);
+            }
+
+            await using (var cleanup = new EduPlatformDbContext(options))
+            {
+                await cleanup.Database.ExecuteSqlRawAsync(
+                    "DROP TRIGGER [identity].[TR_TestRejectAdminSessionAudit]");
+            }
         }
         finally
         {
