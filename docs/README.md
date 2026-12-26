@@ -9,6 +9,7 @@ Documentation baseline is being transferred and expanded in this repository.
 - Risk & Dependency Register
 - Architecture Decision Records
   - [ADR-003: Passwordless Authentication and Session Security](architecture/ADR-003-auth-session-security.md)
+  - [ADR-004: Administrator MFA Replacement and Recovery (Proposed)](architecture/ADR-004-admin-mfa-recovery.md)
 - Test Strategy
 - Change Management
 - V1 Scope and Release Gates
