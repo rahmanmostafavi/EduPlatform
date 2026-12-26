@@ -15,6 +15,8 @@ public sealed class AdminMfaReplacementService(
     IAdminIdentityTransaction identityTransaction,
     TimeProvider timeProvider)
 {
+    private static readonly TimeSpan ReplacementChallengeLifetime = TimeSpan.FromMinutes(10);
+
     public async Task<AdminTotpEnrollment> BeginAsync(
         Guid adminAccountId, string password, string issuer, CancellationToken cancellationToken)
     {
@@ -23,11 +25,24 @@ public sealed class AdminMfaReplacementService(
             !passwordHasher.Verify(password ?? string.Empty, account.PasswordHash))
             throw new InvalidOperationException("Administrator re-authentication failed.");
 
+        var now = timeProvider.GetUtcNow();
         var secret = totpService.GenerateSecret();
-        await auditRepository.AppendAsync(
-            SecurityAuditEvent.Create(timeProvider.GetUtcNow(), "admin.mfa.replacement.started",
-                adminAccountId, null, "success", "admin"), cancellationToken);
-        return new AdminTotpEnrollment(secret, totpService.CreateProvisioningUri(issuer, account.Username, secret));
+        var encryptedSecret = totpService.ProtectSecret(secret);
+        await identityTransaction.ExecuteAsync(
+            async ct =>
+            {
+                account.SetPendingTotpReplacement(encryptedSecret, now + ReplacementChallengeLifetime, now);
+                await accountRepository.SaveChangesAsync(ct);
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.mfa.replacement.started",
+                        adminAccountId, null, "success", "admin"), ct);
+                return true;
+            },
+            _ => true,
+            cancellationToken);
+
+        return new AdminTotpEnrollment(
+            secret, totpService.CreateProvisioningUri(issuer, account.Username, secret));
     }
 
     public async Task<AdminMfaReplacementResult?> ConfirmAsync(
@@ -35,33 +50,34 @@ public sealed class AdminMfaReplacementService(
         string password,
         string? currentTotpCode,
         string? recoveryCode,
-        string newTotpSecret,
         string newTotpCode,
         string? deviceLabel,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(newTotpSecret) || newTotpSecret.Length > 128 ||
-            string.IsNullOrWhiteSpace(newTotpCode) || newTotpCode.Length > 16 ||
-            string.IsNullOrWhiteSpace(password) || password.Length > 1024)
+        if (string.IsNullOrWhiteSpace(newTotpCode) || newTotpCode.Length > 16 ||
+            string.IsNullOrWhiteSpace(password) || password.Length > 1024 ||
+            (!string.IsNullOrWhiteSpace(currentTotpCode) && currentTotpCode.Length > 16) ||
+            (!string.IsNullOrWhiteSpace(recoveryCode) && recoveryCode.Length > 128))
             return null;
 
         var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
+        var now = timeProvider.GetUtcNow();
         if (account is null || account.Status != AdminAccountStatus.Active ||
             string.IsNullOrWhiteSpace(account.TotpSecretEncrypted) ||
+            string.IsNullOrWhiteSpace(account.TotpReplacementSecretEncrypted) ||
+            account.TotpReplacementExpiresAt is null || account.TotpReplacementExpiresAt <= now ||
             !passwordHasher.Verify(password, account.PasswordHash))
             return null;
 
         var hasTotpProof = !string.IsNullOrWhiteSpace(currentTotpCode);
         var hasRecoveryProof = !string.IsNullOrWhiteSpace(recoveryCode);
         if (hasTotpProof == hasRecoveryProof) return null;
-        if (hasTotpProof && currentTotpCode!.Length > 16) return null;
-        if (hasRecoveryProof && recoveryCode!.Length > 128) return null;
 
-        var now = timeProvider.GetUtcNow();
         long? acceptedNewStep;
         try
         {
-            acceptedNewStep = totpService.FindMatchingTimeStep(newTotpSecret, newTotpCode, now);
+            var pendingSecret = totpService.UnprotectSecret(account.TotpReplacementSecretEncrypted);
+            acceptedNewStep = totpService.FindMatchingTimeStep(pendingSecret, newTotpCode, now);
         }
         catch (FormatException) { return null; }
         catch (ArgumentException) { return null; }
@@ -79,6 +95,7 @@ public sealed class AdminMfaReplacementService(
             catch (FormatException) { return null; }
             catch (ArgumentException) { return null; }
             catch (System.Security.Cryptography.CryptographicException) { return null; }
+
             if (acceptedCurrentStep is null ||
                 (account.LastTotpAcceptedStep is long lastAcceptedStep && acceptedCurrentStep.Value <= lastAcceptedStep))
                 return null;
@@ -86,11 +103,6 @@ public sealed class AdminMfaReplacementService(
 
         if (account.LastTotpAcceptedStep is long lastStep && acceptedNewStep.Value <= lastStep)
             return null;
-
-        string encryptedNewSecret;
-        try { encryptedNewSecret = totpService.ProtectSecret(newTotpSecret); }
-        catch (ArgumentException) { return null; }
-        catch (System.Security.Cryptography.CryptographicException) { return null; }
 
         var newRecoveryCodes = recoveryCodeGenerator.Generate(10);
         var recoveryEntities = newRecoveryCodes
@@ -107,7 +119,7 @@ public sealed class AdminMfaReplacementService(
                         return null;
                 }
 
-                account.ReplaceTotp(encryptedNewSecret, now, acceptedNewStep.Value);
+                account.ReplaceTotp(now, acceptedNewStep.Value);
                 await accountRepository.SaveChangesAsync(ct);
                 await recoveryCodeRepository.RevokeAllUnconsumedAsync(adminAccountId, now, ct);
                 await recoveryCodeRepository.AddRangeAsync(recoveryEntities, ct);
