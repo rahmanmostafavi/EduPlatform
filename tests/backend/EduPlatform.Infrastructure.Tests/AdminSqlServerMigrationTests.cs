@@ -220,6 +220,8 @@ public sealed class AdminSqlServerMigrationTests
             {
                 seedAuthorization.AdminSessions.Add(authorizationSession);
                 seedAuthorization.AdminRoles.Add(authorizationRole);
+                seedAuthorization.AdminPermissions.Add(AdminPermission.Create(
+                    "courses.publish", "Publish courses in SQL Server authorization tests.", authorizationNow));
                 seedAuthorization.AdminAccountRoles.Add(authorizationAssignment);
                 seedAuthorization.AdminRolePermissions.Add(authorizationGrant);
                 await seedAuthorization.SaveChangesAsync();
