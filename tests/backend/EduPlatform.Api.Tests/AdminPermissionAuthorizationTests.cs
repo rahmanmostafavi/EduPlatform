@@ -151,8 +151,8 @@ public sealed class AdminPermissionAuthorizationTests
 
     private sealed class FakeRepository(IReadOnlyList<string> permissions) : IAdminAuthorizationRepository
     {
-        public Task AssignInitialSuperAdminAsync(Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
+        public Task<bool> AssignInitialSuperAdminAsync(Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
 
         public Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(Guid adminAccountId, CancellationToken cancellationToken) =>
             Task.FromResult(permissions);
@@ -168,8 +168,8 @@ public sealed class AdminPermissionAuthorizationTests
         public bool SessionActive { get; init; } = true;
         public CancellationToken LastCancellationToken { get; private set; }
 
-        public Task AssignInitialSuperAdminAsync(Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken) =>
-            Task.CompletedTask;
+        public Task<bool> AssignInitialSuperAdminAsync(Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
 
         public Task<IReadOnlyList<string>> GetEffectivePermissionsAsync(Guid adminAccountId, CancellationToken cancellationToken)
         {
