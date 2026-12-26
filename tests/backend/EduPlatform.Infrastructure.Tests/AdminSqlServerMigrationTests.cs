@@ -394,18 +394,26 @@ public sealed class AdminSqlServerMigrationTests
                     signInAccount.Username, signInPassword, recoveryCode, "sqlserver-nested-signin",
                     CancellationToken.None);
                 Assert.NotNull(created);
+                Assert.Equal(10, created!.RecoveryCodes?.Count);
             }
 
             await using (var verifySuccessfulSignIn = new EduPlatformDbContext(options))
             {
                 var persistedCode = await verifySuccessfulSignIn.AdminRecoveryCodes.SingleAsync(
-                    x => x.AdminAccountId == signInAccount.Id);
+                    x => x.AdminAccountId == signInAccount.Id && x.CodeHash == recoveryCodeHash);
                 Assert.NotNull(persistedCode.ConsumedAt);
+                Assert.Equal(11, await verifySuccessfulSignIn.AdminRecoveryCodes.CountAsync(
+                    x => x.AdminAccountId == signInAccount.Id));
+                Assert.Equal(10, await verifySuccessfulSignIn.AdminRecoveryCodes.CountAsync(
+                    x => x.AdminAccountId == signInAccount.Id && x.ConsumedAt == null));
                 Assert.Single(await verifySuccessfulSignIn.AdminSessions
                     .Where(x => x.AdminAccountId == signInAccount.Id).ToListAsync());
                 Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
                     .Where(x => x.AccountId == signInAccount.Id &&
                                 x.EventType == "admin.recovery_code.consumed").ToListAsync());
+                Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
+                    .Where(x => x.AccountId == signInAccount.Id &&
+                                x.EventType == "admin.recovery_codes.rotated").ToListAsync());
                 Assert.Single(await verifySuccessfulSignIn.SecurityAuditEvents
                     .Where(x => x.AccountId == signInAccount.Id &&
                                 x.EventType == "admin.session.created").ToListAsync());
