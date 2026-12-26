@@ -1,4 +1,5 @@
 using EduPlatform.Application.Identity;
+using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -41,8 +42,20 @@ if (password.Length < 16)
 var bootstrap = services.GetRequiredService<AdminBootstrapService>();
 var adminId = await bootstrap.CreateInitialAdminAsync("admin", password, CancellationToken.None);
 password = string.Empty;
-await services.GetRequiredService<IAdminAuthorizationRepository>()
-    .AssignInitialSuperAdminAsync(adminId, TimeProvider.System.GetUtcNow(), CancellationToken.None);
+
+var now = TimeProvider.System.GetUtcNow();
+var assigned = await services.GetRequiredService<IAdminIdentityTransaction>().ExecuteAsync(
+    async ct =>
+    {
+        var created = await services.GetRequiredService<IAdminAuthorizationRepository>()
+            .AssignInitialSuperAdminAsync(adminId, now, ct);
+        if (created)
+            await services.GetRequiredService<ISecurityAuditRepository>().AppendAsync(
+                SecurityAuditEvent.Create(now, "admin.role.assigned", adminId, null, "success", "bootstrap"), ct);
+        return created;
+    },
+    _ => true,
+    CancellationToken.None);
 
 var enrollmentService = services.GetRequiredService<AdminMfaEnrollmentService>();
 var enrollment = await enrollmentService.BeginAsync(adminId, "EduPlatform", CancellationToken.None);
