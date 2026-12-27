@@ -18,7 +18,7 @@ Remove-Item Env:ConnectionStrings__EduPlatform
 Remove-Item Env:AdminSecurity__TotpEncryptionKey
 ```
 
-The command prompts for a password if `EDUPLATFORM_ADMIN_PASSWORD` is not supplied. Use a unique password of at least 16 characters. Avoid placing passwords in command-line arguments or source files.
+The command always prompts for the administrator password through a hidden terminal input; passwords are not accepted from environment variables or command-line arguments. Use a unique password of 16-256 characters. Avoid placing passwords in source files.
 
 ## What the command does
 
