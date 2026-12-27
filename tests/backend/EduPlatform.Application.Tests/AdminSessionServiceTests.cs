@@ -276,6 +276,17 @@ public sealed class AdminSessionServiceTests
             return Task.FromResult(true);
         }
 
+        public Task<IReadOnlyList<AdminSessionSummary>> GetActiveSessionsAsync(
+            Guid adminAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AdminSessionSummary>>(Sessions
+                .Where(session => session.AdminAccountId == adminAccountId &&
+                                  session.RevokedAt is null &&
+                                  session.RefreshTokenExpiresAt > now &&
+                                  session.LastActivityAt > now - inactivityLimit)
+                .Select(session => new AdminSessionSummary(
+                    session.Id, session.DeviceLabel, session.CreatedAt, session.LastActivityAt, session.RefreshTokenExpiresAt))
+                .ToArray());
+
         public Task<AdminSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
             Task.FromResult(Sessions.SingleOrDefault(session => session.RefreshTokenHash == refreshTokenHash));
 
