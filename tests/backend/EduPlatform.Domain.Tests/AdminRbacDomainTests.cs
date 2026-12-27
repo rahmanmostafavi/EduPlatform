@@ -52,22 +52,28 @@ public sealed class AdminRbacDomainTests
     }
 
     [Fact]
-    public void RoleAssignmentCanBeRevokedWithoutLosingAssignmentAudit()
+    public void RoleAssignmentRevocationRequiresActorAndReasonAndPreservesHistory()
     {
         var adminId = Guid.NewGuid();
         var roleId = Guid.NewGuid();
         var actorId = Guid.NewGuid();
+        var revokedBy = Guid.NewGuid();
         var assignedAt = DateTimeOffset.UtcNow;
         var revokedAt = assignedAt.AddMinutes(5);
         var assignment = AdminAccountRole.Assign(adminId, roleId, assignedAt, actorId);
-        Assert.True(assignment.IsActive);
-        Assert.Equal(actorId, assignment.AssignedByAdminAccountId);
-        assignment.Revoke(revokedAt);
+
+        Assert.Throws<ArgumentException>(() => assignment.Revoke(revokedAt, Guid.Empty, "Policy change"));
+        Assert.Throws<ArgumentException>(() => assignment.Revoke(revokedAt, revokedBy, " "));
+        assignment.Revoke(revokedAt, revokedBy, "  Access review  ");
+
         Assert.False(assignment.IsActive);
         Assert.Equal(adminId, assignment.AdminAccountId);
         Assert.Equal(roleId, assignment.RoleId);
         Assert.Equal(assignedAt, assignment.AssignedAt);
+        Assert.Equal(actorId, assignment.AssignedByAdminAccountId);
         Assert.Equal(revokedAt, assignment.RevokedAt);
+        Assert.Equal(revokedBy, assignment.RevokedByAdminAccountId);
+        Assert.Equal("Access review", assignment.RevocationReason);
     }
 
     [Theory]
@@ -85,13 +91,19 @@ public sealed class AdminRbacDomainTests
     }
 
     [Fact]
-    public void PermissionGrantCanBeRevokedWithoutDeletingItsHistory()
+    public void PermissionGrantRevocationRequiresActorAndReasonAndPreservesHistory()
     {
         var grant = AdminRolePermission.Grant(Guid.NewGuid(), "courses.publish", DateTimeOffset.UtcNow, Guid.NewGuid());
         var revokedAt = DateTimeOffset.UtcNow.AddMinutes(1);
-        Assert.True(grant.IsActive);
-        grant.Revoke(revokedAt);
+        var revokedBy = Guid.NewGuid();
+
+        Assert.Throws<ArgumentException>(() => grant.Revoke(revokedAt, Guid.Empty, "Retired"));
+        Assert.Throws<ArgumentException>(() => grant.Revoke(revokedAt, revokedBy, ""));
+        grant.Revoke(revokedAt, revokedBy, "Permission retired");
+
         Assert.False(grant.IsActive);
         Assert.Equal(revokedAt, grant.RevokedAt);
+        Assert.Equal(revokedBy, grant.RevokedByAdminAccountId);
+        Assert.Equal("Permission retired", grant.RevocationReason);
     }
 }
