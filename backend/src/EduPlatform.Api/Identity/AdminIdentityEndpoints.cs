@@ -230,32 +230,8 @@ public static class AdminIdentityEndpoints
         }).RequireAuthorization($"{AdminPermissionPolicyProvider.PolicyPrefix}admin.security.manage-mfa")
           .RequireRateLimiting("identity-otp");
 
-        group.MapPost("/mfa/replacement/result", async Task<IResult> (
-            AdminMfaRecoveryResultRequest request, HttpContext httpContext, IServiceProvider services,
-            CancellationToken cancellationToken) =>
-        {
-            SetNoStore(httpContext);
-            var replacement = services.GetService<AdminMfaReplacementService>();
-            var tokenIssuer = services.GetService<AccessTokenIssuer>();
-            if (replacement is null || tokenIssuer is null)
-                return Results.Problem(title: "Administrator MFA recovery is not configured.",
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
-
-            var result = await replacement.RetrieveRecoveryResultAsync(request.RecoveryHandle, cancellationToken);
-            if (result is null) return Results.Unauthorized();
-
-            var accessToken = tokenIssuer.IssueAdmin(result.AdminAccountId, result.SessionId);
-            return Results.Ok(new
-            {
-                sessionId = result.SessionId,
-                refreshToken = result.RefreshToken,
-                refreshTokenExpiresAt = result.RefreshTokenExpiresAt,
-                accessToken = accessToken.Token,
-                accessTokenExpiresAt = accessToken.ExpiresAt,
-                recoveryCodes = result.RecoveryCodes
-            });
-        }).AllowAnonymous().RequireRateLimiting("identity-otp");
-
+        // The anonymous recovery-result route is intentionally not mapped until
+        // distributed rate limiting and trusted-proxy enforcement are available.
         group.MapGet("/me/permissions", async Task<IResult> (
             ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
         {
