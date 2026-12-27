@@ -132,10 +132,12 @@ public sealed class AdminMfaReplacementService(
         string? recoveryCode,
         string newTotpCode,
         string? deviceLabel,
+        string? recoveryHandle,
         CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        if (string.IsNullOrWhiteSpace(newTotpCode) || newTotpCode.Length > 16 ||
+        if (string.IsNullOrWhiteSpace(recoveryHandle) || recoveryHandle.Length > 128 ||
+            string.IsNullOrWhiteSpace(newTotpCode) || newTotpCode.Length > 16 ||
             string.IsNullOrWhiteSpace(password) || password.Length > 1024 ||
             (!string.IsNullOrWhiteSpace(currentTotpCode) && currentTotpCode.Length > 16) ||
             (!string.IsNullOrWhiteSpace(recoveryCode) && recoveryCode.Length > 128))
@@ -143,10 +145,19 @@ public sealed class AdminMfaReplacementService(
 
         var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
         if (account is null || account.Status != AdminAccountStatus.Active || account.IsLockedOut(now) ||
+            string.IsNullOrWhiteSpace(account.TotpReplacementRecoveryHandleHash) ||
             string.IsNullOrWhiteSpace(account.TotpSecretEncrypted) ||
             string.IsNullOrWhiteSpace(account.TotpReplacementSecretEncrypted) ||
             account.TotpReplacementExpiresAt is null || account.TotpReplacementExpiresAt <= now ||
             !passwordHasher.Verify(password, account.PasswordHash))
+            return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
+
+        var suppliedHandleHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(recoveryHandle));
+        byte[] expectedHandleHash;
+        try { expectedHandleHash = Convert.FromHexString(account.TotpReplacementRecoveryHandleHash); }
+        catch (FormatException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
+        if (expectedHandleHash.Length != suppliedHandleHash.Length ||
+            !CryptographicOperations.FixedTimeEquals(expectedHandleHash, suppliedHandleHash))
             return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
 
         var hasTotpProof = !string.IsNullOrWhiteSpace(currentTotpCode);
