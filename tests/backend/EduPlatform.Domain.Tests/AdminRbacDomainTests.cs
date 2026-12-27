@@ -165,5 +165,14 @@ public sealed class AdminRbacDomainTests
             now, id, null, id, new string('o', 81), "resource", id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentOutOfRangeException>(() => SecurityAuditEvent.CreateRbac(
             now, id, null, id, "operation", "resource", id, new string('r', 301), Guid.NewGuid(), "success"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, id, "arbitrary.operation", "admin-role-permission", id,
+            "reason", Guid.NewGuid(), "success"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, id, "permission.grant", "arbitrary-resource", id,
+            "reason", Guid.NewGuid(), "success"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, id, "permission.grant", "admin-role-permission", id,
+            "reason", Guid.NewGuid(), "unknown-outcome"));
     }
 }
