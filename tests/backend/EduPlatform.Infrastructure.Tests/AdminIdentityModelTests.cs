@@ -117,6 +117,10 @@ public sealed class AdminIdentityModelTests
         var account = context.Model.FindEntityType(typeof(AdminAccount));
         Assert.NotNull(account);
         Assert.Equal(typeof(long?), account!.FindProperty(nameof(AdminAccount.LastTotpAcceptedStep))!.ClrType);
+        var recoveryHandleHash = account.FindProperty(nameof(AdminAccount.TotpReplacementRecoveryHandleHash));
+        Assert.NotNull(recoveryHandleHash);
+        Assert.Equal(64, recoveryHandleHash!.GetMaxLength());
+        Assert.False(recoveryHandleHash.IsUnicode());
     }
 
     [Fact]
@@ -133,6 +137,7 @@ public sealed class AdminIdentityModelTests
         Assert.Contains("202612270011_AddAdminSignInLockout", migrations);
         Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", migrations);
         Assert.Contains("202612270013_AddStructuredRbacAuditRoleTarget", migrations);
+        Assert.Contains("202612280001_AddAdminMfaRecoveryHandle", migrations);
         Assert.True(Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens") <
                     Array.IndexOf(migrations, "202612250006_InitialAdminIdentity"));
         Assert.True(Array.IndexOf(migrations, "202612250006_InitialAdminIdentity") <
@@ -149,5 +154,7 @@ public sealed class AdminIdentityModelTests
                     Array.IndexOf(migrations, "202612270012_AddStructuredRbacAuditAttribution"));
         Assert.True(Array.IndexOf(migrations, "202612270012_AddStructuredRbacAuditAttribution") <
                     Array.IndexOf(migrations, "202612270013_AddStructuredRbacAuditRoleTarget"));
+        Assert.True(Array.IndexOf(migrations, "202612270013_AddStructuredRbacAuditRoleTarget") <
+                    Array.IndexOf(migrations, "202612280001_AddAdminMfaRecoveryHandle"));
     }
 }
