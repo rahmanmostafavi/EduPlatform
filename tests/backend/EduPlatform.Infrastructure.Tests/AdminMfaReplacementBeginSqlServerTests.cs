@@ -175,8 +175,8 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
         }
 
         var results = await Task.WhenAll(Begin(firstService), Begin(secondService));
-        Assert.Single(results.Where(x => x));
-        Assert.Single(results.Where(x => !x));
+        Assert.Single(results, x => x);
+        Assert.Single(results, x => !x);
 
         await using var verify = database.CreateContext();
         var account = await verify.AdminAccounts.SingleAsync(x => x.Id == database.AccountId);
@@ -215,7 +215,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
             Confirm(firstService, DatabaseFixture.RecoveryCode),
             Confirm(secondService, DatabaseFixture.SecondRecoveryCode));
 
-        Assert.Single(results.Where(result => result is not null));
+        Assert.Single(results, result => result is not null);
 
         await using var verify = database.CreateContext();
         var account = await verify.AdminAccounts.SingleAsync(x => x.Id == database.AccountId);
