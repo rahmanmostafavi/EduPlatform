@@ -20,6 +20,8 @@ public sealed class AdminRolePermission
     public DateTimeOffset GrantedAt { get; private set; }
     public Guid? GrantedByAdminAccountId { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
+    public Guid? RevokedByAdminAccountId { get; private set; }
+    public string? RevocationReason { get; private set; }
 
     public static AdminRolePermission Grant(Guid roleId, string permissionCode, DateTimeOffset now, Guid grantedByAdminAccountId)
     {
@@ -33,10 +35,19 @@ public sealed class AdminRolePermission
         return new AdminRolePermission(Guid.NewGuid(), roleId, normalizedPermissionCode, now, grantedByAdminAccountId);
     }
 
-    public void Revoke(DateTimeOffset now)
+    public void Revoke(DateTimeOffset now, Guid revokedByAdminAccountId, string reason)
     {
+        if (revokedByAdminAccountId == Guid.Empty)
+            throw new ArgumentException("Revoking administrator ID is required.", nameof(revokedByAdminAccountId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        var normalizedReason = reason.Trim();
+        if (normalizedReason.Length > 300)
+            throw new ArgumentOutOfRangeException(nameof(reason), "Revocation reason cannot exceed 300 characters.");
         if (RevokedAt is not null) return;
+
         RevokedAt = now;
+        RevokedByAdminAccountId = revokedByAdminAccountId;
+        RevocationReason = normalizedReason;
     }
 
     public bool IsActive => RevokedAt is null;
