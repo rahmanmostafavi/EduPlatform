@@ -202,6 +202,14 @@ public sealed class AdminSqlServerMigrationTests
                 var unlocked = await lockoutContext.AdminAccounts.SingleAsync(x => x.Id == lockoutAccount.Id);
                 Assert.Equal(0, unlocked.FailedSignInAttempts);
                 Assert.Null(unlocked.LockedOutUntil);
+
+                // A failed attempt after the lock expires starts a fresh counter window.
+                await accounts.RegisterFailedSignInAsync(
+                    lockoutAccount.Id, afterLockout.AddSeconds(1), CancellationToken.None);
+                var afterExpiredLockout = await lockoutContext.AdminAccounts
+                    .SingleAsync(x => x.Id == lockoutAccount.Id);
+                Assert.Equal(1, afterExpiredLockout.FailedSignInAttempts);
+                Assert.Null(afterExpiredLockout.LockedOutUntil);
             }
 
             // Authorization must evaluate the active session and the current role grant
