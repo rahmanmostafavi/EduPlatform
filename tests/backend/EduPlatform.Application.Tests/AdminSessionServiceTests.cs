@@ -141,6 +141,47 @@ public sealed class AdminSessionServiceTests
     }
 
     [Fact]
+    public async Task ActiveSessionListingIsScopedToTheAdministratorAndExcludesRevokedExpiredAndInactiveSessions()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var service = CreateService(account, sessions, new FakeAudit());
+        var otherAdminId = Guid.NewGuid();
+
+        var ownActive = AdminSession.Create(account.Id, new string('A', 64), Now,
+            Now.AddDays(10), "Windows");
+        var otherAdmin = AdminSession.Create(otherAdminId, new string('B', 64), Now,
+            Now.AddDays(10), "Other account");
+        var revoked = AdminSession.Create(account.Id, new string('C', 64), Now,
+            Now.AddDays(10), "Revoked");
+        revoked.Revoke(Now.AddMinutes(1));
+        var expired = AdminSession.Create(account.Id, new string('D', 64), Now.AddDays(-40),
+            Now.AddDays(-1), "Expired");
+        var inactive = AdminSession.Create(account.Id, new string('E', 64), Now.AddDays(-40),
+            Now.AddDays(10), "Inactive");
+
+        sessions.Sessions.AddRange([ownActive, otherAdmin, revoked, expired, inactive]);
+
+        var result = await service.GetActiveSessionsAsync(account.Id, CancellationToken.None);
+
+        var listed = Assert.Single(result);
+        Assert.Equal(ownActive.Id, listed.SessionId);
+        Assert.Equal("Windows", listed.DeviceLabel);
+        Assert.Equal(ownActive.CreatedAt, listed.CreatedAt);
+        Assert.Equal(ownActive.LastActivityAt, listed.LastActivityAt);
+        Assert.Equal(ownActive.RefreshTokenExpiresAt, listed.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task ActiveSessionListingRejectsAnEmptyAdministratorId()
+    {
+        var service = CreateService(CreateActiveAdmin(), new FakeSessions(), new FakeAudit());
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.GetActiveSessionsAsync(Guid.Empty, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task DeviceLimitPreventsCreationOfAnotherSession()
     {
         var account = CreateActiveAdmin();
