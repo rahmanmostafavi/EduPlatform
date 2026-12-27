@@ -109,6 +109,7 @@ public sealed class AdminIdentityModelTests
         Assert.Equal(300, entity.FindProperty(nameof(SecurityAuditEvent.Reason))!.GetMaxLength());
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.Operation))!.GetMaxLength());
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.ResourceType))!.GetMaxLength());
+        Assert.Equal(typeof(Guid?), entity.FindProperty(nameof(SecurityAuditEvent.TargetRoleId))!.ClrType);
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.EventType))!.GetMaxLength());
         Assert.Equal(40, entity.FindProperty(nameof(SecurityAuditEvent.Outcome))!.GetMaxLength());
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.Source))!.GetMaxLength());
@@ -131,6 +132,7 @@ public sealed class AdminIdentityModelTests
         Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", migrations);
         Assert.Contains("202612270011_AddAdminSignInLockout", migrations);
         Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", migrations);
+        Assert.Contains("202612270013_AddStructuredRbacAuditRoleTarget", migrations);
         Assert.True(Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens") <
                     Array.IndexOf(migrations, "202612250006_InitialAdminIdentity"));
         Assert.True(Array.IndexOf(migrations, "202612250006_InitialAdminIdentity") <
@@ -145,5 +147,7 @@ public sealed class AdminIdentityModelTests
                     Array.IndexOf(migrations, "202612270011_AddAdminSignInLockout"));
         Assert.True(Array.IndexOf(migrations, "202612270011_AddAdminSignInLockout") <
                     Array.IndexOf(migrations, "202612270012_AddStructuredRbacAuditAttribution"));
+        Assert.True(Array.IndexOf(migrations, "202612270012_AddStructuredRbacAuditAttribution") <
+                    Array.IndexOf(migrations, "202612270013_AddStructuredRbacAuditRoleTarget"));
     }
 }
