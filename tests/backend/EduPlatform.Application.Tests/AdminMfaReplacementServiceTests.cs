@@ -103,11 +103,32 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal(10, fixture.RecoveryCodes.Added);
         Assert.Equal(1, fixture.Sessions.Revoked);
         Assert.Equal(1, fixture.Sessions.Created);
+        Assert.Equal(1, fixture.Accounts.TotpStepsConsumed);
+        Assert.Equal(1, fixture.Accounts.ClearFailedSignInCalls);
         Assert.Contains("admin.mfa.replaced", fixture.Audit.Events);
         Assert.Contains("admin.recovery_codes.rotated", fixture.Audit.Events);
         Assert.Contains("admin.session.created", fixture.Audit.Events);
         Assert.Equal(1, fixture.Transaction.Commits);
         Assert.Equal(1, fixture.Accounts.ClearFailedSignInCalls);
+    }
+
+    [Fact]
+    public async Task ReplacementRequiresAtomicConsumptionOfTheExistingTotpStep()
+    {
+        var fixture = new Fixture();
+        fixture.Accounts.AllowTotpStepConsumption = false;
+
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, fixture.Sessions.Revoked);
+        Assert.Equal(0, fixture.Sessions.Created);
+        Assert.Equal(1, fixture.Accounts.TotpStepsConsumed);
+        Assert.Equal(1, fixture.Accounts.FailedSignInCalls);
+        Assert.Equal(0, fixture.Transaction.Commits);
     }
 
     [Fact]
@@ -253,6 +274,7 @@ public sealed class AdminMfaReplacementServiceTests
         public int TotpStepsConsumed { get; private set; }
         public int FailedSignInCalls { get; private set; }
         public int ClearFailedSignInCalls { get; private set; }
+        public bool AllowTotpStepConsumption { get; set; } = true;
         public Task<AdminAccount?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<AdminAccount?>(id == account.Id ? account : null);
         public Task<AdminAccount?> GetByNormalizedUsernameAsync(string normalizedUsername, CancellationToken cancellationToken) =>
@@ -265,7 +287,7 @@ public sealed class AdminMfaReplacementServiceTests
             return Task.CompletedTask;
         }
         public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken) =>
-            Task.FromResult(++TotpStepsConsumed == 1 && timeStep == 100);
+            Task.FromResult(++TotpStepsConsumed == 1 && AllowTotpStepConsumption && timeStep == 100);
         public Task RegisterFailedSignInAsync(Guid adminAccountId, DateTimeOffset failedAt, CancellationToken cancellationToken)
         {
             FailedSignInCalls++;
