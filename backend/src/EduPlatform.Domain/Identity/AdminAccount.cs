@@ -32,6 +32,7 @@ public sealed class AdminAccount
     public long? LastTotpAcceptedStep { get; private set; }
     public string? TotpReplacementSecretEncrypted { get; private set; }
     public DateTimeOffset? TotpReplacementExpiresAt { get; private set; }
+    public string? TotpReplacementRecoveryHandleHash { get; private set; }
     public int FailedSignInAttempts { get; private set; }
     public DateTimeOffset? LockedOutUntil { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -71,15 +72,19 @@ public sealed class AdminAccount
         UpdatedAt = now;
     }
 
-    public void SetPendingTotpReplacement(string encryptedSecret, DateTimeOffset expiresAt, DateTimeOffset now)
+    public void SetPendingTotpReplacement(string encryptedSecret, DateTimeOffset expiresAt, DateTimeOffset now, string? recoveryHandleHash = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(encryptedSecret);
         if (Status != AdminAccountStatus.Active || string.IsNullOrWhiteSpace(TotpSecretEncrypted))
             throw new InvalidOperationException("Only an active administrator with enrolled TOTP can start replacement.");
         if (encryptedSecret.Length > 512 || expiresAt <= now)
             throw new ArgumentOutOfRangeException(nameof(expiresAt));
+        if (recoveryHandleHash is not null &&
+            (recoveryHandleHash.Length != 64 || !Regex.IsMatch(recoveryHandleHash, "^[A-Fa-f0-9]{64}$", RegexOptions.CultureInvariant)))
+            throw new ArgumentException("Recovery handle hash must be a 32-byte hexadecimal SHA-256 value.", nameof(recoveryHandleHash));
         TotpReplacementSecretEncrypted = encryptedSecret;
         TotpReplacementExpiresAt = expiresAt;
+        TotpReplacementRecoveryHandleHash = recoveryHandleHash;
         UpdatedAt = now;
     }
 
@@ -95,6 +100,7 @@ public sealed class AdminAccount
         TotpSecretEncrypted = TotpReplacementSecretEncrypted;
         TotpReplacementSecretEncrypted = null;
         TotpReplacementExpiresAt = null;
+        TotpReplacementRecoveryHandleHash = null;
         TotpEnabledAt = now;
         LastTotpAcceptedStep = acceptedTimeStep;
         UpdatedAt = now;
