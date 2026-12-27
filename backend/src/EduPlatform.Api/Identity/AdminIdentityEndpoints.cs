@@ -3,6 +3,7 @@ using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.SqlClient;
 
 namespace EduPlatform.Api.Identity;
 
@@ -121,6 +122,16 @@ public static class AdminIdentityEndpoints
                 // instead of leaking an unhandled persistence exception as HTTP 500.
                 return Results.Conflict(new { error = "The MFA replacement challenge was already changed. Begin a new replacement." });
             }
+            catch (Exception exception) when (IsSqlServerDeadlock(exception))
+            {
+                // The infrastructure transaction is disposed and rolled back before this
+                // response is returned. A deadlock victim may safely retry the operation.
+                httpContext.Response.Headers.RetryAfter = "1";
+                return Results.Problem(
+                    title: "Administrator MFA replacement is temporarily unavailable.",
+                    detail: "The database canceled this operation due to concurrent activity. Retry the request.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
 
             if (result is null)
             {
@@ -172,6 +183,10 @@ public static class AdminIdentityEndpoints
 
         return endpoints;
     }
+
+    private static bool IsSqlServerDeadlock(Exception exception) =>
+        exception is SqlException { Number: 1205 } ||
+        exception.GetBaseException() is SqlException { Number: 1205 };
 
     private static void SetNoStore(HttpContext context)
     {
