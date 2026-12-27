@@ -1,5 +1,5 @@
 using EduPlatform.Api.Auth;
-using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;\nusing Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -24,7 +24,7 @@ public sealed class AdminPermissionPolicyProviderTests
             requirement is AdminPermissionRequirement permission &&
             permission.PermissionCode == permissionCode);
         Assert.Contains(policy.Requirements, requirement => requirement is DenyAnonymousAuthorizationRequirement);
-        Assert.Single(policy.AuthenticationSchemes);
+        Assert.Equal(JwtBearerDefaults.AuthenticationScheme, Assert.Single(policy.AuthenticationSchemes));
     }
 
     [Theory]
@@ -34,7 +34,7 @@ public sealed class AdminPermissionPolicyProviderTests
     [InlineData("courses..publish")]
     [InlineData("courses/publish")]
     [InlineData(".courses")]
-    [InlineData("courses.")]
+    [InlineData("courses.")]\n    [InlineData("courses permission")]\n    [InlineData(" courses")]
     public async Task RejectsInvalidPermissionPolicyNames(string permissionCode)
     {
         var policy = await _provider.GetPolicyAsync(AdminPermissionPolicyProvider.PolicyPrefix + permissionCode);
