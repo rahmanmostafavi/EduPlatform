@@ -34,6 +34,7 @@ Examples: `courses.read`, `courses.publish`, `teachers:approve`, `reports_export
 - Revoked role assignments and grants are excluded immediately from subsequent permission lookups.
 - The reserved wildcard grant satisfies concrete permission requirements for the initial SuperAdmin.
 - The domain-level `AdminRolePermission.Grant` factory rejects `*`; the sole wildcard grant is inserted by the controlled RBAC migration for the built-in SuperAdmin role.
+- Every ordinary `AdminRolePermission.Grant` call requires a non-empty `grantedByAdminAccountId`; the migration's initial wildcard grant is inserted only by the controlled bootstrap SQL and does not use the ordinary domain factory.
 - Student and teacher tokens cannot satisfy administrator permission requirements, even if their IDs happen to match an administrator ID.
 - If the authorization repository/handler is not registered, the policy cannot succeed; it fails closed.
 
