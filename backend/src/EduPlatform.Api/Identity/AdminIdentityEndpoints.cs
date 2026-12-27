@@ -148,7 +148,7 @@ public static class AdminIdentityEndpoints
                 var enrollment = await replacement.BeginAsync(adminId, request.Password, request.CurrentTotpCode,
                     request.RecoveryCode, "EduPlatform", cancellationToken);
                 SetNoStore(httpContext);
-                return Results.Ok(enrollment);
+                return Results.Ok(new { enrollment.Secret, enrollment.ProvisioningUri, enrollment.RecoveryHandle });
             }
             catch (InvalidOperationException)
             {
