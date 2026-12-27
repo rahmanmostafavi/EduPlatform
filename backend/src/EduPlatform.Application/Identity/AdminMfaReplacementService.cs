@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using EduPlatform.Domain.Identity;
 
 namespace EduPlatform.Application.Identity;
@@ -14,11 +16,13 @@ public sealed class AdminMfaReplacementService(
     AdminSessionService sessionService,
     ISecurityAuditRepository auditRepository,
     IAdminIdentityTransaction identityTransaction,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IAdminMfaRecoveryResultRepository? recoveryResultRepository = null,
+    IAdminMfaRecoveryResultProtector? recoveryResultProtector = null)
 {
     private static readonly TimeSpan ReplacementChallengeLifetime = TimeSpan.FromMinutes(10);
 
-    private sealed record ConfirmOutcome(CreatedAdminSession? Session, bool InvalidProof);
+    private sealed record ConfirmOutcome(CreatedAdminSession? Session, bool InvalidProof, Guid? RecoveryResultId = null);
 
     private async Task<AdminMfaReplacementResult?> RejectConfirmAsync(
         Guid adminAccountId, DateTimeOffset now, CancellationToken cancellationToken)
@@ -26,6 +30,31 @@ public sealed class AdminMfaReplacementService(
         if (adminAccountId != Guid.Empty)
             await accountRepository.RegisterFailedSignInAsync(adminAccountId, now, cancellationToken);
         return null;
+    }
+
+    public async Task<AdminMfaRecoveryResultPayload?> RetrieveRecoveryResultAsync(
+        string? recoveryHandle, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(recoveryHandle) || recoveryHandle.Length > 128 ||
+            recoveryResultRepository is null || recoveryResultProtector is null)
+            return null;
+
+        var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(recoveryHandle)));
+        var stored = await recoveryResultRepository.GetByHandleHashAsync(handleHash, cancellationToken);
+        var now = timeProvider.GetUtcNow();
+        if (stored is null || stored.ExpiresAt <= now ||
+            !string.Equals(stored.KeyId, recoveryResultProtector.KeyId, StringComparison.Ordinal))
+            return null;
+
+        try
+        {
+            var plaintext = recoveryResultProtector.Decrypt(
+                stored.Id, stored.AdminAccountId, stored.ExpiresAt,
+                stored.Ciphertext, stored.Nonce, stored.Tag);
+            return JsonSerializer.Deserialize<AdminMfaRecoveryResultPayload>(plaintext);
+        }
+        catch (CryptographicException) { return null; }
+        catch (JsonException) { return null; }
     }
 
     public async Task<AdminTotpEnrollment> BeginAsync(
@@ -230,7 +259,26 @@ public sealed class AdminMfaReplacementService(
                 await auditRepository.AppendAsync(
                     SecurityAuditEvent.Create(now, "admin.recovery_codes.rotated", adminAccountId, null, "success", "admin"), ct);
                 var session = await sessionService.CreateAsync(adminAccountId, deviceLabel, ct);
-                return new ConfirmOutcome(session, false);
+                if (session is null) return new ConfirmOutcome(null, false);
+
+                Guid? recoveryResultId = null;
+                if (recoveryResultRepository is not null && recoveryResultProtector is not null)
+                {
+                    recoveryResultId = Guid.NewGuid();
+                    var resultExpiresAt = now.AddMinutes(5);
+                    var payload = JsonSerializer.SerializeToUtf8Bytes(new AdminMfaRecoveryResultPayload(
+                        session.SessionId, session.AdminAccountId, session.RefreshToken, session.ExpiresAt, newRecoveryCodes));
+                    var encrypted = recoveryResultProtector.Encrypt(
+                        recoveryResultId.Value, adminAccountId, resultExpiresAt, payload);
+                    var storedResult = EduPlatform.Domain.Identity.AdminMfaRecoveryResult.Create(
+                        recoveryResultId.Value, adminAccountId,
+                        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(recoveryHandle))),
+                        encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag,
+                        recoveryResultProtector.KeyId, now, resultExpiresAt);
+                    await recoveryResultRepository.AddAsync(storedResult, ct);
+                }
+
+                return new ConfirmOutcome(session, false, recoveryResultId);
             },
             result => result.Session is not null,
             cancellationToken);
