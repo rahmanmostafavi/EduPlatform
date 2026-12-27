@@ -22,8 +22,23 @@ public sealed class AdminSessionService(
             result => result is not null,
             cancellationToken);
 
-    public Task<int> RevokeAllActiveAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken) =>
-        sessionRepository.RevokeAllActiveAsync(adminAccountId, revokedAt, cancellationToken);
+    public Task<int> RevokeAllActiveAsync(Guid adminAccountId, Guid actorSessionId, CancellationToken cancellationToken) =>
+        identityTransaction.ExecuteAsync(async ct =>
+        {
+            if (adminAccountId == Guid.Empty || actorSessionId == Guid.Empty)
+                throw new ArgumentException("Administrator and actor session IDs are required.");
+
+            var now = timeProvider.GetUtcNow();
+            var revokedCount = await sessionRepository.RevokeAllActiveAsync(adminAccountId, now, ct);
+            if (revokedCount > 0)
+            {
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.session.logout_all", adminAccountId, actorSessionId, "success", "admin"),
+                    ct);
+            }
+
+            return revokedCount;
+        }, _ => true, cancellationToken);
 
     private async Task<CreatedAdminSession?> CreateCoreAsync(
         Guid adminAccountId, string? deviceLabel, CancellationToken cancellationToken)
