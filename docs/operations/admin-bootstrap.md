@@ -4,7 +4,7 @@ This is a controlled, out-of-band operation. There is intentionally no public HT
 
 ## Preconditions
 
-1. Apply all backend SQL Server migrations, including `202612250006_InitialAdminIdentity`, `202612250007_InitialAdminRbac`, `202612250008_InitialSecurityAuditEvents`, `202612250009_PreventAdminTotpReplay`, and `202612260010_AddAdminTotpReplacementChallenge`, to the target database.
+1. Apply all backend SQL Server migrations, including `202612250006_InitialAdminIdentity`, `202612250007_InitialAdminRbac`, `202612250008_InitialSecurityAuditEvents`, `202612250009_PreventAdminTotpReplay`, and `202612260010_AddAdminTotpReplacementChallenge`, and `202612270011_AddAdminSignInLockout`, to the target database.
 2. Run this command from a trusted operations workstation with a secure terminal.
 3. Supply the database connection string and a deployment-managed TOTP encryption key. The encryption key must be base64 for exactly 32 random bytes.
 
@@ -65,4 +65,4 @@ The current `identity-otp` limiter is a process-local fixed-window limit of four
 
 - Migration `202612250008_InitialSecurityAuditEvents` creates the `identity.SecurityAuditEvents` table and its account/time and event/time indexes.
 - SQL Server rejects ordinary `UPDATE` and `DELETE` statements against audit rows through the append-only trigger. Database administrators with permissions to disable triggers or alter the schema remain privileged and must be controlled through database operations policy.
-- Apply migrations `202612250008_InitialSecurityAuditEvents`, `202612250009_PreventAdminTotpReplay`, and `202612260010_AddAdminTotpReplacementChallenge` before starting the API or running the initial administrator bootstrap; authentication and session workflows append security events and persist the last accepted TOTP step.
+- Apply migrations `202612250008_InitialSecurityAuditEvents`, `202612250009_PreventAdminTotpReplay`, and `202612260010_AddAdminTotpReplacementChallenge`, and `202612270011_AddAdminSignInLockout` before starting the API or running the initial administrator bootstrap; authentication and session workflows append security events, persist the last accepted TOTP step, and enforce administrator sign-in lockout.
