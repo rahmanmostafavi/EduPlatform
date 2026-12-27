@@ -120,7 +120,7 @@ public sealed class AdminRbacDomainTests
         var audit = SecurityAuditEvent.CreateRbac(
             occurredAt, actorId, sessionId, targetId, " role.assignment.revoke ",
             " admin-account-role-assignment ", resourceId, "  Access review  ",
-            correlationId, "success", "admin-api");
+            correlationId, "success", "  admin-api  ");
 
         Assert.Equal("rbac.mutation", audit.EventType);
         Assert.Equal(actorId, audit.ActorAdminAccountId);
@@ -132,6 +132,7 @@ public sealed class AdminRbacDomainTests
         Assert.Equal("Access review", audit.Reason);
         Assert.Equal(correlationId, audit.CorrelationId);
         Assert.Equal("success", audit.Outcome);
+        Assert.Equal("admin-api", audit.Source);
     }
 
     [Fact]
@@ -174,5 +175,11 @@ public sealed class AdminRbacDomainTests
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
             now, id, null, id, "permission.grant", "admin-role-permission", id,
             "reason", Guid.NewGuid(), "unknown-outcome"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, id, "role.assignment.grant", "admin-role-permission", id,
+            "reason", Guid.NewGuid(), "success"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, id, "permission.grant", "admin-account-role-assignment", id,
+            "reason", Guid.NewGuid(), "success"));
     }
 }
