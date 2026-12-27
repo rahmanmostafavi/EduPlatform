@@ -75,12 +75,12 @@ public sealed class AdminRbacDomainTests
     [InlineData("invalid/permission")]
     [InlineData("*")]
     public void PermissionGrantRejectsInvalidOrReservedCodes(string code) =>
-        Assert.Throws<ArgumentException>(() => AdminRolePermission.Grant(Guid.NewGuid(), code, DateTimeOffset.UtcNow));
+        Assert.Throws<ArgumentException>(() => AdminRolePermission.Grant(Guid.NewGuid(), code, DateTimeOffset.UtcNow, Guid.NewGuid()));
 
     [Fact]
     public void PermissionGrantCanBeRevokedWithoutDeletingItsHistory()
     {
-        var grant = AdminRolePermission.Grant(Guid.NewGuid(), "courses.publish", DateTimeOffset.UtcNow);
+        var grant = AdminRolePermission.Grant(Guid.NewGuid(), "courses.publish", DateTimeOffset.UtcNow, Guid.NewGuid());
         var revokedAt = DateTimeOffset.UtcNow.AddMinutes(1);
         Assert.True(grant.IsActive);
         grant.Revoke(revokedAt);
