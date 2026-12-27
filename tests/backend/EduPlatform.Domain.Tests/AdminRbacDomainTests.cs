@@ -126,6 +126,7 @@ public sealed class AdminRbacDomainTests
         Assert.Equal(actorId, audit.ActorAdminAccountId);
         Assert.Equal(sessionId, audit.ActorSessionId);
         Assert.Equal(targetId, audit.TargetAdminAccountId);
+        Assert.Null(audit.TargetRoleId);
         Assert.Equal("role.assignment.revoke", audit.Operation);
         Assert.Equal("admin-account-role-assignment", audit.ResourceType);
         Assert.Equal(resourceId, audit.ResourceId);
@@ -133,6 +134,23 @@ public sealed class AdminRbacDomainTests
         Assert.Equal(correlationId, audit.CorrelationId);
         Assert.Equal("success", audit.Outcome);
         Assert.Equal("admin-api", audit.Source);
+    }
+
+    [Fact]
+    public void StructuredPermissionAuditTargetsRoleInsteadOfAdministrator()
+    {
+        var actorId = Guid.NewGuid();
+        var roleId = Guid.NewGuid();
+        var grantId = Guid.NewGuid();
+
+        var audit = SecurityAuditEvent.CreateRbac(
+            DateTimeOffset.UtcNow, actorId, null, null, roleId,
+            "permission.grant", "admin-role-permission", grantId,
+            "Approved permission grant", Guid.NewGuid(), "success");
+
+        Assert.Null(audit.TargetAdminAccountId);
+        Assert.Equal(roleId, audit.TargetRoleId);
+        Assert.Equal(grantId, audit.ResourceId);
     }
 
     [Fact]
@@ -153,33 +171,44 @@ public sealed class AdminRbacDomainTests
             now, id, null, id, null, "role.assignment.grant", "admin-account-role-assignment",
             id, " ", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "role.assignment.grant", "admin-account-role-assignment",
+            now, id, null, id, null, "role.assignment.grant", "admin-account-role-assignment",
             id, "reason", Guid.Empty, "success"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, id, Guid.NewGuid(), "role.assignment.grant", "admin-account-role-assignment",
+            id, "reason", Guid.NewGuid(), "success"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, null, null, "permission.grant", "admin-role-permission",
+            id, "reason", Guid.NewGuid(), "success"));
+        Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
+            now, id, null, id, null, "permission.grant", "admin-role-permission",
+            id, "reason", Guid.NewGuid(), "success"));
     }
 
     [Fact]
-    public void StructuredRbacAuditEnforcesStorageLengths()
+    public void StructuredRbacAuditEnforcesStorageLengthsAndAllowLists()
     {
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         Assert.Throws<ArgumentOutOfRangeException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, null, new string('o', 81), "admin-account-role-assignment", id, "reason", Guid.NewGuid(), "success"));
+            now, id, null, id, null, new string('o', 81), "admin-account-role-assignment",
+            id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentOutOfRangeException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "role.assignment.grant", "admin-account-role-assignment", id, new string('r', 301), Guid.NewGuid(), "success"));
+            now, id, null, id, null, "role.assignment.grant", "admin-account-role-assignment",
+            id, new string('r', 301), Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "arbitrary.operation", "admin-role-permission", id,
-            "reason", Guid.NewGuid(), "success"));
+            now, id, null, id, null, "arbitrary.operation", "admin-account-role-assignment",
+            id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, null, id, "permission.grant", "arbitrary-resource", id,
-            "reason", Guid.NewGuid(), "success"));
+            now, id, null, null, id, "permission.grant", "arbitrary-resource",
+            id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, null, id, "permission.grant", "admin-role-permission", id,
-            "reason", Guid.NewGuid(), "unknown-outcome"));
+            now, id, null, null, id, "permission.grant", "admin-role-permission",
+            id, "reason", Guid.NewGuid(), "unknown-outcome"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, null, "role.assignment.grant", "admin-role-permission", id,
-            "reason", Guid.NewGuid(), "success"));
+            now, id, null, id, null, "role.assignment.grant", "admin-role-permission",
+            id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, null, id, "permission.grant", "admin-account-role-assignment", id,
-            "reason", Guid.NewGuid(), "success"));
+            now, id, null, null, id, "permission.grant", "admin-account-role-assignment",
+            id, "reason", Guid.NewGuid(), "success"));
     }
 }
