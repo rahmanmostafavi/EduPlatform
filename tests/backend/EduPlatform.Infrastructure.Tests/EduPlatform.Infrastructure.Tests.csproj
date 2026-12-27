@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../../backend/src/EduPlatform.Infrastructure/EduPlatform.Infrastructure.csproj" />
+    <ProjectReference Include="../../../tools/AdminBootstrap/AdminBootstrap.csproj" />
   </ItemGroup>
 </Project>
