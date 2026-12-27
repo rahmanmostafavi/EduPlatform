@@ -78,10 +78,16 @@ public sealed class SecurityAuditEvent
             throw new ArgumentException("Unsupported RBAC audit operation.", nameof(operation));
         if (resourceType is not ("admin-account-role-assignment" or "admin-role-permission"))
             throw new ArgumentException("Unsupported RBAC audit resource type.", nameof(resourceType));
+        var expectedResourceType = operation.StartsWith("role.assignment.", StringComparison.Ordinal)
+            ? "admin-account-role-assignment"
+            : "admin-role-permission";
+        if (!string.Equals(resourceType, expectedResourceType, StringComparison.Ordinal))
+            throw new ArgumentException("RBAC audit operation does not match its resource type.", nameof(resourceType));
         if (outcome is not ("success" or "denied" or "failure"))
             throw new ArgumentException("Unsupported RBAC audit outcome.", nameof(outcome));
         if (reason.Trim().Length > 300) throw new ArgumentOutOfRangeException(nameof(reason));
         if (outcome.Length > 40) throw new ArgumentOutOfRangeException(nameof(outcome));
+        source = string.IsNullOrWhiteSpace(source) ? null : source.Trim();
         if (source?.Length > 80) throw new ArgumentOutOfRangeException(nameof(source));
 
         var audit = new SecurityAuditEvent(Guid.NewGuid(), occurredAt, "rbac.mutation",
