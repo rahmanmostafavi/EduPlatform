@@ -85,7 +85,7 @@ public sealed class AdminMfaReplacementServiceTests
 
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "111111", null,
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
@@ -98,7 +98,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "111111", null,
-            "222222", "test-device", CancellationToken.None);
+            "222222", "test-device", "test-recovery-handle", CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(10, result.RecoveryCodes.Count);
@@ -127,7 +127,7 @@ public sealed class AdminMfaReplacementServiceTests
 
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "111111", null,
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
@@ -144,7 +144,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", null, "valid-recovery",
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Equal(1, fixture.RecoveryCodes.Consumed);
@@ -160,7 +160,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var first = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", null, "valid-recovery",
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.NotNull(first);
         Assert.Equal(1, fixture.RecoveryCodes.Consumed);
@@ -168,7 +168,7 @@ public sealed class AdminMfaReplacementServiceTests
 
         var replay = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", null, "valid-recovery",
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(replay);
         Assert.Equal(1, fixture.RecoveryCodes.Consumed);
@@ -183,7 +183,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "000000", null,
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
@@ -199,7 +199,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "333333", null,
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
@@ -212,7 +212,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "555555", null,
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
@@ -225,7 +225,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "111111", null,
-            "444444", null, CancellationToken.None);
+            "444444", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
@@ -238,7 +238,7 @@ public sealed class AdminMfaReplacementServiceTests
         var fixture = new Fixture();
         var result = await fixture.Service.ConfirmAsync(
             fixture.Account.Id, "valid-password", "111111", "valid-recovery",
-            "222222", null, CancellationToken.None);
+            "222222", null, "test-recovery-handle", CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal("old-encrypted", fixture.Account.TotpSecretEncrypted);
@@ -271,7 +271,8 @@ public sealed class AdminMfaReplacementServiceTests
         var account = AdminAccount.Create("admin", "password-hash", Now);
         account.SetPendingTotpSecret("old-encrypted", Now);
         account.EnableTotp(Now, 99);
-        account.SetPendingTotpReplacement("protected:new-secret", Now.AddMinutes(10), Now);
+        account.SetPendingTotpReplacement("protected:new-secret", Now.AddMinutes(10), Now,
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("test-recovery-handle"))));
         return account;
     }
 
