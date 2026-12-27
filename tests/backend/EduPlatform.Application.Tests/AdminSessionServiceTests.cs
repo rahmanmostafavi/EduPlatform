@@ -94,6 +94,53 @@ public sealed class AdminSessionServiceTests
     }
 
     [Fact]
+    public async Task RevokeAllActiveSessionsRevokesEveryDeviceAndAuditsAtomically()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var audit = new FakeAudit();
+        var transaction = new TrackingTransaction();
+        var service = CreateService(account, sessions, audit, transaction);
+
+        var first = await service.CreateAsync(account.Id, "Windows", CancellationToken.None);
+        var second = await service.CreateAsync(account.Id, "Android", CancellationToken.None);
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        var commitsBefore = transaction.CommitCount;
+
+        var revoked = await service.RevokeAllActiveAsync(account.Id, first!.SessionId, CancellationToken.None);
+
+        Assert.Equal(2, revoked);
+        Assert.All(sessions.Sessions, session => Assert.NotNull(session.RevokedAt));
+        var logoutAudit = Assert.Single(audit.Events.Where(item => item.EventType == "admin.session.logout_all"));
+        Assert.Equal(account.Id, logoutAudit.AccountId);
+        Assert.Equal(first.SessionId, logoutAudit.SessionId);
+        Assert.Equal("success", logoutAudit.Outcome);
+        Assert.Equal(commitsBefore + 1, transaction.CommitCount);
+    }
+
+    [Fact]
+    public async Task RevokeAllActiveSessionsAuditFailureRequestsTransactionRollback()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var audit = new FakeAudit();
+        var transaction = new TrackingTransaction();
+        var service = CreateService(account, sessions, audit, transaction);
+        var created = await service.CreateAsync(account.Id, "Windows", CancellationToken.None);
+        Assert.NotNull(created);
+        var commitsBefore = transaction.CommitCount;
+        var rollbacksBefore = transaction.RollbackCount;
+        audit.ThrowOnAppend = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RevokeAllActiveAsync(account.Id, created!.SessionId, CancellationToken.None));
+
+        Assert.Equal(rollbacksBefore + 1, transaction.RollbackCount);
+        Assert.Equal(commitsBefore, transaction.CommitCount);
+    }
+
+    [Fact]
     public async Task DeviceLimitPreventsCreationOfAnotherSession()
     {
         var account = CreateActiveAdmin();
