@@ -35,6 +35,11 @@ public sealed class AdminSessionRefreshConcurrencySqlServerTests
         IAdminSessionRepository inner,
         TwoPartyGate gate) : IAdminSessionRepository
     {
+        public Task<IReadOnlyList<AdminSessionSummary>> GetActiveSessionsAsync(
+            Guid adminAccountId, DateTimeOffset now, TimeSpan inactivityLimit,
+            CancellationToken cancellationToken) =>
+            inner.GetActiveSessionsAsync(adminAccountId, now, inactivityLimit, cancellationToken);
+
         public Task<bool> AddWithinDeviceLimitAsync(
             AdminSession session, int maximumActiveSessions, DateTimeOffset now,
             TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
