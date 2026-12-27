@@ -92,7 +92,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
                 account.SetPendingTotpSecret("old-encrypted", Now);
                 account.EnableTotp(Now, 99);
                 if (seedPendingReplacement)
-                    account.SetPendingTotpSecret("protected:replacement-secret", Now);
+                    account.SetPendingTotpSecret("replacement-secret", Now);
                 AdminRecoveryCode? recovery = seedRecoveryCode
                     ? AdminRecoveryCode.Create(account.Id, generator.Hash(RecoveryCode), Now)
                     : null;
