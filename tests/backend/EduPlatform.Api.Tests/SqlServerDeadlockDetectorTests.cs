@@ -1,4 +1,6 @@
+using System.Text;
 using EduPlatform.Api.Identity;
+using Microsoft.AspNetCore.Http;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
@@ -27,4 +29,28 @@ public sealed class SqlServerDeadlockDetectorTests
     {
         Assert.False(SqlServerDeadlockDetector.IsDeadlock(new InvalidOperationException("database unavailable")));
     }
+
+    [Theory]
+    [MemberData(nameof(RefreshConflictResults))]
+    public async Task DeadlockConflictResponsesAreHttp409AndDoNotExposeSqlDetails(Func<IResult> createResult)
+    {
+        var context = new DefaultHttpContext();
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+
+        await createResult().ExecuteAsync(context);
+
+        Assert.Equal(StatusCodes.Status409Conflict, context.Response.StatusCode);
+        body.Position = 0;
+        var payload = await new StreamReader(body, Encoding.UTF8).ReadToEndAsync();
+        Assert.Contains("sign in again", payload, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("1205", payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("SqlException", payload, StringComparison.Ordinal);
+    }
+
+    public static IEnumerable<object[]> RefreshConflictResults =>
+    [
+        [new Func<IResult>(SqlServerDeadlockResponse.ForStudent)],
+        [new Func<IResult>(SqlServerDeadlockResponse.ForTeacher)]
+    ];
 }
