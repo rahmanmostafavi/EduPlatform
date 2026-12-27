@@ -21,13 +21,22 @@ public sealed class AdminAccountRole
     public Guid? AssignedByAdminAccountId { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
 
-    public static AdminAccountRole Assign(Guid adminAccountId, Guid roleId, DateTimeOffset now, Guid? assignedByAdminAccountId)
+    /// <summary>Creates an ordinary role assignment and requires an identifiable administrator actor.</summary>
+    public static AdminAccountRole Assign(Guid adminAccountId, Guid roleId, DateTimeOffset now, Guid assignedByAdminAccountId)
     {
         if (adminAccountId == Guid.Empty || roleId == Guid.Empty)
             throw new ArgumentException("Administrator and role IDs are required.");
         if (assignedByAdminAccountId == Guid.Empty)
-            throw new ArgumentException("Assigning administrator ID cannot be empty.", nameof(assignedByAdminAccountId));
+            throw new ArgumentException("Assigning administrator ID is required.", nameof(assignedByAdminAccountId));
         return new AdminAccountRole(Guid.NewGuid(), adminAccountId, roleId, now, assignedByAdminAccountId);
+    }
+
+    /// <summary>Creates the sole actor-less assignment shape permitted for the out-of-band first-admin bootstrap.</summary>
+    public static AdminAccountRole AssignInitialBootstrap(Guid adminAccountId, Guid superAdminRoleId, DateTimeOffset now)
+    {
+        if (adminAccountId == Guid.Empty || superAdminRoleId == Guid.Empty)
+            throw new ArgumentException("Administrator and SuperAdmin role IDs are required.");
+        return new AdminAccountRole(Guid.NewGuid(), adminAccountId, superAdminRoleId, now, null);
     }
 
     public void Revoke(DateTimeOffset now)
