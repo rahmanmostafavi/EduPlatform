@@ -158,9 +158,9 @@ public sealed class AdminMfaReplacementService(
         catch (System.Security.Cryptography.CryptographicException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
         if (acceptedNewStep is null) return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
 
+        long? acceptedCurrentStep = null;
         if (hasTotpProof)
         {
-            long? acceptedCurrentStep;
             try
             {
                 var oldSecret = totpService.UnprotectSecret(account.TotpSecretEncrypted);
@@ -172,7 +172,7 @@ public sealed class AdminMfaReplacementService(
 
             if (acceptedCurrentStep is null ||
                 (account.LastTotpAcceptedStep is long lastAcceptedStep && acceptedCurrentStep.Value <= lastAcceptedStep) ||
-                acceptedNewStep.Value < acceptedCurrentStep.Value)
+                acceptedNewStep.Value <= acceptedCurrentStep.Value)
                 return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
         }
 
@@ -195,6 +195,11 @@ public sealed class AdminMfaReplacementService(
                     await auditRepository.AppendAsync(
                         SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", adminAccountId,
                             null, "success", "admin"), ct);
+                }
+                else if (!await accountRepository.TryConsumeTotpStepAsync(
+                             adminAccountId, acceptedCurrentStep!.Value, now, ct))
+                {
+                    return null;
                 }
 
                 await accountRepository.ClearFailedSignInAttemptsAsync(adminAccountId, now, ct);
