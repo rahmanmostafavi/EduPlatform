@@ -39,7 +39,7 @@ public sealed class AdminSessionRepository(EduPlatformDbContext dbContext) : IAd
     public async Task<IReadOnlyList<AdminSessionSummary>> GetActiveSessionsAsync(
         Guid adminAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
     {
-        dbContext.AdminSessions
+        return await dbContext.AdminSessions
             .AsNoTracking()
             .Where(x => x.AdminAccountId == adminAccountId &&
                         x.RevokedAt == null &&
