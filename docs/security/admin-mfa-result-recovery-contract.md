@@ -1,6 +1,8 @@
 # Administrator MFA replacement result-recovery contract
 
-- Status: Partially implemented; not production-ready.\n- Implemented on the current feature branch: challenge-bound handle validation on confirmation; encrypted result entity/table and manual migration; AES-256-GCM protector with a separate key setting; transactional result insertion; five-minute expiry checks; periodic expired-row cleanup.\n- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, multi-key decryption/rotation, retrieval audit events, and complete SQL Server/API integration coverage.
+- Status: Partially implemented; not production-ready.
+- Implemented on the current feature branch: challenge-bound handle validation on confirmation; encrypted result entity/table and manual migration; AES-256-GCM protector with a separate key setting; transactional result insertion; five-minute expiry checks; periodic expired-row cleanup.
+- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, multi-key decryption/rotation, retrieval audit events, and complete SQL Server/API integration coverage.
 - Related decision: [ADR-004](../architecture/ADR-004-admin-mfa-recovery.md).
 - Scope: recovery of the new refresh token and one-time recovery codes if the MFA-confirmation HTTP response is lost after its SQL transaction commits.
 
@@ -130,4 +132,4 @@ The existing process-local IP limiter is not sufficient for this anonymous beare
 
 ## Implementation gate
 
-This contract is design documentation only. It does not assert that any recovery handle, result table, encryption service, endpoint, or cleanup worker exists in the current application. Implementation must be delivered in a separate reviewed change with a manual migration (the repository currently uses explicit migration classes without an EF model snapshot), application/infrastructure/API layers, and SQL Server integration tests.
+The branch contains the initial persistence and encryption implementation, but the complete recovery flow is not ready for deployment. The anonymous retrieval route must remain disabled until distributed rate limiting and trusted-proxy enforcement are implemented and tested. Complete SQL Server transaction/rollback/concurrency tests, endpoint no-store tests, audit coverage, and key-rotation support are still required. The repository uses explicit migration classes without an EF model snapshot.
