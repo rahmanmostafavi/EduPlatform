@@ -221,7 +221,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
             .Where(x => x.AdminAccountId == database.AccountId).ToListAsync();
         Assert.Equal("protected:replacement-secret", account.TotpSecretEncrypted);
         Assert.Null(account.TotpReplacementSecretEncrypted);
-        Assert.Single(recoveryCodes.Where(code => code.ConsumedAt is not null));
+        Assert.Equal(2, recoveryCodes.Count(code => code.ConsumedAt is not null));
         Assert.Equal(10, recoveryCodes.Count(code => code.ConsumedAt is null));
         Assert.Single(await verify.AdminSessions.Where(x => x.AdminAccountId == database.AccountId).ToListAsync());
         Assert.Equal(1, await verify.SecurityAuditEvents.CountAsync(x =>
