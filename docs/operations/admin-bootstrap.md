@@ -58,6 +58,8 @@ Stop privileged administration and escalate to the designated system owner and d
 
 ### Rate limiting deployment limitation
 
+If an audit append fails during a denied refresh operation, the surrounding administrator identity transaction must roll back any token-family revocation performed by that operation; the API must not commit an unaudited security-state change.
+
 Administrator session security audit events include successful session creation, refresh, and logout; refresh-token reuse detection; and denied refresh attempts involving inactive administrators or unusable sessions. These events identify the administrator and session but never include raw refresh tokens or other credentials.
 
 The current `identity-otp` limiter is a process-local fixed-window limit of four requests per minute, partitioned by remote IP. It is shared by administrator sign-in, recovery-code sign-in, refresh, logout, and MFA replacement begin/confirm endpoints. It is not a distributed or account-partitioned abuse control. Production deployment must not rely on it as the sole brute-force defense when multiple API instances are used. A distributed limiter, account-aware throttling, alerting, and trusted-proxy configuration must be designed and tested before production exposure.
