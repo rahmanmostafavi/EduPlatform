@@ -238,4 +238,142 @@ public sealed class AdminMfaReplacementSqlServerTests
         }
     }
 
+
+    [Fact]
+    public async Task ConcurrentConfirmationsUsingTheSameRecoveryCodeAllowExactlyOneReplacement()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformMfaConcurrent_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString)
+            .Options;
+
+        try
+        {
+            await using (var migrate = new EduPlatformDbContext(options))
+                await migrate.Database.MigrateAsync();
+
+            var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+            const string password = "mfa-concurrent-integration-password";
+            const string recoveryCode = "OLD-RECOVERY-CODE-CONCURRENT-001";
+            const string refreshToken = "concurrent-integration-refresh-token";
+            var passwordHasher = new AdminPasswordHasher();
+            var recoveryGenerator = new AdminRecoveryCodeGenerator();
+            var account = AdminAccount.Create($"mfaconcurrent-{Guid.NewGuid():N}", passwordHasher.Hash(password), now);
+            account.SetPendingTotpSecret("old-encrypted", now);
+            account.EnableTotp(now, 100);
+            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now);
+            var recoveryEntity = AdminRecoveryCode.Create(account.Id, recoveryGenerator.Hash(recoveryCode), now);
+            var refreshHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
+            var priorSession = AdminSession.Create(account.Id, refreshHash, now, now.AddDays(30), "prior-device");
+
+            await using (var seed = new EduPlatformDbContext(options))
+            {
+                seed.AdminAccounts.Add(account);
+                seed.AdminRecoveryCodes.Add(recoveryEntity);
+                seed.AdminSessions.Add(priorSession);
+                await seed.SaveChangesAsync();
+            }
+
+            var coordinatingTotp = new CoordinatingTotp();
+            async Task<AdminMfaReplacementResult?> ConfirmWithIndependentContextAsync()
+            {
+                await using var context = new EduPlatformDbContext(options);
+                var accounts = new AdminAccountRepository(context);
+                var sessions = new AdminSessionRepository(context);
+                var audit = new SecurityAuditRepository(context);
+                var transaction = new AdminIdentityTransaction(context);
+                var sessionService = new AdminSessionService(
+                    accounts, sessions, audit, transaction, new FixedTimeProvider(now));
+                var replacement = new AdminMfaReplacementService(
+                    accounts, passwordHasher, coordinatingTotp, new AdminRecoveryCodeRepository(context),
+                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now));
+
+                return await replacement.ConfirmAsync(
+                    account.Id, password, null, recoveryCode, "222222", "replacement-device", CancellationToken.None);
+            }
+
+            var first = Task.Run(ConfirmWithIndependentContextAsync);
+            var second = Task.Run(ConfirmWithIndependentContextAsync);
+            Assert.True(coordinatingTotp.WaitForBoth(TimeSpan.FromSeconds(20)),
+                "Both requests must load and validate the same pending challenge before either enters the transaction.");
+            coordinatingTotp.Release();
+
+            var results = await Task.WhenAll(first, second);
+            Assert.Equal(1, results.Count(result => result is not null));
+            Assert.Equal(1, results.Count(result => result is null));
+            var successful = Assert.Single(results.Where(result => result is not null))!;
+
+            Assert.Equal(10, successful.RecoveryCodes.Count);
+            await using (var verify = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verify.AdminAccounts.SingleAsync(x => x.Id == account.Id);
+                var persistedPriorSession = await verify.AdminSessions.SingleAsync(x => x.Id == priorSession.Id);
+                var sessions = await verify.AdminSessions.Where(x => x.AdminAccountId == account.Id).ToListAsync();
+                var recoveryCodes = await verify.AdminRecoveryCodes.Where(x => x.AdminAccountId == account.Id).ToListAsync();
+                var auditEvents = await verify.SecurityAuditEvents.Where(x => x.AccountId == account.Id).ToListAsync();
+
+                Assert.Equal("protected:new-secret", persistedAccount.TotpSecretEncrypted);
+                Assert.Null(persistedAccount.TotpReplacementSecretEncrypted);
+                Assert.NotNull(persistedPriorSession.RevokedAt);
+                Assert.Equal(2, sessions.Count);
+                Assert.Single(sessions.Where(x => x.RevokedAt == null));
+                Assert.Equal(1, recoveryCodes.Count(x => x.Id == recoveryEntity.Id && x.ConsumedAt != null));
+                Assert.Equal(10, recoveryCodes.Count(x => x.ConsumedAt == null));
+                Assert.Equal(1, auditEvents.Count(x => x.EventType == "admin.mfa.replaced"));
+                Assert.Equal(1, auditEvents.Count(x => x.EventType == "admin.recovery_codes.rotated"));
+                Assert.Equal(1, auditEvents.Count(x => x.EventType == "admin.session.created"));
+            }
+        }
+        finally
+        {
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class CoordinatingTotp : IAdminTotpService
+    {
+        private readonly CountdownEvent bothRequests = new(2);
+        private readonly ManualResetEventSlim release = new(false);
+
+        public string GenerateSecret() => "new-secret";
+        public string ProtectSecret(string secret) => $"protected:{secret}";
+        public string UnprotectSecret(string encryptedSecret) =>
+            encryptedSecret == "protected:new-secret" ? "new-secret" : "old-secret";
+
+        public long? FindMatchingTimeStep(string secret, string code, DateTimeOffset now)
+        {
+            if (secret != "new-secret" || code != "222222") return null;
+            bothRequests.Signal();
+            if (!release.Wait(TimeSpan.FromSeconds(30)))
+                throw new TimeoutException("Concurrent MFA requests were not released.");
+            return 101;
+        }
+
+        public bool VerifyCode(string secret, string code, DateTimeOffset now) =>
+            FindMatchingTimeStep(secret, code, now) is not null;
+
+        public string CreateProvisioningUri(string issuer, string accountName, string secret) =>
+            $"otpauth://totp/{issuer}:{accountName}?secret={secret}";
+
+        public bool WaitForBoth(TimeSpan timeout) => bothRequests.Wait(timeout);
+        public void Release() => release.Set();
+    }
+
 }
