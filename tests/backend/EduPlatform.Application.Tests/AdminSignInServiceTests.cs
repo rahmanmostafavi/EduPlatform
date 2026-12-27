@@ -286,6 +286,9 @@ public sealed class AdminSignInServiceTests
             return Task.FromResult(AllowCreate);
         }
 
+        public Task<IReadOnlyList<AdminSessionSummary>> GetActiveSessionsAsync(Guid adminAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AdminSessionSummary>>([]);
+
         public Task<AdminSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) => Task.FromResult<AdminSession?>(null);
         public Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> RotateWithHistoryAsync(AdminSession session, ConsumedAdminRefreshToken consumedToken, CancellationToken cancellationToken) => Task.FromResult(true);
