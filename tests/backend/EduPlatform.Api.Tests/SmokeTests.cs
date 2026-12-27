@@ -121,4 +121,26 @@ public sealed class SmokeTests : IDisposable
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
+
+    [Fact]
+    public async Task AdministratorIdentityEndpointsFailClosedWhenIdentityAndSigningAreNotConfigured()
+    {
+        var signIn = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in",
+            new { username = "admin", password = "invalid", totpCode = "000000", deviceLabel = "test" });
+        var recoverySignIn = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in/recovery",
+            new { username = "admin", password = "invalid", recoveryCode = "invalid", deviceLabel = "test" });
+        var refresh = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/refresh",
+            new { refreshToken = "invalid" });
+        var logout = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/logout",
+            new { refreshToken = "invalid" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, signIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, recoverySignIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refresh.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, logout.StatusCode);
+    }
 }
