@@ -118,7 +118,7 @@ public sealed class AdminRbacDomainTests
         var occurredAt = DateTimeOffset.UtcNow;
 
         var audit = SecurityAuditEvent.CreateRbac(
-            occurredAt, actorId, sessionId, targetId, " role.assignment.revoke ",
+            occurredAt, actorId, sessionId, targetId, null, " role.assignment.revoke ",
             " admin-account-role-assignment ", resourceId, "  Access review  ",
             correlationId, "success", "  admin-api  ");
 
@@ -141,16 +141,16 @@ public sealed class AdminRbacDomainTests
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, Guid.Empty, null, id, "role.assignment.grant", "admin-account-role-assignment",
+            now, Guid.Empty, null, id, null, "role.assignment.grant", "admin-account-role-assignment",
             id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, Guid.Empty, id, "role.assignment.grant", "admin-account-role-assignment",
+            now, id, Guid.Empty, id, null, "role.assignment.grant", "admin-account-role-assignment",
             id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, Guid.Empty, "role.assignment.grant", "admin-account-role-assignment",
+            now, id, null, Guid.Empty, null, "role.assignment.grant", "admin-account-role-assignment",
             id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "role.assignment.grant", "admin-account-role-assignment",
+            now, id, null, id, null, "role.assignment.grant", "admin-account-role-assignment",
             id, " ", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
             now, id, null, id, "role.assignment.grant", "admin-account-role-assignment",
@@ -163,23 +163,23 @@ public sealed class AdminRbacDomainTests
         var id = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
         Assert.Throws<ArgumentOutOfRangeException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, new string('o', 81), "admin-account-role-assignment", id, "reason", Guid.NewGuid(), "success"));
+            now, id, null, id, null, new string('o', 81), "admin-account-role-assignment", id, "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentOutOfRangeException>(() => SecurityAuditEvent.CreateRbac(
             now, id, null, id, "role.assignment.grant", "admin-account-role-assignment", id, new string('r', 301), Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
             now, id, null, id, "arbitrary.operation", "admin-role-permission", id,
             "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "permission.grant", "arbitrary-resource", id,
+            now, id, null, null, id, "permission.grant", "arbitrary-resource", id,
             "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "permission.grant", "admin-role-permission", id,
+            now, id, null, null, id, "permission.grant", "admin-role-permission", id,
             "reason", Guid.NewGuid(), "unknown-outcome"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "role.assignment.grant", "admin-role-permission", id,
+            now, id, null, id, null, "role.assignment.grant", "admin-role-permission", id,
             "reason", Guid.NewGuid(), "success"));
         Assert.Throws<ArgumentException>(() => SecurityAuditEvent.CreateRbac(
-            now, id, null, id, "permission.grant", "admin-account-role-assignment", id,
+            now, id, null, null, id, "permission.grant", "admin-account-role-assignment", id,
             "reason", Guid.NewGuid(), "success"));
     }
 }
