@@ -82,3 +82,31 @@ The exact operator roles, identity-verification evidence, approval records, and 
 The implemented flow requires an existing factor at both begin and confirm, in addition to password verification and the active session/permission checks. This makes challenge creation itself a step-up operation and consumes each proof atomically.
 
 This ADR records the implemented behavior and its remaining gaps; it does not claim that production-grade distributed throttling, trusted-proxy handling, all-factors-lost recovery, or response-loss recovery is complete.
+## Proposed bounded result-retrieval protocol (not yet implemented)
+
+The current confirmation response contains the new refresh token and plaintext recovery codes. If that HTTP response is lost after commit, the prior sessions and recovery codes have already been revoked and the new one-time values cannot be recovered. The following protocol is the proposed remediation.
+
+### Capability lifecycle
+
+1. When replacement begins, generate a cryptographically random 32-byte URL-safe recovery handle. Return it once alongside the pending authenticator provisioning data. Persist only its SHA-256 hash, bound to the administrator's pending replacement challenge and its 10-minute expiry.
+2. Confirmation must present that same handle in addition to the existing password, old-factor proof, and pending-authenticator proof. The server compares its hash to the challenge-bound hash; a handle from another account or an overwritten/expired challenge is invalid.
+3. In the same SQL transaction that activates the new authenticator, rotates recovery codes, revokes old sessions, and creates the replacement session, persist a short-lived result record. Its key is the handle hash. Its payload contains only the new session identifier, administrator identifier, refresh token, and the ten plaintext recovery codes.
+4. Encrypt the payload with AES-256-GCM using a dedicated 32-byte key configured as AdminSecurity:MfaRecoveryResultEncryptionKey. Do not reuse the TOTP encryption key. Bind the ciphertext with associated data containing the result-record ID, administrator ID, and expiry. Never log the handle, payload, refresh token, or recovery codes.
+5. The confirmation response continues to return the result directly and includes Cache-Control: no-store. If it is lost, the client can POST the recovery handle to an unauthenticated result-retrieval endpoint. The handle is a 256-bit bearer capability; it must never be placed in a URL, query string, or telemetry.
+6. Permit repeated retrieval of the same encrypted result during a strict five-minute window. This is intentional: a one-time retrieval would merely move the response-loss failure to the retrieval response. Repeated retrieval returns the same refresh token and recovery codes; a fresh 15-minute access token may be issued for the same still-active replacement session on each retrieval. The handle is invalid after expiry.
+7. Delete expired result records through a bounded cleanup process. Retrieval must also reject expired records even if cleanup has not run. Do not mark the result consumed on first read.
+8. Apply a dedicated rate-limit policy to retrieval, return a generic unauthorized response for unknown, expired, or invalid handles, and write an audit event for successful retrieval without recording the handle or result contents.
+
+### Transaction and concurrency invariants
+
+- Challenge-handle hash validation, TOTP/recovery proof consumption, authenticator replacement, recovery-code rotation, prior-session revocation, new-session creation, and encrypted result insertion must commit or roll back together.
+- A unique index on the handle hash prevents duplicate result records. A challenge can produce at most one result.
+- Concurrent confirmation attempts must still produce exactly one replacement. The losing attempt must not overwrite, delete, or retrieve the winner's result.
+- Concurrent retrievals within the five-minute window may both succeed because they disclose the same result to the same high-entropy bearer capability; neither may mutate or consume the record.
+- Key absence or invalid key length must fail closed. Result retrieval must not fall back to plaintext persistence or reuse the TOTP key.
+
+### Operational constraints and required tests
+
+- The encryption key must be provisioned through the deployment secret manager and shared consistently across API instances. Rotation must retain the previous decryption key until every result encrypted with it has expired and been deleted.
+- Test response-loss recovery after a committed confirmation, repeated retrieval, expired and unknown handles, wrong-account/overwritten challenge handles, invalid encryption key configuration, ciphertext tampering, concurrent confirmation, concurrent retrieval, cleanup, and rollback when result insertion fails.
+- This protocol is a design proposal only. It is not implemented by the current PR head and must not be described as production-ready until its migration, encryption, API, cleanup, and SQL Server integration tests all pass.
