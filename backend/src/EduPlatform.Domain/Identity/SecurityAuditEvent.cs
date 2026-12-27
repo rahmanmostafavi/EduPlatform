@@ -30,6 +30,7 @@ public sealed class SecurityAuditEvent
     public Guid? ActorAdminAccountId { get; private set; }
     public Guid? ActorSessionId { get; private set; }
     public Guid? TargetAdminAccountId { get; private set; }
+    public Guid? TargetRoleId { get; private set; }
     public string? Operation { get; private set; }
     public string? ResourceType { get; private set; }
     public Guid? ResourceId { get; private set; }
@@ -51,7 +52,8 @@ public sealed class SecurityAuditEvent
         DateTimeOffset occurredAt,
         Guid actorAdminAccountId,
         Guid? actorSessionId,
-        Guid targetAdminAccountId,
+        Guid? targetAdminAccountId,
+        Guid? targetRoleId,
         string operation,
         string resourceType,
         Guid resourceId,
@@ -62,7 +64,8 @@ public sealed class SecurityAuditEvent
     {
         if (actorAdminAccountId == Guid.Empty) throw new ArgumentException("Actor account ID is required.", nameof(actorAdminAccountId));
         if (actorSessionId == Guid.Empty) throw new ArgumentException("Actor session ID must be null or non-empty.", nameof(actorSessionId));
-        if (targetAdminAccountId == Guid.Empty) throw new ArgumentException("Target account ID is required.", nameof(targetAdminAccountId));
+        if (targetAdminAccountId == Guid.Empty) throw new ArgumentException("Target account ID must be null or non-empty.", nameof(targetAdminAccountId));
+        if (targetRoleId == Guid.Empty) throw new ArgumentException("Target role ID must be null or non-empty.", nameof(targetRoleId));
         if (resourceId == Guid.Empty) throw new ArgumentException("Resource ID is required.", nameof(resourceId));
         if (correlationId == Guid.Empty) throw new ArgumentException("Correlation ID is required.", nameof(correlationId));
         ArgumentException.ThrowIfNullOrWhiteSpace(operation);
@@ -83,6 +86,11 @@ public sealed class SecurityAuditEvent
             : "admin-role-permission";
         if (!string.Equals(resourceType, expectedResourceType, StringComparison.Ordinal))
             throw new ArgumentException("RBAC audit operation does not match its resource type.", nameof(resourceType));
+        var isRoleAssignment = operation.StartsWith("role.assignment.", StringComparison.Ordinal);
+        if (isRoleAssignment && (targetAdminAccountId is null || targetRoleId is not null))
+            throw new ArgumentException("Role-assignment audit events require a target administrator and no target role.", nameof(targetAdminAccountId));
+        if (!isRoleAssignment && (targetAdminAccountId is not null || targetRoleId is null))
+            throw new ArgumentException("Permission-grant audit events require a target role and no target administrator.", nameof(targetRoleId));
         if (outcome is not ("success" or "denied" or "failure"))
             throw new ArgumentException("Unsupported RBAC audit outcome.", nameof(outcome));
         if (reason.Trim().Length > 300) throw new ArgumentOutOfRangeException(nameof(reason));
@@ -96,6 +104,7 @@ public sealed class SecurityAuditEvent
             ActorAdminAccountId = actorAdminAccountId,
             ActorSessionId = actorSessionId,
             TargetAdminAccountId = targetAdminAccountId,
+            TargetRoleId = targetRoleId,
             Operation = operation,
             ResourceType = resourceType,
             ResourceId = resourceId,
