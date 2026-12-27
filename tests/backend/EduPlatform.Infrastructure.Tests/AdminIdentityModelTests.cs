@@ -103,7 +103,12 @@ public sealed class AdminIdentityModelTests
         Assert.NotNull(entity);
         Assert.Equal("SecurityAuditEvents", entity!.GetTableName());
         Assert.Equal("identity", entity.GetSchema());
-        Assert.Equal(2, entity.GetIndexes().Count());
+        Assert.Equal(5, entity.GetIndexes().Count());
+        Assert.Equal(3, entity.GetForeignKeys().Count());
+        Assert.All(entity.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
+        Assert.Equal(300, entity.FindProperty(nameof(SecurityAuditEvent.Reason))!.GetMaxLength());
+        Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.Operation))!.GetMaxLength());
+        Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.ResourceType))!.GetMaxLength());
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.EventType))!.GetMaxLength());
         Assert.Equal(40, entity.FindProperty(nameof(SecurityAuditEvent.Outcome))!.GetMaxLength());
         Assert.Equal(80, entity.FindProperty(nameof(SecurityAuditEvent.Source))!.GetMaxLength());
@@ -125,6 +130,7 @@ public sealed class AdminIdentityModelTests
         Assert.Contains("202612250009_PreventAdminTotpReplay", migrations);
         Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", migrations);
         Assert.Contains("202612270011_AddAdminSignInLockout", migrations);
+        Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", migrations);
         Assert.True(Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens") <
                     Array.IndexOf(migrations, "202612250006_InitialAdminIdentity"));
         Assert.True(Array.IndexOf(migrations, "202612250006_InitialAdminIdentity") <
@@ -137,5 +143,7 @@ public sealed class AdminIdentityModelTests
                     Array.IndexOf(migrations, "202612260010_AddAdminTotpReplacementChallenge"));
         Assert.True(Array.IndexOf(migrations, "202612260010_AddAdminTotpReplacementChallenge") <
                     Array.IndexOf(migrations, "202612270011_AddAdminSignInLockout"));
+        Assert.True(Array.IndexOf(migrations, "202612270011_AddAdminSignInLockout") <
+                    Array.IndexOf(migrations, "202612270012_AddStructuredRbacAuditAttribution"));
     }
 }
