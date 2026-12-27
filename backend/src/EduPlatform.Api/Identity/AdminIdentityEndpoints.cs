@@ -61,13 +61,13 @@ public static class AdminIdentityEndpoints
             }
             catch (Exception exception) when (IsSqlServerDeadlock(exception))
             {
-                // Concurrent refresh attempts can deadlock under serializable isolation.
-                // The transaction is rolled back; the client may retry with its same token.
-                httpContext.Response.Headers.RetryAfter = "1";
-                return Results.Problem(
-                    title: "Administrator session refresh is temporarily unavailable.",
-                    detail: "The database canceled this operation due to concurrent activity. Retry the request.",
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
+                // A concurrent request may have committed the rotation while this transaction
+                // was selected as the deadlock victim. Retrying the old token could be detected
+                // as replay and revoke the token family, so require client-side refresh serialization.
+                return Results.Conflict(new
+                {
+                    error = "The administrator session was refreshed concurrently. Use the credentials returned by the successful request, or sign in again."
+                });
             }
 
             if (rotated is null) return Results.Unauthorized();
