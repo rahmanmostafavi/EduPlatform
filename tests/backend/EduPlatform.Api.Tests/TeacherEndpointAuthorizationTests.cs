@@ -38,6 +38,31 @@ public sealed class TeacherEndpointAuthorizationTests
     }
 
     [Fact]
+    public async Task AdministratorIdentityEndpointsFailClosedWhenSigningExistsButPersistenceIsMissing()
+    {
+        using var factory = new TeacherApiFactory();
+        using var client = factory.CreateClient();
+
+        var signIn = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in",
+            new { username = "admin", password = "invalid", totpCode = "000000", deviceLabel = "test" });
+        var recoverySignIn = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in/recovery",
+            new { username = "admin", password = "invalid", recoveryCode = "invalid", deviceLabel = "test" });
+        var refresh = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/refresh",
+            new { refreshToken = "invalid" });
+        var logout = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/logout",
+            new { refreshToken = "invalid" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, signIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, recoverySignIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refresh.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, logout.StatusCode);
+    }
+
+    [Fact]
     public async Task ProtectedTeacherEndpointRejectsRequestsWhenSigningIsNotConfigured()
     {
         using var factory = new TeacherApiFactory(configureSigning: false);
