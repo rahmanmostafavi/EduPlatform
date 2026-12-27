@@ -1,6 +1,8 @@
 using System.Text;
 using EduPlatform.Api.Identity;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
@@ -34,7 +36,11 @@ public sealed class SqlServerDeadlockDetectorTests
     [MemberData(nameof(RefreshConflictResults))]
     public async Task DeadlockConflictResponsesAreHttp409AndDoNotExposeSqlDetails(Func<IResult> createResult)
     {
-        var context = new DefaultHttpContext();
+        var services = new ServiceCollection()
+            .AddLogging()
+            .Configure<JsonOptions>(_ => { })
+            .BuildServiceProvider();
+        var context = new DefaultHttpContext { RequestServices = services };
         await using var body = new MemoryStream();
         context.Response.Body = body;
 
@@ -46,6 +52,7 @@ public sealed class SqlServerDeadlockDetectorTests
         Assert.Contains("sign in again", payload, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("1205", payload, StringComparison.Ordinal);
         Assert.DoesNotContain("SqlException", payload, StringComparison.Ordinal);
+        services.Dispose();
     }
 
     public static IEnumerable<object[]> RefreshConflictResults =>
