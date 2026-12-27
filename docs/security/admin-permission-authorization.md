@@ -45,3 +45,15 @@ Examples: `courses.read`, `courses.publish`, `teachers:approve`, `reports_export
 This PR provides the policy mechanism, not the final business role matrix. Do not attach permissions to business endpoints until the approved role/permission matrix and delegation rules are implemented. Role-management endpoints, delegation ceilings, step-up MFA, and privileged-operation audit events remain separate work.
 
 Access tokens are short-lived (15 minutes) and include the administrator session ID (`sid`). Every permission-protected request checks that the matching SQL Server session is still active, unrevoked, unexpired, and within the 30-day inactivity window. The `/api/v1/admin-auth/me/permissions` endpoint performs the same check. Revoking a session therefore blocks subsequent administrator API requests even while an already-issued access token remains cryptographically unexpired.
+
+## RBAC delegation governance
+
+The required security invariants and implementation boundary for future administrator role/permission mutations are specified in [ADR-005](../architecture/ADR-005-admin-rbac-delegation-governance.md). In particular:
+
+- Effective permission possession is not, by itself, delegation authority.
+- Actor and active session identity must come from the validated server-side principal.
+- Ordinary flows must not grant the reserved wildcard or protected system roles, and must prevent self-escalation and changes to peers or superiors.
+- The mutation, policy re-check, and structured audit append must share one serializable transaction; audit failure must roll back the mutation.
+- Until the business role hierarchy, permission matrix, and delegation eligibility are approved, role-management endpoints must remain unavailable and ambiguous policy decisions must fail closed.
+
+The existing revocation actor/reason fields preserve attribution for role-assignment and permission-grant revocations. They do not yet constitute the complete structured RBAC audit event contract described in ADR-005.
