@@ -99,6 +99,8 @@ public sealed class StudentTeacherSessionAuditSqlServerTests
                     "DROP TRIGGER [identity].[TR_TestRejectStudentTeacherSessionAudit]");
             }
 
+            CreatedStudentSession? createdStudentSession;
+            CreatedTeacherSession? createdTeacherSession;
             await using (var successful = new EduPlatformDbContext(options))
             {
                 var transaction = new AdminIdentityTransaction(successful);
@@ -109,8 +111,10 @@ public sealed class StudentTeacherSessionAuditSqlServerTests
                     new TeacherAccountRepository(successful), new TeacherSessionRepository(successful),
                     new SecurityAuditRepository(successful), new FixedTimeProvider(now), transaction);
 
-                Assert.NotNull(await studentService.CreateAsync(student.Id, "student-success", CancellationToken.None));
-                Assert.NotNull(await teacherService.CreateAsync(teacher.Id, "teacher-success", CancellationToken.None));
+                createdStudentSession = await studentService.CreateAsync(student.Id, "student-success", CancellationToken.None);
+                createdTeacherSession = await teacherService.CreateAsync(teacher.Id, "teacher-success", CancellationToken.None);
+                Assert.NotNull(createdStudentSession);
+                Assert.NotNull(createdTeacherSession);
             }
 
             await using (var verifySuccess = new EduPlatformDbContext(options))
@@ -121,6 +125,54 @@ public sealed class StudentTeacherSessionAuditSqlServerTests
                     x.AccountId == student.Id && x.EventType == "session.created").ToListAsync());
                 Assert.Single(await verifySuccess.SecurityAuditEvents.Where(x =>
                     x.AccountId == teacher.Id && x.EventType == "teacher.session.created").ToListAsync());
+
+                await verifySuccess.Database.ExecuteSqlRawAsync("""
+                    CREATE OR ALTER TRIGGER [identity].[TR_TestRejectStudentTeacherLogoutAudit]
+                    ON [identity].[SecurityAuditEvents]
+                    AFTER INSERT
+                    AS
+                    BEGIN
+                        IF EXISTS (
+                            SELECT 1 FROM inserted
+                            WHERE [EventType] IN ('session.logout', 'teacher.session.logout'))
+                        BEGIN
+                            THROW 51004, 'Injected student/teacher logout audit failure.', 1;
+                        END
+                    END
+                    """);
+            }
+
+            await using (var logoutFailure = new EduPlatformDbContext(options))
+            {
+                var transaction = new AdminIdentityTransaction(logoutFailure);
+                var studentService = new StudentSessionService(
+                    new StudentAccountRepository(logoutFailure), new StudentSessionRepository(logoutFailure),
+                    new SecurityAuditRepository(logoutFailure), new FixedTimeProvider(now), transaction);
+                var teacherService = new TeacherSessionService(
+                    new TeacherAccountRepository(logoutFailure), new TeacherSessionRepository(logoutFailure),
+                    new SecurityAuditRepository(logoutFailure), new FixedTimeProvider(now), transaction);
+
+                var studentFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    studentService.RevokeByRefreshTokenAsync(createdStudentSession!.RefreshToken, CancellationToken.None));
+                Assert.Equal(51004, Assert.IsType<SqlException>(studentFailure.InnerException).Number);
+
+                var teacherFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    teacherService.RevokeByRefreshTokenAsync(createdTeacherSession!.RefreshToken, CancellationToken.None));
+                Assert.Equal(51004, Assert.IsType<SqlException>(teacherFailure.InnerException).Number);
+            }
+
+            await using (var verifyLogoutRollback = new EduPlatformDbContext(options))
+            {
+                Assert.Null(await verifyLogoutRollback.StudentSessions
+                    .Where(x => x.StudentAccountId == student.Id).Select(x => x.RevokedAt).SingleAsync());
+                Assert.Null(await verifyLogoutRollback.TeacherSessions
+                    .Where(x => x.TeacherAccountId == teacher.Id).Select(x => x.RevokedAt).SingleAsync());
+                Assert.False(await verifyLogoutRollback.SecurityAuditEvents.AnyAsync(x =>
+                    x.AccountId == student.Id && x.EventType == "session.logout"));
+                Assert.False(await verifyLogoutRollback.SecurityAuditEvents.AnyAsync(x =>
+                    x.AccountId == teacher.Id && x.EventType == "teacher.session.logout"));
+                await verifyLogoutRollback.Database.ExecuteSqlRawAsync(
+                    "DROP TRIGGER [identity].[TR_TestRejectStudentTeacherLogoutAudit]");
             }
         }
         finally
