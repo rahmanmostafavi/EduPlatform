@@ -2,6 +2,7 @@ using System.Security.Claims;
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Api.Identity;
 
@@ -107,8 +108,20 @@ public static class AdminIdentityEndpoints
             if (!await authorization.IsSessionActiveAsync(adminId, sessionId, cancellationToken))
                 return Results.Forbid();
 
-            var result = await replacement.ConfirmAsync(adminId, request.Password, request.CurrentTotpCode,
-                request.RecoveryCode, request.NewTotpCode, request.DeviceLabel, cancellationToken);
+            AdminMfaReplacementResult? result;
+            try
+            {
+                result = await replacement.ConfirmAsync(adminId, request.Password, request.CurrentTotpCode,
+                    request.RecoveryCode, request.NewTotpCode, request.DeviceLabel, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // A concurrent confirmation may win the account row-version race.
+                // The failed transaction is rolled back; report a controlled conflict
+                // instead of leaking an unhandled persistence exception as HTTP 500.
+                return Results.Conflict(new { error = "The MFA replacement challenge was already changed. Begin a new replacement." });
+            }
+
             if (result is null)
             {
                 // Capture all ordinary confirmation rejection paths, including validation exits
