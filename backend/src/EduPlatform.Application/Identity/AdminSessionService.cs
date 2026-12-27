@@ -76,7 +76,13 @@ public sealed class AdminSessionService(
                 cancellationToken);
             return null;
         }
-        if (!session.IsUsable(now, InactivityLimit)) return null;
+        if (!session.IsUsable(now, InactivityLimit))
+        {
+            await auditRepository.AppendAsync(
+                SecurityAuditEvent.Create(now, "admin.session.refresh_denied", session.AdminAccountId, session.Id, "denied", "admin"),
+                cancellationToken);
+            return null;
+        }
 
         var replacementToken = CreateOpaqueToken();
         var consumedToken = new ConsumedAdminRefreshToken(
