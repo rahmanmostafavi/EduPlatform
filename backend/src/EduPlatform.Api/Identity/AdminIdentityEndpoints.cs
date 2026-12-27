@@ -111,6 +111,24 @@ public static class AdminIdentityEndpoints
             }
         }).RequireAuthorization().RequireRateLimiting("identity-otp");
 
+        group.MapGet("/sessions", async Task<IResult> (
+            ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
+        {
+            if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
+                return Results.Forbid();
+
+            var authorization = services.GetService<AdminAuthorizationService>();
+            var sessions = services.GetService<AdminSessionService>();
+            if (authorization is null || sessions is null)
+                return Results.Problem(title: "Administrator session services are not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!await authorization.IsSessionActiveAsync(adminId, sessionId, cancellationToken))
+                return Results.Forbid();
+
+            var activeSessions = await sessions.GetActiveSessionsAsync(adminId, cancellationToken);
+            return Results.Ok(new { sessions = activeSessions });
+        }).RequireAuthorization();
+
         group.MapPost("/mfa/replacement/begin", async Task<IResult> (
             AdminMfaReplacementBeginRequest request, ClaimsPrincipal user, HttpContext httpContext, IServiceProvider services,
             CancellationToken cancellationToken) =>
