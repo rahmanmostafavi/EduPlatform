@@ -716,6 +716,7 @@ public sealed class AdminSqlServerMigrationTests
             var replacementNow = totpSignInNow.AddSeconds(30);
             const string replacementSecret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
             const string replacementRecoveryCode = "REPLACE-RECOVERY-ONE-TIME";
+            const string replacementRecoveryHandle = "migration-test-recovery-handle";
             var replacementCode = CreateTotpCode(replacementSecret, replacementNow);
             var replacementEncryptedSecret = totpService.ProtectSecret(replacementSecret);
             var oldSessionId = await GetSingleAdminSessionIdAsync(options, totpAccount.Id);
@@ -723,7 +724,8 @@ public sealed class AdminSqlServerMigrationTests
             {
                 var persistedAccount = await seedReplacement.AdminAccounts.SingleAsync(x => x.Id == totpAccount.Id);
                 persistedAccount.SetPendingTotpReplacement(
-                    replacementEncryptedSecret, replacementNow.AddMinutes(10), replacementNow);
+                    replacementEncryptedSecret, replacementNow.AddMinutes(10), replacementNow,
+                    Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(replacementRecoveryHandle))));
                 seedReplacement.AdminRecoveryCodes.Add(AdminRecoveryCode.Create(
                     totpAccount.Id, recoveryCodeGenerator.Hash(replacementRecoveryCode), replacementNow));
                 await seedReplacement.SaveChangesAsync();
@@ -766,7 +768,7 @@ public sealed class AdminSqlServerMigrationTests
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacementService.ConfirmAsync(
                         totpAccount.Id, totpSignInPassword, null, replacementRecoveryCode,
-                        replacementCode, "sqlserver-mfa-replacement", CancellationToken.None));
+                        replacementCode, "sqlserver-mfa-replacement", replacementRecoveryHandle, CancellationToken.None));
                 Assert.IsType<SqlException>(exception.InnerException);
                 Assert.Equal(51002, ((SqlException)exception.InnerException!).Number);
             }
