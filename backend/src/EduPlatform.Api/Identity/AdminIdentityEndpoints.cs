@@ -86,6 +86,31 @@ public static class AdminIdentityEndpoints
             return revoked ? Results.NoContent() : Results.Unauthorized();
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
 
+        group.MapPost("/session/logout-all", async Task<IResult> (
+            ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
+        {
+            if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
+                return Results.Forbid();
+
+            var authorization = services.GetService<AdminAuthorizationService>();
+            var sessions = services.GetService<AdminSessionService>();
+            if (authorization is null || sessions is null)
+                return Results.Problem(title: "Administrator session services are not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!await authorization.IsSessionActiveAsync(adminId, sessionId, cancellationToken))
+                return Results.Forbid();
+
+            try
+            {
+                var revokedCount = await sessions.RevokeAllActiveAsync(adminId, sessionId, cancellationToken);
+                return Results.Ok(new { revokedSessions = revokedCount });
+            }
+            catch (Exception exception) when (IsSqlServerDeadlock(exception))
+            {
+                return Results.Conflict(new { error = "Concurrent session activity prevented sign-out. Retry the request." });
+            }
+        }).RequireAuthorization().RequireRateLimiting("identity-otp");
+
         group.MapPost("/mfa/replacement/begin", async Task<IResult> (
             AdminMfaReplacementBeginRequest request, ClaimsPrincipal user, HttpContext httpContext, IServiceProvider services,
             CancellationToken cancellationToken) =>
