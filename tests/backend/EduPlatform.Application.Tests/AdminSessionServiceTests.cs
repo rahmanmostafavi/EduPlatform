@@ -60,11 +60,12 @@ public sealed class AdminSessionServiceTests
     }
 
     [Fact]
-    public async Task SuspendedAdministratorCannotRefreshExistingSession()
+    public async Task SuspendedAdministratorCannotRefreshExistingSessionAndDenialIsAudited()
     {
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions();
-        var service = CreateService(account, sessions, new FakeAudit());
+        var audit = new FakeAudit();
+        var service = CreateService(account, sessions, audit);
         var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
         Assert.NotNull(created);
 
@@ -73,6 +74,11 @@ public sealed class AdminSessionServiceTests
 
         Assert.Null(result);
         Assert.Single(sessions.RevokedFamilies);
+        Assert.Contains(audit.Events, item =>
+            item.EventType == "admin.session.refresh_denied" &&
+            item.AccountId == account.Id &&
+            item.SessionId == sessions.Sessions.Single().Id &&
+            item.Outcome == "denied");
     }
 
     private static AdminAccount CreateActiveAdmin()
