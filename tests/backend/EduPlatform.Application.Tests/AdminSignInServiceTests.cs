@@ -23,6 +23,7 @@ public sealed class AdminSignInServiceTests
         Assert.Equal(1, sessions.CreateCalls);
         Assert.Equal(account.Id, accepted!.AdminAccountId);
         Assert.Equal(1, accountRepository.TotpConsumeCalls);
+        Assert.Equal(1, accountRepository.ClearFailedSignInCalls);
         Assert.Contains(audit.Events, item => item.EventType == "admin.sign_in.success" && item.AccountId == account.Id);
     }
 
@@ -36,6 +37,7 @@ public sealed class AdminSignInServiceTests
         await service.SignInAsync("admin", "correct password", "000000", null, CancellationToken.None);
 
         Assert.Equal(2, accountRepository.FailedSignInCalls);
+        Assert.Equal(0, accountRepository.ClearFailedSignInCalls);
     }
 
     [Fact]
@@ -169,6 +171,7 @@ public sealed class AdminSignInServiceTests
         private long? _lastTotpStep;
         public int TotpConsumeCalls { get; private set; }
         public int FailedSignInCalls { get; private set; }
+        public int ClearFailedSignInCalls { get; private set; }
         private long? _previousTotpStep;
 
         public void BeginTransaction() => _previousTotpStep = _lastTotpStep;
@@ -195,7 +198,11 @@ public sealed class AdminSignInServiceTests
             if (adminAccountId == account.Id) FailedSignInCalls++;
             return Task.CompletedTask;
         }
-        public Task ClearFailedSignInAttemptsAsync(Guid adminAccountId, DateTimeOffset succeededAt, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task ClearFailedSignInAttemptsAsync(Guid adminAccountId, DateTimeOffset succeededAt, CancellationToken cancellationToken)
+        {
+            if (adminAccountId == account.Id) ClearFailedSignInCalls++;
+            return Task.CompletedTask;
+        }
         public Task AddAsync(AdminAccount account, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task SaveChangesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
