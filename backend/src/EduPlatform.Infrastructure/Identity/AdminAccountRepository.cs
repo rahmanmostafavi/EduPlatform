@@ -40,7 +40,7 @@ public sealed class AdminAccountRepository(EduPlatformDbContext dbContext) : IAd
     public async Task RegisterFailedSignInAsync(
         Guid adminAccountId, DateTimeOffset failedAt, CancellationToken cancellationToken)
     {
-        await dbContext.AdminAccounts
+        var affected = await dbContext.AdminAccounts
             .Where(x => x.Id == adminAccountId &&
                         (x.LockedOutUntil == null || x.LockedOutUntil <= failedAt))
             .ExecuteUpdateAsync(setters => setters
@@ -55,6 +55,12 @@ public sealed class AdminAccountRepository(EduPlatformDbContext dbContext) : IAd
                             ? failedAt.Add(LockoutDuration)
                             : x.LockedOutUntil)
                 .SetProperty(x => x.UpdatedAt, failedAt), cancellationToken);
+
+        // ExecuteUpdate bypasses EF's change tracker and advances the SQL rowversion.
+        var tracked = dbContext.ChangeTracker.Entries<AdminAccount>()
+            .FirstOrDefault(entry => entry.Entity.Id == adminAccountId);
+        if (affected == 1 && tracked is not null)
+            await tracked.ReloadAsync(cancellationToken);
     }
 
     public async Task ClearFailedSignInAttemptsAsync(
