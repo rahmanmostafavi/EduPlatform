@@ -51,7 +51,7 @@ The repository boundary must not expose a bypass that lets API handlers mutate r
 RBAC audit events must capture, at minimum:
 
 - Actor administrator account ID and authenticated session ID
-- Target administrator account ID, when applicable
+- Target administrator account ID for role-assignment changes, or target role ID for permission-grant changes (mutually exclusive)
 - Operation name and outcome
 - Resource type and stable resource identifier (role ID or normalized permission code)
 - Bounded reason for revocation or administrative denial where supplied
