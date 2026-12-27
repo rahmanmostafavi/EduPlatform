@@ -1,7 +1,6 @@
 using EduPlatform.Application.Identity;
 using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Data.SqlClient;
 
 namespace EduPlatform.Api.Identity;
 
@@ -141,7 +140,7 @@ public static class IdentityEndpoints
                 rotated = await services.GetRequiredService<StudentSessionService>()
                     .RotateAsync(request.RefreshToken, cancellationToken);
             }
-            catch (Exception exception) when (IsSqlServerDeadlock(exception))
+            catch (Exception exception) when (SqlServerDeadlockDetector.IsDeadlock(exception))
             {
                 // A concurrent refresh may already have committed. Retrying the old
                 // one-time token can trigger replay detection and revoke its token family.
@@ -182,9 +181,6 @@ public static class IdentityEndpoints
         return endpoints;
     }
 
-    private static bool IsSqlServerDeadlock(Exception exception) =>
-        exception is SqlException { Number: 1205 } ||
-        exception.GetBaseException() is SqlException { Number: 1205 };
 
     public sealed record RegisterStudentRequest(string PhoneNumberE164);
     public sealed record VerifyStudentPhoneRequest(string PhoneNumberE164, string Code);
