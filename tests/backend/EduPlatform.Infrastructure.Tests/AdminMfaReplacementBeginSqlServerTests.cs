@@ -36,6 +36,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
     {
         public const string Password = "mfa-begin-integration-password";
         public const string RecoveryCode = "BEGIN-RECOVERY-CODE-001";
+        public const string SecondRecoveryCode = "BEGIN-RECOVERY-CODE-002";
         public static readonly DateTimeOffset Now = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
 
         private readonly string _databaseName;
@@ -43,22 +44,25 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
         public DbContextOptions<EduPlatformDbContext> Options { get; }
         public Guid AccountId { get; }
         public Guid? RecoveryCodeId { get; }
+        public Guid? SecondRecoveryCodeId { get; }
 
         private DatabaseFixture(
             string databaseName,
             string masterConnectionString,
             DbContextOptions<EduPlatformDbContext> options,
             Guid accountId,
-            Guid? recoveryCodeId)
+            Guid? recoveryCodeId,
+            Guid? secondRecoveryCodeId)
         {
             _databaseName = databaseName;
             _masterConnectionString = masterConnectionString;
             Options = options;
             AccountId = accountId;
             RecoveryCodeId = recoveryCodeId;
+            SecondRecoveryCodeId = secondRecoveryCodeId;
         }
 
-        public static async Task<DatabaseFixture?> CreateAsync(bool seedRecoveryCode)
+        public static async Task<DatabaseFixture?> CreateAsync(bool seedRecoveryCode, bool seedSecondRecoveryCode = false)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
             if (string.IsNullOrWhiteSpace(baseConnectionString)) return null;
@@ -90,16 +94,20 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
                 AdminRecoveryCode? recovery = seedRecoveryCode
                     ? AdminRecoveryCode.Create(account.Id, generator.Hash(RecoveryCode), Now)
                     : null;
+                AdminRecoveryCode? secondRecovery = seedSecondRecoveryCode
+                    ? AdminRecoveryCode.Create(account.Id, generator.Hash(SecondRecoveryCode), Now)
+                    : null;
 
                 await using (var seed = new EduPlatformDbContext(options))
                 {
                     seed.AdminAccounts.Add(account);
                     if (recovery is not null) seed.AdminRecoveryCodes.Add(recovery);
+                    if (secondRecovery is not null) seed.AdminRecoveryCodes.Add(secondRecovery);
                     await seed.SaveChangesAsync();
                 }
 
                 return new DatabaseFixture(databaseName, masterBuilder.ConnectionString, options,
-                    account.Id, recovery?.Id);
+                    account.Id, recovery?.Id, secondRecovery?.Id);
             }
             catch
             {
@@ -173,6 +181,51 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
         Assert.Equal("protected:replacement-secret", account.TotpReplacementSecretEncrypted);
         Assert.Equal(DatabaseFixture.Now.AddMinutes(10), account.TotpReplacementExpiresAt);
         Assert.Equal(100, account.LastTotpAcceptedStep);
+    }
+
+    [Fact]
+    public async Task ConcurrentConfirmWithDifferentRecoveryCodesCannotCommitTwoReplacements()
+    {
+        await using var database = await DatabaseFixture.CreateAsync(
+            seedRecoveryCode: true, seedSecondRecoveryCode: true);
+        if (database is null) return;
+
+        await using var firstContext = database.CreateContext();
+        await using var secondContext = database.CreateContext();
+        var firstService = database.CreateService(firstContext);
+        var secondService = database.CreateService(secondContext);
+
+        async Task<AdminMfaReplacementResult?> Confirm(
+            AdminMfaReplacementService service, string recoveryCode)
+        {
+            try
+            {
+                return await service.ConfirmAsync(database.AccountId, DatabaseFixture.Password,
+                    null, recoveryCode, "222222", "concurrent-confirm-test", CancellationToken.None);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return null;
+            }
+        }
+
+        var results = await Task.WhenAll(
+            Confirm(firstService, DatabaseFixture.RecoveryCode),
+            Confirm(secondService, DatabaseFixture.SecondRecoveryCode));
+
+        Assert.Single(results.Where(result => result is not null));
+
+        await using var verify = database.CreateContext();
+        var account = await verify.AdminAccounts.SingleAsync(x => x.Id == database.AccountId);
+        var recoveryCodes = await verify.AdminRecoveryCodes
+            .Where(x => x.AdminAccountId == database.AccountId).ToListAsync();
+        Assert.Equal("protected:replacement-secret", account.TotpSecretEncrypted);
+        Assert.Null(account.TotpReplacementSecretEncrypted);
+        Assert.Single(recoveryCodes.Where(code => code.ConsumedAt is not null));
+        Assert.Equal(10, recoveryCodes.Count(code => code.ConsumedAt is null));
+        Assert.Single(await verify.AdminSessions.Where(x => x.AdminAccountId == database.AccountId).ToListAsync());
+        Assert.Equal(1, await verify.SecurityAuditEvents.CountAsync(x =>
+            x.AccountId == database.AccountId && x.EventType == "admin.mfa.replaced"));
     }
 
     [Fact]
