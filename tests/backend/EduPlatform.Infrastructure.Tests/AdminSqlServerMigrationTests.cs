@@ -100,6 +100,7 @@ public sealed class AdminSqlServerMigrationTests
                 var applied = await context.Database.GetAppliedMigrationsAsync();
                 Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", applied);
                 Assert.Contains("202612270011_AddAdminSignInLockout", applied);
+                Assert.Contains("202612270001_AddAdminRbacRevocationAttribution", applied);
                 Assert.True(await context.AdminPermissions.AnyAsync(x => x.Code == "admin.security.manage-mfa"));
 
                 var identityTransaction = new AdminIdentityTransaction(context);
@@ -250,7 +251,7 @@ public sealed class AdminSqlServerMigrationTests
 
                 var persistedGrant = await authorizationContext.AdminRolePermissions
                     .SingleAsync(x => x.Id == authorizationGrant.Id);
-                persistedGrant.Revoke(authorizationNow.AddSeconds(1));
+                persistedGrant.Revoke(authorizationNow.AddSeconds(1), authorizationActor.Id, "Integration test permission revocation");
                 await authorizationContext.SaveChangesAsync();
 
                 Assert.False(await authorizationRepository.HasPermissionForActiveSessionAsync(
