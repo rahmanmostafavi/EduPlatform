@@ -2,6 +2,7 @@ using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
+using EduPlatform.Tools.AdminBootstrap;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,9 +33,8 @@ await using var scope = host.Services.CreateAsyncScope();
 var services = scope.ServiceProvider;
 
 Console.Write("Enter the initial administrator password (16-256 characters): ");
-var password = ReadSecret();
-if (password.Length is < 16 or > 256)
-    throw new InvalidOperationException("Administrator password must contain 16-256 characters.");
+var password = BootstrapPasswordInput.ReadFromConsole();
+BootstrapPasswordInput.Validate(password);
 
 var bootstrap = services.GetRequiredService<AdminBootstrapService>();
 var adminId = await bootstrap.CreateInitialAdminAsync("admin", password, CancellationToken.None);
@@ -77,23 +77,3 @@ Console.WriteLine();
 Console.WriteLine($"Initial administrator bootstrap completed. Administrator ID: {adminId}");
 Console.WriteLine("The initial administrator was assigned the built-in SuperAdmin role.");
 Console.WriteLine("Do not save this terminal output in logs or source control.");
-
-static string ReadSecret()
-{
-    var value = new System.Text.StringBuilder();
-    while (true)
-    {
-        var key = Console.ReadKey(intercept: true);
-        if (key.Key == ConsoleKey.Enter)
-        {
-            Console.WriteLine();
-            return value.ToString();
-        }
-        if (key.Key == ConsoleKey.Backspace)
-        {
-            if (value.Length > 0) value.Length--;
-            continue;
-        }
-        if (!char.IsControl(key.KeyChar)) value.Append(key.KeyChar);
-    }
-}
