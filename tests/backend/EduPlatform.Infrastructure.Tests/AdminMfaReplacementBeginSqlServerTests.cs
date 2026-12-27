@@ -37,6 +37,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
         public const string Password = "mfa-begin-integration-password";
         public const string RecoveryCode = "BEGIN-RECOVERY-CODE-001";
         public const string SecondRecoveryCode = "BEGIN-RECOVERY-CODE-002";
+        public const string RecoveryHandle = "begin-sqlserver-recovery-handle";
         public static readonly DateTimeOffset Now = new(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
 
         private readonly string _databaseName;
@@ -92,7 +93,8 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
                 account.SetPendingTotpSecret("old-encrypted", Now);
                 account.EnableTotp(Now, 99);
                 if (seedPendingReplacement)
-                    account.SetPendingTotpReplacement("protected:replacement-secret", Now.AddMinutes(10), Now);
+                    account.SetPendingTotpReplacement("protected:replacement-secret", Now.AddMinutes(10), Now,
+                        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(RecoveryHandle))));
                 AdminRecoveryCode? recovery = seedRecoveryCode
                     ? AdminRecoveryCode.Create(account.Id, generator.Hash(RecoveryCode), Now)
                     : null;
@@ -203,7 +205,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
             try
             {
                 return await service.ConfirmAsync(database.AccountId, DatabaseFixture.Password,
-                    null, recoveryCode, "222222", "concurrent-confirm-test", CancellationToken.None);
+                    null, recoveryCode, "222222", "concurrent-confirm-test", DatabaseFixture.RecoveryHandle, CancellationToken.None);
             }
             catch (DbUpdateConcurrencyException)
             {
