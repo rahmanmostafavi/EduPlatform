@@ -177,7 +177,7 @@ public static class AdminIdentityEndpoints
             try
             {
                 result = await replacement.ConfirmAsync(adminId, request.Password, request.CurrentTotpCode,
-                    request.RecoveryCode, request.NewTotpCode, request.DeviceLabel, cancellationToken);
+                    request.RecoveryCode, request.NewTotpCode, request.DeviceLabel, request.RecoveryHandle, cancellationToken);
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -304,5 +304,5 @@ public static class AdminIdentityEndpoints
     public sealed record AdminMfaReplacementBeginRequest(string Password, string? CurrentTotpCode, string? RecoveryCode);
     public sealed record AdminMfaReplacementConfirmRequest(
         string Password, string? CurrentTotpCode, string? RecoveryCode,
-        string NewTotpCode, string? DeviceLabel);
+        string NewTotpCode, string? DeviceLabel, string? RecoveryHandle);
 }
