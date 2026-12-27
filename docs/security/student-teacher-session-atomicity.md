@@ -26,4 +26,4 @@ Audit persistence failure must abort the outer transaction. The application serv
 
 ## Validation still required
 
-SQL Server integration tests must prove for both identity types that a forced audit insert failure rolls back the preceding session mutation, and that successful operations persist both records. Concurrent refresh behavior must remain covered by the SQL Server integration suite.
+SQL Server integration coverage is implemented in `StudentTeacherSessionAuditSqlServerTests`: it forces audit insert failures for both identity types, verifies session and audit rows roll back, then verifies successful operations persist both records. The test is executed by the dedicated SQL Server CI job. Broader refresh/logout rollback coverage and concurrent refresh verification remain required.
