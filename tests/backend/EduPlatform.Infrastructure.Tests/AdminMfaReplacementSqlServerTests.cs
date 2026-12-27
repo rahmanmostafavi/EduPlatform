@@ -184,14 +184,9 @@ public sealed class AdminMfaReplacementSqlServerTests
                 seed.AdminSessions.Add(session);
                 await seed.SaveChangesAsync();
                 await seed.Database.ExecuteSqlRawAsync("""
-                    CREATE OR ALTER TRIGGER [identity].[TR_TestRejectReplacementSession]
-                    ON [identity].[AdminSessions]
-                    AFTER INSERT
-                    AS
-                    BEGIN
-                        IF EXISTS (SELECT 1 FROM inserted)
-                            THROW 51001, 'Injected replacement session creation failure.', 1;
-                    END
+                    ALTER TABLE [identity].[AdminSessions] WITH NOCHECK
+                    ADD CONSTRAINT [CK_TestRejectReplacementSession]
+                    CHECK ([DeviceLabel] <> 'replacement-device')
                     """);
             }
 
@@ -210,7 +205,7 @@ public sealed class AdminMfaReplacementSqlServerTests
                     replacement.ConfirmAsync(account.Id, password, null, recoveryCode,
                         "222222", "replacement-device", CancellationToken.None));
                 Assert.IsType<SqlException>(exception.InnerException);
-                Assert.Equal(51001, ((SqlException)exception.InnerException!).Number);
+                Assert.Equal(547, ((SqlException)exception.InnerException!).Number);
             }
 
             await using (var verify = new EduPlatformDbContext(options))
