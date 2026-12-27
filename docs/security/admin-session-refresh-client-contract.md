@@ -32,3 +32,16 @@ This contract applies to `POST /api/v1/admin-auth/session/refresh` and clients t
 ## Operational note
 
 The server intentionally does not retry a deadlock-victim refresh transaction. A blind retry with the old refresh token is unsafe because the competing transaction may already have committed. Client-side refresh serialization is therefore mandatory, not merely an optimization.
+
+
+## Administrator session inventory
+
+An authenticated administrator can request `GET /api/v1/admin-auth/sessions` to list the active sessions belonging to the administrator account identified by the access token.
+
+- The endpoint requires an authenticated administrator identity and verifies that the calling session is still active before returning data.
+- The account ID is taken from the validated access-token claims; clients cannot supply another account ID.
+- Results include session ID, device label, creation time, last activity time, and refresh-token expiration time.
+- Revoked, expired, and inactive sessions are excluded. The response is scoped to the current administrator account.
+- After `POST /api/v1/admin-auth/session/logout-all` succeeds, the calling session is revoked too. The old access token must no longer be used to call the session inventory endpoint; the administrator must sign in again.
+
+The session inventory is informational. It does not expose refresh-token material or permit another session to be revoked individually.
