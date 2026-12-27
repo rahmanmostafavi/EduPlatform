@@ -75,4 +75,33 @@ public sealed class AdminAccountTests
         Assert.Equal(new string('B', 64), session.RefreshTokenHash);
         Assert.False(session.IsUsable(now.AddDays(31), TimeSpan.FromDays(30)));
     }
+
+    [Fact]
+    public void AdminSessionRejectsDeviceLabelsLongerThanStorageLimit()
+    {
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AdminSession.Create(Guid.NewGuid(), new string('A', 64), now, now.AddDays(30), new string('x', 121)));
+    }
+
+    [Fact]
+    public void AdminSessionIsExpiredAtTheExactRefreshExpiryBoundary()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var session = AdminSession.Create(Guid.NewGuid(), new string('A', 64), now, now.AddDays(30), null);
+
+        Assert.True(session.IsUsable(now.AddDays(30).AddTicks(-1), TimeSpan.FromDays(30)));
+        Assert.False(session.IsUsable(now.AddDays(30), TimeSpan.FromDays(30)));
+    }
+
+    [Fact]
+    public void AdminSessionIsExpiredAtTheExactInactivityBoundary()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var session = AdminSession.Create(Guid.NewGuid(), new string('A', 64), now, now.AddDays(60), null);
+
+        Assert.True(session.IsUsable(now.AddDays(30).AddTicks(-1), TimeSpan.FromDays(30)));
+        Assert.False(session.IsUsable(now.AddDays(30), TimeSpan.FromDays(30)));
+    }
 }
