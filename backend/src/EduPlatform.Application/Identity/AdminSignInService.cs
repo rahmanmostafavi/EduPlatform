@@ -104,6 +104,12 @@ public sealed class AdminSignInService(
                     SecurityAuditEvent.Create(now, "admin.recovery_codes.rotated", account.Id, null, "success", "admin"),
                     ct);
                 var session = await sessionService.CreateAsync(account.Id, deviceLabel, ct);
+                if (session is not null)
+                {
+                    await auditRepository.AppendAsync(
+                        SecurityAuditEvent.Create(now, "admin.recovery_sign_in.success", account.Id, session.SessionId, "success", "admin"),
+                        ct);
+                }
                 return new RecoverySignInOutcome(true, session, replacementRecoveryCodes);
             },
             result => result.CodeConsumed && result.Session is not null,
