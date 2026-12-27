@@ -24,6 +24,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
     public DbSet<SecurityAuditEvent> SecurityAuditEvents => Set<SecurityAuditEvent>();
     public DbSet<ConsumedStudentRefreshToken> ConsumedStudentRefreshTokens => Set<ConsumedStudentRefreshToken>();
     public DbSet<AdminAccount> AdminAccounts => Set<AdminAccount>();
+    public DbSet<AdminMfaRecoveryResult> AdminMfaRecoveryResults => Set<AdminMfaRecoveryResult>();
     public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
     public DbSet<AdminRecoveryCode> AdminRecoveryCodes => Set<AdminRecoveryCode>();
     public DbSet<ConsumedAdminRefreshToken> ConsumedAdminRefreshTokens => Set<ConsumedAdminRefreshToken>();
@@ -58,6 +59,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         modelBuilder.ApplyConfiguration(new SecurityAuditEventConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedStudentRefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new AdminAccountConfiguration());
+        modelBuilder.ApplyConfiguration(new AdminMfaRecoveryResultConfiguration());
         modelBuilder.ApplyConfiguration(new AdminSessionConfiguration());
         modelBuilder.ApplyConfiguration(new AdminRecoveryCodeConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedAdminRefreshTokenConfiguration());
