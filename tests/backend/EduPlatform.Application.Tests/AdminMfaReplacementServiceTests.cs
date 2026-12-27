@@ -123,6 +123,29 @@ public sealed class AdminMfaReplacementServiceTests
     }
 
     [Fact]
+    public async Task SuccessfulReplacementChallengeCannotBeConfirmedAgain()
+    {
+        var fixture = new Fixture();
+        var first = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", null, "valid-recovery",
+            "222222", null, CancellationToken.None);
+
+        Assert.NotNull(first);
+        Assert.Equal(1, fixture.RecoveryCodes.Consumed);
+        var transactionCallsAfterSuccess = fixture.Transaction.Calls;
+
+        var replay = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", null, "valid-recovery",
+            "222222", null, CancellationToken.None);
+
+        Assert.Null(replay);
+        Assert.Equal(1, fixture.RecoveryCodes.Consumed);
+        Assert.Equal(transactionCallsAfterSuccess, fixture.Transaction.Calls);
+        Assert.Null(fixture.Account.TotpReplacementSecretEncrypted);
+        Assert.Equal(1, fixture.Sessions.Created);
+    }
+
+    [Fact]
     public async Task InvalidOldFactorDoesNotChangeMfaOrRevokeSessions()
     {
         var fixture = new Fixture();
