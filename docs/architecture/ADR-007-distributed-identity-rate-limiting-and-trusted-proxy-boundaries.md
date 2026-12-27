@@ -1,0 +1,73 @@
+# ADR-007 — Distributed Identity Rate Limiting and Trusted Proxy Boundaries
+
+- **Status:** Proposed
+- **Date:** 2026-12-28
+- **Decision owners:** EduPlatform maintainers
+
+## Context
+
+The API currently registers the `identity-otp` rate-limit policy with an in-process fixed-window limiter partitioned by `HttpContext.Connection.RemoteIpAddress`. The policy is applied to student, teacher, and administrator identity endpoints, including sign-in, OTP issuance/verification, refresh, logout, and administrator MFA replacement.
+
+This provides a useful single-process baseline, but it is not a production-grade abuse-control boundary when the API runs on multiple replicas:
+
+- Each replica maintains independent counters, so requests distributed across replicas can exceed the intended aggregate limit.
+- Behind a reverse proxy, `RemoteIpAddress` may identify the proxy rather than the client.
+- Trusting arbitrary forwarded headers would allow clients to spoof their apparent source address.
+- IP-only partitioning does not provide account-aware protection against credential guessing or targeted abuse.
+
+## Decision
+
+Do not treat the current in-memory policy as sufficient for a multi-replica production deployment.
+
+Before production deployment with more than one API replica, replace or augment the in-process limiter with a distributed implementation backed by a shared store that supports atomic counter updates and expiry. The implementation must fail closed for protected identity operations when the shared limiter is unavailable, unless a separately reviewed emergency policy explicitly authorizes degraded operation.
+
+The production policy must combine independent dimensions rather than relying on a single client-controlled identifier:
+
+1. A source-network bucket derived only from a validated client address.
+2. An account or normalized-identifier bucket, using a keyed one-way digest so raw usernames, phone numbers, and email addresses are not stored in limiter keys or logs.
+3. An endpoint/action bucket to constrain expensive authentication and recovery operations.
+4. A bounded global safety limit to protect the service and shared store.
+
+Counter updates and window expiry must be atomic across replicas. Limits, windows, key derivation, and lockout interaction must be configuration-driven, bounded, and observable. Responses must not disclose whether an account exists. Existing generic authentication failures and account-lockout behavior must remain intact.
+
+## Trusted proxy requirements
+
+Forwarded headers must not be enabled with unrestricted trust.
+
+- Configure an explicit allowlist of trusted proxy IPs or networks and, where applicable, a bounded forward limit.
+- Accept forwarded client addresses only when the immediate remote peer is a configured trusted proxy.
+- Ignore or reject forwarded headers from untrusted peers.
+- Ensure the edge proxy removes client-supplied forwarding headers and writes its own canonical values.
+- Document the exact production topology and validate it in deployment tests.
+- Do not use a forwarded address as an authorization identity; it is only an input to abuse controls and operational diagnostics.
+
+Until this configuration is reviewed and deployed, the application must not claim that its IP partition represents the real end-user address behind a proxy.
+
+## Endpoint coverage
+
+The security test matrix must prove that every relevant endpoint is covered, including:
+
+- Student registration, OTP request, phone verification, sign-in verification, refresh, and logout.
+- Teacher OTP request/verification, sign-in, refresh, and logout.
+- Administrator password + TOTP sign-in, recovery-code sign-in, refresh, logout, and both MFA replacement operations.
+
+Authentication and recovery responses must remain account-enumeration resistant. A rejected request must not leak whether the identifier maps to an existing, disabled, locked, or otherwise unavailable account.
+
+## Required validation before production
+
+- Two or more API instances share the same effective counters.
+- Concurrent requests cannot exceed a configured atomic permit limit due to race conditions.
+- Account-key normalization and keyed digesting are deterministic and do not persist raw identifiers.
+- A client cannot spoof its source address with arbitrary forwarding headers.
+- A request from a configured trusted proxy uses only the validated forwarded chain.
+- A request from an untrusted peer cannot influence the effective client address.
+- Shared-store timeout/unavailability follows the reviewed fail-closed behavior.
+- All endpoint groups listed above are covered by policy-registration tests.
+- Limits and rejection metrics are observable without logging passwords, OTPs, recovery codes, refresh tokens, or raw account identifiers.
+- Existing unit and SQL Server integration suites remain green.
+
+## Rollout
+
+The current in-memory policy may remain for local development and single-instance test environments, but deployment documentation must explicitly identify its limitations. Production multi-replica deployment is gated on the distributed limiter, trusted-proxy configuration, endpoint-coverage tests, and operational monitoring described above.
+
+This ADR does not select a specific distributed store or introduce a new infrastructure dependency. That choice requires an explicit deployment decision based on the production hosting topology and availability requirements.
