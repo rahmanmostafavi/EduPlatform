@@ -41,6 +41,8 @@ public static class DependencyInjection
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();
         services.AddScoped<IAdminAccountRepository, AdminAccountRepository>();
+        services.AddScoped<IAdminMfaRecoveryResultRepository, AdminMfaRecoveryResultRepository>();
+        services.AddSingleton<IAdminMfaRecoveryResultProtector, AdminMfaRecoveryResultProtector>();
         services.AddScoped<IAdminIdentityTransaction, AdminIdentityTransaction>();
         services.AddScoped<IAdminRecoveryCodeRepository, AdminRecoveryCodeRepository>();
         services.AddScoped<IAdminSessionRepository, AdminSessionRepository>();
