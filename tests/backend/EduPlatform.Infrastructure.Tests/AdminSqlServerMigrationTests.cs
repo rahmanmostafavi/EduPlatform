@@ -138,6 +138,7 @@ public sealed class AdminSqlServerMigrationTests
                 await migrator.MigrateAsync();
                 var reapplied = await context.Database.GetAppliedMigrationsAsync();
                 Assert.Contains("202612250009_PreventAdminTotpReplay", reapplied);
+                Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", reapplied);
 
                 context.SecurityAuditEvents.Add(SecurityAuditEvent.Create(
                     DateTimeOffset.UtcNow, "integration.audit.insert", null, null, "success", "sqlserver-test"));
