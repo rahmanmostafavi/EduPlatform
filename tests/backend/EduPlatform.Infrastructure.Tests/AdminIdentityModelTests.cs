@@ -103,7 +103,7 @@ public sealed class AdminIdentityModelTests
         Assert.NotNull(entity);
         Assert.Equal("SecurityAuditEvents", entity!.GetTableName());
         Assert.Equal("identity", entity.GetSchema());
-        Assert.Equal(5, entity.GetIndexes().Count());
+        Assert.Equal(6, entity.GetIndexes().Count());
         Assert.Equal(3, entity.GetForeignKeys().Count());
         Assert.All(entity.GetForeignKeys(), key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
         Assert.Equal(300, entity.FindProperty(nameof(SecurityAuditEvent.Reason))!.GetMaxLength());
