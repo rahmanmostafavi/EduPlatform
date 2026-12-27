@@ -21,7 +21,7 @@ public sealed class AdminRolePermission
     public Guid? GrantedByAdminAccountId { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
 
-    public static AdminRolePermission Grant(Guid roleId, string permissionCode, DateTimeOffset now, Guid? grantedByAdminAccountId = null)
+    public static AdminRolePermission Grant(Guid roleId, string permissionCode, DateTimeOffset now, Guid grantedByAdminAccountId)
     {
         if (roleId == Guid.Empty) throw new ArgumentException("Role ID is required.", nameof(roleId));
         ArgumentException.ThrowIfNullOrWhiteSpace(permissionCode);
