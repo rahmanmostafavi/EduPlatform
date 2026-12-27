@@ -101,6 +101,7 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", applied);
                 Assert.Contains("202612270011_AddAdminSignInLockout", applied);
                 Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", applied);
+                Assert.Contains("202612270013_AddStructuredRbacAuditRoleTarget", applied);
                 Assert.Contains("202612270001_AddAdminRbacRevocationAttribution", applied);
                 Assert.True(await context.AdminPermissions.AnyAsync(x => x.Code == "admin.security.manage-mfa"));
 
@@ -139,6 +140,7 @@ public sealed class AdminSqlServerMigrationTests
                 var reapplied = await context.Database.GetAppliedMigrationsAsync();
                 Assert.Contains("202612250009_PreventAdminTotpReplay", reapplied);
                 Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", reapplied);
+                Assert.Contains("202612270013_AddStructuredRbacAuditRoleTarget", reapplied);
 
                 context.SecurityAuditEvents.Add(SecurityAuditEvent.Create(
                     DateTimeOffset.UtcNow, "integration.audit.insert", null, null, "success", "sqlserver-test"));
@@ -252,7 +254,7 @@ public sealed class AdminSqlServerMigrationTests
                     TimeSpan.FromDays(30), CancellationToken.None));
 
                 var structuredAudit = SecurityAuditEvent.CreateRbac(
-                    authorizationNow, authorizationActor.Id, authorizationSession.Id, account.Id,
+                    authorizationNow, authorizationActor.Id, authorizationSession.Id, null, authorizationRole.Id,
                     "permission.grant", "admin-role-permission", authorizationGrant.Id,
                     "Approved integration-test grant", Guid.NewGuid(), "success", "sqlserver-integration");
                 await new SecurityAuditRepository(authorizationContext).AppendAsync(
@@ -261,7 +263,8 @@ public sealed class AdminSqlServerMigrationTests
                     .SingleAsync(x => x.Id == structuredAudit.Id);
                 Assert.Equal(authorizationActor.Id, persistedAudit.ActorAdminAccountId);
                 Assert.Equal(authorizationSession.Id, persistedAudit.ActorSessionId);
-                Assert.Equal(account.Id, persistedAudit.TargetAdminAccountId);
+                Assert.Null(persistedAudit.TargetAdminAccountId);
+                Assert.Equal(authorizationRole.Id, persistedAudit.TargetRoleId);
                 Assert.Equal(authorizationGrant.Id, persistedAudit.ResourceId);
                 Assert.NotEqual(Guid.Empty, persistedAudit.CorrelationId);
 
@@ -281,7 +284,7 @@ public sealed class AdminSqlServerMigrationTests
                             await rollbackContext.SaveChangesAsync(ct);
                             var invalidAudit = SecurityAuditEvent.CreateRbac(
                                 authorizationNow.AddMilliseconds(1), Guid.NewGuid(), authorizationSession.Id,
-                                account.Id, "permission.grant.revoke", "admin-role-permission",
+                                null, authorizationRole.Id, "permission.grant.revoke", "admin-role-permission",
                                 authorizationGrant.Id, "Injected invalid actor reference",
                                 Guid.NewGuid(), "success", "sqlserver-integration");
                             await new SecurityAuditRepository(rollbackContext).AppendAsync(invalidAudit, ct);
