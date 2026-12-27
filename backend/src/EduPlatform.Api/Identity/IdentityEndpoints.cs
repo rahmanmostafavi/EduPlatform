@@ -134,8 +134,18 @@ public static class IdentityEndpoints
             if (services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Access-token signing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var rotated = await services.GetRequiredService<StudentSessionService>()
-                .RotateAsync(request.RefreshToken, cancellationToken);
+            RotatedStudentSession? rotated;
+            try
+            {
+                rotated = await services.GetRequiredService<StudentSessionService>()
+                    .RotateAsync(request.RefreshToken, cancellationToken);
+            }
+            catch (Exception exception) when (SqlServerDeadlockDetector.IsDeadlock(exception))
+            {
+                // A concurrent refresh may already have committed. Retrying the old
+                // one-time token can trigger replay detection and revoke its token family.
+                return SqlServerDeadlockResponse.ForStudent();
+            }
             if (rotated is null)
                 return Results.Unauthorized();
 
@@ -167,6 +177,7 @@ public static class IdentityEndpoints
 
         return endpoints;
     }
+
 
     public sealed record RegisterStudentRequest(string PhoneNumberE164);
     public sealed record VerifyStudentPhoneRequest(string PhoneNumberE164, string Code);
