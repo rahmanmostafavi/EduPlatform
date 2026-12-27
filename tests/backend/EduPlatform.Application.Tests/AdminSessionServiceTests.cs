@@ -70,6 +70,30 @@ public sealed class AdminSessionServiceTests
     }
 
     [Fact]
+    public async Task SuspendedAdministratorRefreshDenialAuditFailureRequestsTransactionRollback()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var audit = new FakeAudit();
+        var transaction = new TrackingTransaction();
+        var service = CreateService(account, sessions, audit, transaction);
+        var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
+        Assert.NotNull(created);
+
+        var commitsBeforeFailure = transaction.CommitCount;
+        var rollbacksBeforeFailure = transaction.RollbackCount;
+        account.Suspend(Now.AddMinutes(1));
+        audit.ThrowOnAppend = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RotateAsync(created!.RefreshToken, CancellationToken.None));
+
+        Assert.Single(sessions.RevokedFamilies);
+        Assert.Equal(rollbacksBeforeFailure + 1, transaction.RollbackCount);
+        Assert.Equal(commitsBeforeFailure, transaction.CommitCount);
+    }
+
+    [Fact]
     public async Task DeviceLimitPreventsCreationOfAnotherSession()
     {
         var account = CreateActiveAdmin();
