@@ -17,6 +17,8 @@ public sealed class AdminMfaReplacementService(
 {
     private static readonly TimeSpan ReplacementChallengeLifetime = TimeSpan.FromMinutes(10);
 
+    private sealed record ConfirmOutcome(CreatedAdminSession? Session, bool InvalidProof);
+
     private async Task<AdminMfaReplacementResult?> RejectConfirmAsync(
         Guid adminAccountId, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -184,14 +186,14 @@ public sealed class AdminMfaReplacementService(
             .Select(code => AdminRecoveryCode.Create(adminAccountId, recoveryCodeGenerator.Hash(code), now))
             .ToArray();
 
-        var created = await identityTransaction.ExecuteAsync(
+        var outcome = await identityTransaction.ExecuteAsync(
             async ct =>
             {
                 if (hasRecoveryProof)
                 {
                     var hash = recoveryCodeGenerator.Hash(recoveryCode!);
                     if (!await recoveryCodeRepository.TryConsumeAsync(adminAccountId, hash, now, ct))
-                        return null;
+                        return new ConfirmOutcome(null, true);
                     await auditRepository.AppendAsync(
                         SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", adminAccountId,
                             null, "success", "admin"), ct);
@@ -199,7 +201,7 @@ public sealed class AdminMfaReplacementService(
                 else if (!await accountRepository.TryConsumeTotpStepAsync(
                              adminAccountId, acceptedCurrentStep!.Value, now, ct))
                 {
-                    return null;
+                    return new ConfirmOutcome(null, true);
                 }
 
                 await accountRepository.ClearFailedSignInAttemptsAsync(adminAccountId, now, ct);
@@ -212,20 +214,23 @@ public sealed class AdminMfaReplacementService(
                     SecurityAuditEvent.Create(now, "admin.mfa.replaced", adminAccountId, null, "success", "admin"), ct);
                 await auditRepository.AppendAsync(
                     SecurityAuditEvent.Create(now, "admin.recovery_codes.rotated", adminAccountId, null, "success", "admin"), ct);
-                return await sessionService.CreateAsync(adminAccountId, deviceLabel, ct);
+                var session = await sessionService.CreateAsync(adminAccountId, deviceLabel, ct);
+                return new ConfirmOutcome(session, false);
             },
-            result => result is not null,
+            result => result.Session is not null,
             cancellationToken);
 
-        if (created is null)
+        if (outcome.Session is null)
         {
             await auditRepository.AppendAsync(
                 SecurityAuditEvent.Create(now, "admin.mfa.replacement.confirm.failed",
                     adminAccountId, null, "rejected", "admin"), cancellationToken);
-            return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
+            if (outcome.InvalidProof)
+                return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
+            return null;
         }
 
-        return new AdminMfaReplacementResult(created, newRecoveryCodes);
+        return new AdminMfaReplacementResult(outcome.Session, newRecoveryCodes);
     }
 }
 
