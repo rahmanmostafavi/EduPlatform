@@ -100,6 +100,7 @@ public sealed class AdminSqlServerMigrationTests
                 var applied = await context.Database.GetAppliedMigrationsAsync();
                 Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", applied);
                 Assert.Contains("202612270011_AddAdminSignInLockout", applied);
+                Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", applied);
                 Assert.Contains("202612270001_AddAdminRbacRevocationAttribution", applied);
                 Assert.True(await context.AdminPermissions.AnyAsync(x => x.Code == "admin.security.manage-mfa"));
 
@@ -248,6 +249,55 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.False(await authorizationRepository.HasPermissionForActiveSessionAsync(
                     account.Id, authorizationSession.Id, "courses.delete", authorizationNow,
                     TimeSpan.FromDays(30), CancellationToken.None));
+
+                var structuredAudit = SecurityAuditEvent.CreateRbac(
+                    authorizationNow, authorizationActor.Id, authorizationSession.Id, account.Id,
+                    "permission.grant", "admin-role-permission", authorizationGrant.Id,
+                    "Approved integration-test grant", Guid.NewGuid(), "success", "sqlserver-integration");
+                await new SecurityAuditRepository(authorizationContext).AppendAsync(
+                    structuredAudit, CancellationToken.None);
+                var persistedAudit = await authorizationContext.SecurityAuditEvents
+                    .SingleAsync(x => x.Id == structuredAudit.Id);
+                Assert.Equal(authorizationActor.Id, persistedAudit.ActorAdminAccountId);
+                Assert.Equal(authorizationSession.Id, persistedAudit.ActorSessionId);
+                Assert.Equal(account.Id, persistedAudit.TargetAdminAccountId);
+                Assert.Equal(authorizationGrant.Id, persistedAudit.ResourceId);
+                Assert.NotEqual(Guid.Empty, persistedAudit.CorrelationId);
+
+                // A failed structured audit insert must roll back a preceding RBAC mutation
+                // in the same serializable identity transaction.
+                await using (var rollbackContext = new EduPlatformDbContext(options))
+                {
+                    var rollbackGrant = await rollbackContext.AdminRolePermissions
+                        .SingleAsync(x => x.Id == authorizationGrant.Id);
+                    var transaction = new AdminIdentityTransaction(rollbackContext);
+                    await Assert.ThrowsAsync<DbUpdateException>(() => transaction.ExecuteAsync(
+                        async ct =>
+                        {
+                            rollbackGrant.Revoke(
+                                authorizationNow.AddMilliseconds(1), authorizationActor.Id,
+                                "Rollback test: audit must be atomic");
+                            await rollbackContext.SaveChangesAsync(ct);
+                            var invalidAudit = SecurityAuditEvent.CreateRbac(
+                                authorizationNow.AddMilliseconds(1), Guid.NewGuid(), authorizationSession.Id,
+                                account.Id, "permission.grant.revoke", "admin-role-permission",
+                                authorizationGrant.Id, "Injected invalid actor reference",
+                                Guid.NewGuid(), "success", "sqlserver-integration");
+                            await new SecurityAuditRepository(rollbackContext).AppendAsync(invalidAudit, ct);
+                            return true;
+                        },
+                        _ => true,
+                        CancellationToken.None));
+                }
+
+                await using (var verifyRollback = new EduPlatformDbContext(options))
+                {
+                    var unchangedGrant = await verifyRollback.AdminRolePermissions
+                        .SingleAsync(x => x.Id == authorizationGrant.Id);
+                    Assert.True(unchangedGrant.IsActive);
+                    Assert.False(await verifyRollback.SecurityAuditEvents.AnyAsync(
+                        x => x.Reason == "Injected invalid actor reference"));
+                }
 
                 var persistedGrant = await authorizationContext.AdminRolePermissions
                     .SingleAsync(x => x.Id == authorizationGrant.Id);
