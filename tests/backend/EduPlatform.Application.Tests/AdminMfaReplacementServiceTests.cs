@@ -22,6 +22,7 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal(Now.AddMinutes(10), fixture.Account.TotpReplacementExpiresAt);
         Assert.Equal(1, fixture.Accounts.SaveCalls);
         Assert.Equal(1, fixture.Accounts.TotpStepsConsumed);
+        Assert.Equal(1, fixture.Accounts.ClearFailedSignInCalls);
         Assert.Contains("admin.mfa.replacement.started", fixture.Audit.Events);
         Assert.Equal(1, fixture.Transaction.Commits);
     }
@@ -37,6 +38,7 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal("protected:new-secret", fixture.Account.TotpReplacementSecretEncrypted);
         Assert.Equal(0, fixture.Accounts.SaveCalls);
         Assert.Contains("admin.mfa.replacement.begin.failed", fixture.Audit.Events);
+        Assert.Equal(1, fixture.Accounts.FailedSignInCalls);
         Assert.Equal(0, fixture.Transaction.Commits);
     }
 
@@ -51,6 +53,7 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal("protected:new-secret", fixture.Account.TotpReplacementSecretEncrypted);
         Assert.Equal(0, fixture.Accounts.TotpStepsConsumed);
         Assert.Contains("admin.mfa.replacement.begin.failed", fixture.Audit.Events);
+        Assert.Equal(1, fixture.Accounts.FailedSignInCalls);
     }
 
     [Fact]
@@ -104,6 +107,7 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Contains("admin.recovery_codes.rotated", fixture.Audit.Events);
         Assert.Contains("admin.session.created", fixture.Audit.Events);
         Assert.Equal(1, fixture.Transaction.Commits);
+        Assert.Equal(1, fixture.Accounts.ClearFailedSignInCalls);
     }
 
     [Fact]
@@ -158,6 +162,7 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal(0, fixture.RecoveryCodes.Revoked);
         Assert.Equal(0, fixture.Sessions.Revoked);
         Assert.Equal(0, fixture.Transaction.Commits);
+        Assert.Equal(1, fixture.Accounts.FailedSignInCalls);
     }
 
     [Fact]
@@ -246,6 +251,8 @@ public sealed class AdminMfaReplacementServiceTests
     {
         public int SaveCalls { get; private set; }
         public int TotpStepsConsumed { get; private set; }
+        public int FailedSignInCalls { get; private set; }
+        public int ClearFailedSignInCalls { get; private set; }
         public Task<AdminAccount?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
             Task.FromResult<AdminAccount?>(id == account.Id ? account : null);
         public Task<AdminAccount?> GetByNormalizedUsernameAsync(string normalizedUsername, CancellationToken cancellationToken) =>
@@ -259,6 +266,16 @@ public sealed class AdminMfaReplacementServiceTests
         }
         public Task<bool> TryConsumeTotpStepAsync(Guid adminAccountId, long timeStep, DateTimeOffset acceptedAt, CancellationToken cancellationToken) =>
             Task.FromResult(++TotpStepsConsumed == 1 && timeStep == 100);
+        public Task RegisterFailedSignInAsync(Guid adminAccountId, DateTimeOffset failedAt, CancellationToken cancellationToken)
+        {
+            FailedSignInCalls++;
+            return Task.CompletedTask;
+        }
+        public Task ClearFailedSignInAttemptsAsync(Guid adminAccountId, DateTimeOffset succeededAt, CancellationToken cancellationToken)
+        {
+            ClearFailedSignInCalls++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeRecoveryCodes : IAdminRecoveryCodeRepository
