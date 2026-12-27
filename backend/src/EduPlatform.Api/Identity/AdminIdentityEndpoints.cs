@@ -16,6 +16,8 @@ public static class AdminIdentityEndpoints
         group.MapPost("/sign-in", async Task<IResult> (
             AdminSignInRequest request, HttpContext httpContext, IServiceProvider services, CancellationToken cancellationToken) =>
         {
+            if (request.DeviceLabel?.Length > 120)
+                return Results.BadRequest(new { error = "Device label must not exceed 120 characters." });
             if (services.GetService<AdminSignInService>() is null || services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Administrator identity or token signing is not configured.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -30,6 +32,8 @@ public static class AdminIdentityEndpoints
         group.MapPost("/sign-in/recovery", async Task<IResult> (
             AdminRecoverySignInRequest request, HttpContext httpContext, IServiceProvider services, CancellationToken cancellationToken) =>
         {
+            if (request.DeviceLabel?.Length > 120)
+                return Results.BadRequest(new { error = "Device label must not exceed 120 characters." });
             if (services.GetService<AdminSignInService>() is null || services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Administrator identity or token signing is not configured.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -99,6 +103,8 @@ public static class AdminIdentityEndpoints
             AdminMfaReplacementConfirmRequest request, ClaimsPrincipal user, HttpContext httpContext, IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
+            if (request.DeviceLabel?.Length > 120)
+                return Results.BadRequest(new { error = "Device label must not exceed 120 characters." });
             if (!TryGetAdminIdentity(user, out var adminId, out var sessionId))
                 return Results.Forbid();
             var authorization = services.GetService<AdminAuthorizationService>();
