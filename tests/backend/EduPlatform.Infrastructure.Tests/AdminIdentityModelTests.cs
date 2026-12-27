@@ -123,6 +123,8 @@ public sealed class AdminIdentityModelTests
         Assert.Contains("202612250007_InitialAdminRbac", migrations);
         Assert.Contains("202612250008_InitialSecurityAuditEvents", migrations);
         Assert.Contains("202612250009_PreventAdminTotpReplay", migrations);
+        Assert.Contains("202612260010_AddAdminTotpReplacementChallenge", migrations);
+        Assert.Contains("202612270011_AddAdminSignInLockout", migrations);
         Assert.True(Array.IndexOf(migrations, "202612250005_InitialConsumedTeacherRefreshTokens") <
                     Array.IndexOf(migrations, "202612250006_InitialAdminIdentity"));
         Assert.True(Array.IndexOf(migrations, "202612250006_InitialAdminIdentity") <
@@ -131,5 +133,9 @@ public sealed class AdminIdentityModelTests
                     Array.IndexOf(migrations, "202612250008_InitialSecurityAuditEvents"));
         Assert.True(Array.IndexOf(migrations, "202612250008_InitialSecurityAuditEvents") <
                     Array.IndexOf(migrations, "202612250009_PreventAdminTotpReplay"));
+        Assert.True(Array.IndexOf(migrations, "202612250009_PreventAdminTotpReplay") <
+                    Array.IndexOf(migrations, "202612260010_AddAdminTotpReplacementChallenge"));
+        Assert.True(Array.IndexOf(migrations, "202612260010_AddAdminTotpReplacementChallenge") <
+                    Array.IndexOf(migrations, "202612270011_AddAdminSignInLockout"));
     }
 }
