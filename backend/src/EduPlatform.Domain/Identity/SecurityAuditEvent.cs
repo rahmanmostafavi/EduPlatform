@@ -48,6 +48,35 @@ public sealed class SecurityAuditEvent
         return new SecurityAuditEvent(Guid.NewGuid(), occurredAt, eventType, accountId, sessionId, outcome, source);
     }
 
+    public static SecurityAuditEvent CreateAdminAccountSuspension(
+        DateTimeOffset occurredAt,
+        Guid actorAdminAccountId,
+        Guid actorSessionId,
+        Guid targetAdminAccountId,
+        string reason)
+    {
+        if (actorAdminAccountId == Guid.Empty) throw new ArgumentException("Actor account ID is required.", nameof(actorAdminAccountId));
+        if (actorSessionId == Guid.Empty) throw new ArgumentException("Actor session ID is required.", nameof(actorSessionId));
+        if (targetAdminAccountId == Guid.Empty) throw new ArgumentException("Target account ID is required.", nameof(targetAdminAccountId));
+        if (actorAdminAccountId == targetAdminAccountId)
+            throw new ArgumentException("An administrator cannot suspend their own account.", nameof(targetAdminAccountId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        reason = reason.Trim();
+        if (reason.Length > 300) throw new ArgumentOutOfRangeException(nameof(reason));
+
+        return new SecurityAuditEvent(Guid.NewGuid(), occurredAt, "admin.account.suspended",
+            targetAdminAccountId, actorSessionId, "success", "admin")
+        {
+            ActorAdminAccountId = actorAdminAccountId,
+            ActorSessionId = actorSessionId,
+            TargetAdminAccountId = targetAdminAccountId,
+            Operation = "admin.account.suspend",
+            ResourceType = "admin-account",
+            ResourceId = targetAdminAccountId,
+            Reason = reason
+        };
+    }
+
     public static SecurityAuditEvent CreateRbac(
         DateTimeOffset occurredAt,
         Guid actorAdminAccountId,
