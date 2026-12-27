@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using EduPlatform.Domain.Identity;
 
 namespace EduPlatform.Application.Identity;
@@ -72,6 +73,9 @@ public sealed class AdminMfaReplacementService(
 
         var secret = totpService.GenerateSecret();
         var encryptedSecret = totpService.ProtectSecret(secret);
+        var recoveryHandle = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var recoveryHandleHash = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(recoveryHandle)));
         var accepted = await identityTransaction.ExecuteAsync(
             async ct =>
             {
@@ -92,7 +96,7 @@ public sealed class AdminMfaReplacementService(
                 }
 
                 await accountRepository.ClearFailedSignInAttemptsAsync(adminAccountId, now, ct);
-                account.SetPendingTotpReplacement(encryptedSecret, now + ReplacementChallengeLifetime, now);
+                account.SetPendingTotpReplacement(encryptedSecret, now + ReplacementChallengeLifetime, now, recoveryHandleHash);
                 await accountRepository.SaveChangesAsync(ct);
                 await auditRepository.AppendAsync(
                     SecurityAuditEvent.Create(now, "admin.mfa.replacement.started",
@@ -109,7 +113,7 @@ public sealed class AdminMfaReplacementService(
         }
 
         return new AdminTotpEnrollment(
-            secret, totpService.CreateProvisioningUri(issuer, account.Username, secret));
+            secret, totpService.CreateProvisioningUri(issuer, account.Username, secret), recoveryHandle);
     }
 
     private async Task RecordRejectedBeginAsync(Guid adminAccountId, DateTimeOffset now, CancellationToken cancellationToken)
