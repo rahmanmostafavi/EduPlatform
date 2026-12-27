@@ -76,10 +76,7 @@ public static class TeacherIdentityEndpoints
             {
                 // A concurrent refresh may already have committed. Retrying the old
                 // one-time token can trigger replay detection and revoke its token family.
-                return Results.Conflict(new
-                {
-                    error = "The teacher session was refreshed concurrently. Use the credentials returned by the successful request, or sign in again."
-                });
+                return SqlServerDeadlockResponse.ForTeacher();
             }
             if (rotated is null) return Results.Unauthorized();
 
