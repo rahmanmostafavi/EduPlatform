@@ -36,6 +36,19 @@ public sealed class AdminSessionRepository(EduPlatformDbContext dbContext) : IAd
         return true;
     }
 
+    public Task<IReadOnlyList<AdminSessionSummary>> GetActiveSessionsAsync(
+        Guid adminAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+        dbContext.AdminSessions
+            .AsNoTracking()
+            .Where(x => x.AdminAccountId == adminAccountId &&
+                        x.RevokedAt == null &&
+                        x.RefreshTokenExpiresAt > now &&
+                        x.LastActivityAt > now - inactivityLimit)
+            .OrderByDescending(x => x.LastActivityAt)
+            .Select(x => new AdminSessionSummary(
+                x.Id, x.DeviceLabel, x.CreatedAt, x.LastActivityAt, x.RefreshTokenExpiresAt))
+            .ToListAsync(cancellationToken);
+
     public Task<AdminSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
         dbContext.AdminSessions.SingleOrDefaultAsync(x => x.RefreshTokenHash == refreshTokenHash, cancellationToken);
 
