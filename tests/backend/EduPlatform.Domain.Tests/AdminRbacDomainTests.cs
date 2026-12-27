@@ -37,14 +37,31 @@ public sealed class AdminRbacDomainTests
         Assert.Throws<ArgumentException>(() => AdminPermission.Create(code, "Description", DateTimeOffset.UtcNow));
 
     [Fact]
+    public void OrdinaryRoleAssignmentRequiresAnActor()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            AdminAccountRole.Assign(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow, Guid.Empty));
+    }
+
+    [Fact]
+    public void InitialBootstrapAssignmentIsExplicitAndHasNoActor()
+    {
+        var assignment = AdminAccountRole.AssignInitialBootstrap(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow);
+        Assert.Null(assignment.AssignedByAdminAccountId);
+        Assert.True(assignment.IsActive);
+    }
+
+    [Fact]
     public void RoleAssignmentCanBeRevokedWithoutLosingAssignmentAudit()
     {
         var adminId = Guid.NewGuid();
         var roleId = Guid.NewGuid();
+        var actorId = Guid.NewGuid();
         var assignedAt = DateTimeOffset.UtcNow;
         var revokedAt = assignedAt.AddMinutes(5);
-        var assignment = AdminAccountRole.Assign(adminId, roleId, assignedAt, null);
+        var assignment = AdminAccountRole.Assign(adminId, roleId, assignedAt, actorId);
         Assert.True(assignment.IsActive);
+        Assert.Equal(actorId, assignment.AssignedByAdminAccountId);
         assignment.Revoke(revokedAt);
         Assert.False(assignment.IsActive);
         Assert.Equal(adminId, assignment.AdminAccountId);
