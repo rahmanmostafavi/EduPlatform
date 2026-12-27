@@ -58,6 +58,16 @@ public sealed class AdminSessionService(
         return new CreatedAdminSession(session.Id, adminAccountId, rawToken, session.RefreshTokenExpiresAt);
     }
 
+    public Task<IReadOnlyList<AdminSessionSummary>> GetActiveSessionsAsync(
+        Guid adminAccountId, CancellationToken cancellationToken)
+    {
+        if (adminAccountId == Guid.Empty)
+            throw new ArgumentException("Administrator ID is required.", nameof(adminAccountId));
+
+        return sessionRepository.GetActiveSessionsAsync(
+            adminAccountId, timeProvider.GetUtcNow(), InactivityLimit, cancellationToken);
+    }
+
     public Task<RotatedAdminSession?> RotateAsync(string rawRefreshToken, CancellationToken cancellationToken) =>
         identityTransaction.ExecuteAsync(
             ct => RotateCoreAsync(rawRefreshToken, ct),
@@ -149,3 +159,5 @@ public sealed record CreatedAdminSession(Guid SessionId, Guid AdminAccountId, st
     public IReadOnlyList<string>? RecoveryCodes { get; init; }
 }
 public sealed record RotatedAdminSession(Guid SessionId, Guid AdminAccountId, string RefreshToken, DateTimeOffset ExpiresAt);
+
+public sealed record AdminSessionSummary(Guid SessionId, string? DeviceLabel, DateTimeOffset CreatedAt, DateTimeOffset LastActivityAt, DateTimeOffset ExpiresAt);
