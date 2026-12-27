@@ -117,6 +117,7 @@ public sealed class AdminMfaReplacementService(
         await auditRepository.AppendAsync(
             SecurityAuditEvent.Create(now, "admin.mfa.replacement.begin.failed",
                 adminAccountId, null, "rejected", "admin"), cancellationToken);
+    }
 
     public async Task<AdminMfaReplacementResult?> ConfirmAsync(
         Guid adminAccountId,
