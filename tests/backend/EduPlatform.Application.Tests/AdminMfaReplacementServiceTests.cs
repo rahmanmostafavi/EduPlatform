@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using Xunit;
@@ -18,6 +20,11 @@ public sealed class AdminMfaReplacementServiceTests
 
         Assert.Equal("new-secret", enrollment.Secret);
         Assert.Contains("new-secret", enrollment.ProvisioningUri);
+        Assert.NotNull(enrollment.RecoveryHandle);
+        var handleBytes = Convert.FromBase64String(enrollment.RecoveryHandle!.Replace('-', '+').Replace('_', '/') + "==");
+        Assert.Equal(32, handleBytes.Length);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(enrollment.RecoveryHandle))),
+            fixture.Account.TotpReplacementRecoveryHandleHash);
         Assert.Equal("protected:new-secret", fixture.Account.TotpReplacementSecretEncrypted);
         Assert.Equal(Now.AddMinutes(10), fixture.Account.TotpReplacementExpiresAt);
         Assert.Equal(1, fixture.Accounts.SaveCalls);
