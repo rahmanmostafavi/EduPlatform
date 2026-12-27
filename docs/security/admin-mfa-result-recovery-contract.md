@@ -1,6 +1,6 @@
 # Administrator MFA replacement result-recovery contract
 
-- Status: Proposed; implementation has not started.
+- Status: Partially implemented; not production-ready.\n- Implemented on the current feature branch: challenge-bound handle validation on confirmation; encrypted result entity/table and manual migration; AES-256-GCM protector with a separate key setting; transactional result insertion; five-minute expiry checks; periodic expired-row cleanup.\n- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, multi-key decryption/rotation, retrieval audit events, and complete SQL Server/API integration coverage.
 - Related decision: [ADR-004](../architecture/ADR-004-admin-mfa-recovery.md).
 - Scope: recovery of the new refresh token and one-time recovery codes if the MFA-confirmation HTTP response is lost after its SQL transaction commits.
 
@@ -10,7 +10,7 @@ The recovery handle is a 256-bit random bearer capability. Possession of it auth
 
 The handle is generated when the replacement challenge begins. Only its SHA-256 hash is stored, bound to the specific administrator and challenge. The raw handle is returned once in the no-store begin response and must be retained by the client until the result has been safely received. It must not be put in a URL, query string, log, crash report, analytics event, or support ticket.
 
-The confirmation request must present the same handle. The server validates the handle hash against the current unexpired challenge before attempting factor replacement. The confirmation response includes the same handle only if needed by the client contract; prefer requiring the client to retain the begin handle so the bearer capability is not unnecessarily echoed.
+The confirmation request must present the same handle. The server validates the handle hash against the current unexpired challenge before attempting factor replacement. The account rowversion and serializable transaction remain the concurrency boundary; a stale challenge update must fail rather than commit. The confirmation response includes the same handle only if needed by the client contract; prefer requiring the client to retain the begin handle so the bearer capability is not unnecessarily echoed.
 
 ## Proposed API
 
@@ -51,7 +51,7 @@ On success, the server atomically activates the new authenticator, rotates recov
 
 `POST /api/v1/admin-auth/mfa/replacement/result`
 
-Authentication: anonymous at the HTTP layer; authorization is possession of the 256-bit recovery handle. The endpoint must have its own strict distributed rate limit and generic failure response.
+Authentication: anonymous at the HTTP layer; authorization is possession of the 256-bit recovery handle. The endpoint must have its own strict distributed rate limit and generic failure response. The route is intentionally not mapped yet; only the application-level retrieval operation exists.
 
 Request:
 - `recoveryHandle`
@@ -87,7 +87,7 @@ The table must not contain plaintext refresh tokens or recovery codes. Add an in
 
 ### Encryption
 
-Use AES-256-GCM with a dedicated 32-byte key named `AdminSecurity:MfaRecoveryResultEncryptionKey`. Do not reuse the TOTP encryption key. Associated data must bind at least the result ID, administrator ID, and expiry. Reject malformed envelopes, wrong key sizes, unknown key IDs, and authentication-tag failures without returning partial data.
+Use AES-256-GCM with a dedicated 32-byte key named `AdminSecurity:MfaRecoveryResultEncryptionKey`. Do not reuse the TOTP encryption key. Associated data binds the result ID, administrator ID, and expiry. The current implementation supports one configured key ID; key-ring lookup and overlapping-key rotation are still required before production. Missing or wrong-length keys and authentication-tag failures fail closed.
 
 The key must be shared across all API instances and provisioned through the deployment secret manager. Key rotation must retain old decryption keys until every result encrypted with them has expired and been deleted. If key configuration is absent or invalid, fail closed; never persist plaintext as a fallback.
 
