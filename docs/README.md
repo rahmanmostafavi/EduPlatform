@@ -36,6 +36,7 @@ This index is the entry point for the documentation currently maintained in this
 - [Administrator bootstrap and first-time setup](operations/admin-bootstrap.md)
 - [Administrator permission authorization](security/admin-permission-authorization.md)
 - [Administrator session refresh client contract](security/admin-session-refresh-client-contract.md)
+- [Administrator MFA result-recovery API and persistence contract](security/admin-mfa-result-recovery-contract.md) — proposed; not implemented.
 
 ## Documentation status and known gaps
 
