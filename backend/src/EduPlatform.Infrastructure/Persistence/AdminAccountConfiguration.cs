@@ -22,6 +22,7 @@ public sealed class AdminAccountConfiguration : IEntityTypeConfiguration<AdminAc
         account.Property(x => x.LastTotpAcceptedStep);
         account.Property(x => x.TotpReplacementSecretEncrypted).HasMaxLength(512);
         account.Property(x => x.TotpReplacementExpiresAt);
+        account.Property(x => x.TotpReplacementRecoveryHandleHash).HasMaxLength(64).IsUnicode(false);
         account.Property(x => x.FailedSignInAttempts).HasDefaultValue(0).IsRequired();
         account.Property(x => x.LockedOutUntil);
         account.Property(x => x.RowVersion).IsRowVersion().IsConcurrencyToken();
