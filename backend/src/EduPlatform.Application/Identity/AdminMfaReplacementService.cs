@@ -179,6 +179,9 @@ public sealed class AdminMfaReplacementService(
                     var hash = recoveryCodeGenerator.Hash(recoveryCode!);
                     if (!await recoveryCodeRepository.TryConsumeAsync(adminAccountId, hash, now, ct))
                         return null;
+                    await auditRepository.AppendAsync(
+                        SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", adminAccountId,
+                            null, "success", "admin"), ct);
                 }
 
                 account.ReplaceTotp(now, acceptedNewStep.Value);
