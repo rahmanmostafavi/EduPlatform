@@ -13,7 +13,7 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
         Guid adminAccountId, DateTimeOffset assignedAt, CancellationToken cancellationToken)
     {
         var role = await dbContext.AdminRoles.SingleAsync(
-            x => x.NormalizedName == InitialRoleName, cancellationToken);
+            x => x.NormalizedName == InitialRoleName && x.IsSystem, cancellationToken);
         var existing = await dbContext.AdminAccountRoles.SingleOrDefaultAsync(
             x => x.AdminAccountId == adminAccountId && x.RoleId == role.Id && x.RevokedAt == null,
             cancellationToken);
@@ -26,7 +26,7 @@ public sealed class AdminAuthorizationRepository(EduPlatformDbContext dbContext)
             throw new InvalidOperationException("The initial SuperAdmin role assignment was revoked and requires a separately authorized recovery procedure.");
 
         await dbContext.AdminAccountRoles.AddAsync(
-            AdminAccountRole.Assign(adminAccountId, role.Id, assignedAt, null), cancellationToken);
+            AdminAccountRole.AssignInitialBootstrap(adminAccountId, role.Id, assignedAt), cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
         return true;
     }
