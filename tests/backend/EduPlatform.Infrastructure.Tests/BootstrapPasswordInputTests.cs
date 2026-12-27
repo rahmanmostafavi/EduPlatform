@@ -30,9 +30,9 @@ public sealed class BootstrapPasswordInputTests
         [
             new('a', ConsoleKey.A, false, false, false),
             new('b', ConsoleKey.B, false, false, false),
-            new('\\b', ConsoleKey.Backspace, false, false, false),
+            new('\b', ConsoleKey.Backspace, false, false, false),
             new('c', ConsoleKey.C, false, false, false),
-            new('\\r', ConsoleKey.Enter, false, false, false)
+            new('\r', ConsoleKey.Enter, false, false, false)
         ]);
         using var output = new StringWriter();
 
