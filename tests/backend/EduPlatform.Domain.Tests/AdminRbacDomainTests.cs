@@ -78,6 +78,13 @@ public sealed class AdminRbacDomainTests
         Assert.Throws<ArgumentException>(() => AdminRolePermission.Grant(Guid.NewGuid(), code, DateTimeOffset.UtcNow, Guid.NewGuid()));
 
     [Fact]
+    public void PermissionGrantRequiresAnActor()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            AdminRolePermission.Grant(Guid.NewGuid(), "courses.publish", DateTimeOffset.UtcNow, Guid.Empty));
+    }
+
+    [Fact]
     public void PermissionGrantCanBeRevokedWithoutDeletingItsHistory()
     {
         var grant = AdminRolePermission.Grant(Guid.NewGuid(), "courses.publish", DateTimeOffset.UtcNow, Guid.NewGuid());
