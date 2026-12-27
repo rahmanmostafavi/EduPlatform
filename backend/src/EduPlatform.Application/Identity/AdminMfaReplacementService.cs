@@ -300,3 +300,7 @@ public sealed class AdminMfaReplacementService(
 public sealed record AdminMfaReplacementResult(
     CreatedAdminSession Session,
     IReadOnlyList<string> RecoveryCodes);
+
+public sealed record AdminMfaRecoveryResultPayload(
+    Guid SessionId, Guid AdminAccountId, string RefreshToken, DateTimeOffset RefreshTokenExpiresAt,
+    IReadOnlyList<string> RecoveryCodes);
