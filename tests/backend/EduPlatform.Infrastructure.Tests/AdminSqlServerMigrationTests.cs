@@ -225,7 +225,7 @@ public sealed class AdminSqlServerMigrationTests
             var authorizationAssignment = AdminAccountRole.Assign(
                 account.Id, authorizationRole.Id, authorizationNow, authorizationActor.Id);
             var authorizationGrant = AdminRolePermission.Grant(
-                authorizationRole.Id, "courses.publish", authorizationNow);
+                authorizationRole.Id, "courses.publish", authorizationNow, authorizationActor.Id);
             await using (var seedAuthorization = new EduPlatformDbContext(options))
             {
                 seedAuthorization.AdminAccounts.Add(authorizationActor);
