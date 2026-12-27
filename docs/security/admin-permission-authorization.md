@@ -57,3 +57,13 @@ The required security invariants and implementation boundary for future administ
 - Until the business role hierarchy, permission matrix, and delegation eligibility are approved, role-management endpoints must remain unavailable and ambiguous policy decisions must fail closed.
 
 The existing revocation actor/reason fields preserve attribution for role-assignment and permission-grant revocations. They do not yet constitute the complete structured RBAC audit event contract described in ADR-005.
+
+## Structured RBAC audit event foundation
+
+Migration `202612270012_AddStructuredRbacAuditAttribution` adds nullable attribution columns to the existing append-only `identity.SecurityAuditEvents` table, preserving compatibility with earlier authentication events. The RBAC factory writes a fixed `rbac.mutation` event type and requires actor, target, resource, reason, correlation ID, operation, and outcome. Actor and target administrator IDs, plus an optional actor session, are protected by restricted foreign keys. Indexes support actor/target timelines and correlation lookup.
+
+The structured factory trims bounded text and rejects empty identifiers, reasons, and overlength values. It intentionally has no fields for passwords, authenticator secrets, recovery codes, or tokens. The existing database trigger continues to reject updates and deletes.
+
+The repository appends through the same DbContext. Callers must execute the RBAC mutation and audit append inside one `IAdminIdentityTransaction`; do not commit the mutation before appending its audit event. SQL Server integration coverage verifies structured attribution persistence and that an invalid audit actor FK rolls back a preceding RBAC grant revocation.
+
+This is the event-storage foundation only. It does not expose role-management APIs or authorize delegation. The service must still derive actor/session from a trusted server-side principal and enforce ADR-005 before any mutation path is added.
