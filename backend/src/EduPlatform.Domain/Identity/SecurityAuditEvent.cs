@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace EduPlatform.Domain.Identity;
 
 /// <summary>
@@ -29,6 +27,15 @@ public sealed class SecurityAuditEvent
     public string Outcome { get; private set; } = string.Empty;
     public string? Source { get; private set; }
 
+    public Guid? ActorAdminAccountId { get; private set; }
+    public Guid? ActorSessionId { get; private set; }
+    public Guid? TargetAdminAccountId { get; private set; }
+    public string? Operation { get; private set; }
+    public string? ResourceType { get; private set; }
+    public Guid? ResourceId { get; private set; }
+    public string? Reason { get; private set; }
+    public Guid? CorrelationId { get; private set; }
+
     public static SecurityAuditEvent Create(DateTimeOffset occurredAt, string eventType,
         Guid? accountId, Guid? sessionId, string outcome, string? source = null)
     {
@@ -38,5 +45,48 @@ public sealed class SecurityAuditEvent
         if (outcome.Length > 40) throw new ArgumentOutOfRangeException(nameof(outcome));
         if (source?.Length > 80) throw new ArgumentOutOfRangeException(nameof(source));
         return new SecurityAuditEvent(Guid.NewGuid(), occurredAt, eventType, accountId, sessionId, outcome, source);
+    }
+
+    public static SecurityAuditEvent CreateRbac(
+        DateTimeOffset occurredAt,
+        Guid actorAdminAccountId,
+        Guid? actorSessionId,
+        Guid targetAdminAccountId,
+        string operation,
+        string resourceType,
+        Guid resourceId,
+        string reason,
+        Guid correlationId,
+        string outcome,
+        string? source = null)
+    {
+        if (actorAdminAccountId == Guid.Empty) throw new ArgumentException("Actor account ID is required.", nameof(actorAdminAccountId));
+        if (actorSessionId == Guid.Empty) throw new ArgumentException("Actor session ID must be null or non-empty.", nameof(actorSessionId));
+        if (targetAdminAccountId == Guid.Empty) throw new ArgumentException("Target account ID is required.", nameof(targetAdminAccountId));
+        if (resourceId == Guid.Empty) throw new ArgumentException("Resource ID is required.", nameof(resourceId));
+        if (correlationId == Guid.Empty) throw new ArgumentException("Correlation ID is required.", nameof(correlationId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resourceType);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
+        if (operation.Length > 80) throw new ArgumentOutOfRangeException(nameof(operation));
+        if (resourceType.Length > 80) throw new ArgumentOutOfRangeException(nameof(resourceType));
+        if (reason.Trim().Length > 300) throw new ArgumentOutOfRangeException(nameof(reason));
+        if (outcome.Length > 40) throw new ArgumentOutOfRangeException(nameof(outcome));
+        if (source?.Length > 80) throw new ArgumentOutOfRangeException(nameof(source));
+
+        var audit = new SecurityAuditEvent(Guid.NewGuid(), occurredAt, "rbac.mutation",
+            targetAdminAccountId, actorSessionId, outcome, source)
+        {
+            ActorAdminAccountId = actorAdminAccountId,
+            ActorSessionId = actorSessionId,
+            TargetAdminAccountId = targetAdminAccountId,
+            Operation = operation.Trim(),
+            ResourceType = resourceType.Trim(),
+            ResourceId = resourceId,
+            Reason = reason.Trim(),
+            CorrelationId = correlationId
+        };
+        return audit;
     }
 }
