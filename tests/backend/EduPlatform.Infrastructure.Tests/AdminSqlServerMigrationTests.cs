@@ -102,6 +102,8 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.Contains("202612270011_AddAdminSignInLockout", applied);
                 Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", applied);
                 Assert.Contains("202612270013_AddStructuredRbacAuditRoleTarget", applied);
+                Assert.Contains("202612280001_AddAdminMfaRecoveryHandle", applied);
+                Assert.Contains("202612280002_AddAdminMfaRecoveryResults", applied);
                 Assert.Contains("202612270001_AddAdminRbacRevocationAttribution", applied);
                 Assert.True(await context.AdminPermissions.AnyAsync(x => x.Code == "admin.security.manage-mfa"));
 
@@ -141,6 +143,7 @@ public sealed class AdminSqlServerMigrationTests
                 Assert.Contains("202612250009_PreventAdminTotpReplay", reapplied);
                 Assert.Contains("202612270012_AddStructuredRbacAuditAttribution", reapplied);
                 Assert.Contains("202612270013_AddStructuredRbacAuditRoleTarget", reapplied);
+                Assert.Contains("202612280002_AddAdminMfaRecoveryResults", reapplied);
 
                 context.SecurityAuditEvents.Add(SecurityAuditEvent.Create(
                     DateTimeOffset.UtcNow, "integration.audit.insert", null, null, "success", "sqlserver-test"));
