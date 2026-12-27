@@ -9,7 +9,6 @@ public sealed class AdminRbacDomainTests
     public void RoleUsesNormalizedUniqueLookupName()
     {
         var role = AdminRole.Create("ContentManager", "Manages learning content.", false, DateTimeOffset.UtcNow);
-
         Assert.Equal("ContentManager", role.Name);
         Assert.Equal("CONTENTMANAGER", role.NormalizedName);
         Assert.False(role.IsSystem);
@@ -19,16 +18,13 @@ public sealed class AdminRbacDomainTests
     [InlineData("bad role")]
     [InlineData("x")]
     [InlineData("admin/root")]
-    public void RoleRejectsInvalidNames(string name)
-    {
+    public void RoleRejectsInvalidNames(string name) =>
         Assert.Throws<ArgumentException>(() => AdminRole.Create(name, "Description", false, DateTimeOffset.UtcNow));
-    }
 
     [Fact]
     public void PermissionCodeIsNormalizedAndValidated()
     {
         var permission = AdminPermission.Create("Courses:Publish", "Publish courses.", DateTimeOffset.UtcNow);
-
         Assert.Equal("courses:publish", permission.Code);
         Assert.Equal("*", AdminPermission.Create("*", "Reserved system permission.", DateTimeOffset.UtcNow).Code);
     }
@@ -37,10 +33,8 @@ public sealed class AdminRbacDomainTests
     [InlineData("Courses Publish")]
     [InlineData("Upper Case")]
     [InlineData("invalid/permission")]
-    public void PermissionRejectsUnsafeCodes(string code)
-    {
+    public void PermissionRejectsUnsafeCodes(string code) =>
         Assert.Throws<ArgumentException>(() => AdminPermission.Create(code, "Description", DateTimeOffset.UtcNow));
-    }
 
     [Fact]
     public void RoleAssignmentCanBeRevokedWithoutLosingAssignmentAudit()
@@ -50,10 +44,8 @@ public sealed class AdminRbacDomainTests
         var assignedAt = DateTimeOffset.UtcNow;
         var revokedAt = assignedAt.AddMinutes(5);
         var assignment = AdminAccountRole.Assign(adminId, roleId, assignedAt, null);
-
         Assert.True(assignment.IsActive);
         assignment.Revoke(revokedAt);
-
         Assert.False(assignment.IsActive);
         Assert.Equal(adminId, assignment.AdminAccountId);
         Assert.Equal(roleId, assignment.RoleId);
@@ -64,20 +56,17 @@ public sealed class AdminRbacDomainTests
     [Theory]
     [InlineData("Courses Publish")]
     [InlineData("invalid/permission")]
-    public void PermissionGrantRejectsInvalidCodes(string code)
-    {
+    [InlineData("*")]
+    public void PermissionGrantRejectsInvalidOrReservedCodes(string code) =>
         Assert.Throws<ArgumentException>(() => AdminRolePermission.Grant(Guid.NewGuid(), code, DateTimeOffset.UtcNow));
-    }
 
     [Fact]
     public void PermissionGrantCanBeRevokedWithoutDeletingItsHistory()
     {
         var grant = AdminRolePermission.Grant(Guid.NewGuid(), "courses.publish", DateTimeOffset.UtcNow);
         var revokedAt = DateTimeOffset.UtcNow.AddMinutes(1);
-
         Assert.True(grant.IsActive);
         grant.Revoke(revokedAt);
-
         Assert.False(grant.IsActive);
         Assert.Equal(revokedAt, grant.RevokedAt);
     }
