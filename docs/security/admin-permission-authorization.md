@@ -21,7 +21,7 @@ Permission codes are normalized to lowercase and follow this grammar:
 
 - First character: lowercase ASCII letter.
 - Remaining characters: lowercase ASCII letters or digits.
-- Subsequent segments may be separated by `.`, `:`, `_`, or `-`.
+- Subsequent segments may be separated by `. `, `:`, `_`, or `-`.
 - Maximum length: 100 characters.
 - The wildcard `*` is reserved for the initial system-owner bootstrap and must never be used as an endpoint permission.
 
@@ -33,6 +33,7 @@ Examples: `courses.read`, `courses.publish`, `teachers:approve`, `reports_export
 - At least one active role assignment and active grant must provide the requested permission.
 - Revoked role assignments and grants are excluded immediately from subsequent permission lookups.
 - The reserved wildcard grant satisfies concrete permission requirements for the initial SuperAdmin.
+- The domain-level `AdminRolePermission.Grant` factory rejects `*`; the sole wildcard grant is inserted by the controlled RBAC migration for the built-in SuperAdmin role.
 - Student and teacher tokens cannot satisfy administrator permission requirements, even if their IDs happen to match an administrator ID.
 - If the authorization repository/handler is not registered, the policy cannot succeed; it fails closed.
 
