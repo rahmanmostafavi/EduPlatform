@@ -1,6 +1,7 @@
 using System.Data;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Infrastructure.Persistence;
@@ -70,9 +71,27 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         }
         catch (DbUpdateConcurrencyException)
         {
-            dbContext.Entry(consumedToken).State = EntityState.Detached;
+            DetachFailedRotation(session, consumedToken);
             return false;
         }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is SqlException sqlException && sqlException.Number is 2601 or 2627)
+        {
+            // Another request already inserted this one-time refresh-token hash.
+            DetachFailedRotation(session, consumedToken);
+            return false;
+        }
+        catch (DbUpdateException)
+        {
+            DetachFailedRotation(session, consumedToken);
+            throw;
+        }
+    }
+
+    private void DetachFailedRotation(StudentSession session, ConsumedStudentRefreshToken consumedToken)
+    {
+        dbContext.Entry(consumedToken).State = EntityState.Detached;
+        dbContext.Entry(session).State = EntityState.Detached;
     }
 
     public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
