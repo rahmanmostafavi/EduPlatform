@@ -6,8 +6,11 @@ namespace EduPlatform.Infrastructure.Persistence;
 
 public sealed class AdminMfaRecoveryResultRepository(EduPlatformDbContext dbContext) : IAdminMfaRecoveryResultRepository
 {
-    public async Task AddAsync(AdminMfaRecoveryResult result, CancellationToken cancellationToken) =>
+    public async Task AddAsync(AdminMfaRecoveryResult result, CancellationToken cancellationToken)
+    {
         await dbContext.Set<AdminMfaRecoveryResult>().AddAsync(result, cancellationToken);
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
 
     public Task<AdminMfaRecoveryResult?> GetByHandleHashAsync(string handleHash, CancellationToken cancellationToken) =>
         dbContext.Set<AdminMfaRecoveryResult>().AsNoTracking()
