@@ -185,6 +185,16 @@ public sealed class AdminSessionServiceTests
             return Task.CompletedTask;
         }
 
+        public Task<int> RevokeAllActiveAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        {
+            var activeSessions = Sessions
+                .Where(session => session.AdminAccountId == adminAccountId && session.RevokedAt is null)
+                .ToArray();
+            foreach (var session in activeSessions)
+                session.Revoke(revokedAt);
+            return Task.FromResult(activeSessions.Length);
+        }
+
         public Task<bool> RotateWithHistoryAsync(
             AdminSession session, ConsumedAdminRefreshToken consumedToken, CancellationToken cancellationToken)
         {
