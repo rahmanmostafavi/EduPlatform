@@ -1,5 +1,6 @@
 using EduPlatform.Api.Auth;
-using Microsoft.AspNetCore.Authorization;\nusing Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.Extensions.Options;
 using Xunit;
@@ -34,10 +35,23 @@ public sealed class AdminPermissionPolicyProviderTests
     [InlineData("courses..publish")]
     [InlineData("courses/publish")]
     [InlineData(".courses")]
-    [InlineData("courses.")]\n    [InlineData("courses permission")]\n    [InlineData(" courses")]
+    [InlineData("courses.")]
+    [InlineData("courses permission")]
+    [InlineData(" courses")]
     public async Task RejectsInvalidPermissionPolicyNames(string permissionCode)
     {
         var policy = await _provider.GetPolicyAsync(AdminPermissionPolicyProvider.PolicyPrefix + permissionCode);
+
+        Assert.Null(policy);
+    }
+
+    [Fact]
+    public async Task RejectsPermissionCodeLongerThanOneHundredCharacters()
+    {
+        var permissionCode = "a" + new string('b', 100);
+
+        var policy = await _provider.GetPolicyAsync(
+            AdminPermissionPolicyProvider.PolicyPrefix + permissionCode);
 
         Assert.Null(policy);
     }
