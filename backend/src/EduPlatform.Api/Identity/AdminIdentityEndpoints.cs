@@ -53,8 +53,23 @@ public static class AdminIdentityEndpoints
                 return Results.Problem(title: "Administrator session or token signing is not configured.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var rotated = await services.GetRequiredService<AdminSessionService>()
-                .RotateAsync(request.RefreshToken, cancellationToken);
+            RotatedAdminSession? rotated;
+            try
+            {
+                rotated = await services.GetRequiredService<AdminSessionService>()
+                    .RotateAsync(request.RefreshToken, cancellationToken);
+            }
+            catch (Exception exception) when (IsSqlServerDeadlock(exception))
+            {
+                // Concurrent refresh attempts can deadlock under serializable isolation.
+                // The transaction is rolled back; the client may retry with its same token.
+                httpContext.Response.Headers.RetryAfter = "1";
+                return Results.Problem(
+                    title: "Administrator session refresh is temporarily unavailable.",
+                    detail: "The database canceled this operation due to concurrent activity. Retry the request.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
             if (rotated is null) return Results.Unauthorized();
             return CreateTokenResponse(rotated.AdminAccountId, rotated.SessionId, rotated.RefreshToken, rotated.ExpiresAt, services, httpContext);
         }).AllowAnonymous().RequireRateLimiting("identity-otp");
