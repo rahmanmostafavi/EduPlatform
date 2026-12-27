@@ -17,6 +17,14 @@ public sealed class AdminMfaReplacementService(
 {
     private static readonly TimeSpan ReplacementChallengeLifetime = TimeSpan.FromMinutes(10);
 
+    private async Task<AdminMfaReplacementResult?> RejectConfirmAsync(
+        Guid adminAccountId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (adminAccountId != Guid.Empty)
+            await accountRepository.RegisterFailedSignInAsync(adminAccountId, now, cancellationToken);
+        return null;
+    }
+
     public async Task<AdminTotpEnrollment> BeginAsync(
         Guid adminAccountId,
         string password,
@@ -30,7 +38,7 @@ public sealed class AdminMfaReplacementService(
         var hasTotpProof = !string.IsNullOrWhiteSpace(currentTotpCode);
         var hasRecoveryProof = !string.IsNullOrWhiteSpace(recoveryCode);
 
-        if (account is null || account.Status != AdminAccountStatus.Active ||
+        if (account is null || account.Status != AdminAccountStatus.Active || account.IsLockedOut(now) ||
             !passwordHasher.Verify(password ?? string.Empty, account.PasswordHash) ||
             hasTotpProof == hasRecoveryProof ||
             (hasTotpProof && currentTotpCode!.Length > 16) ||
@@ -81,6 +89,7 @@ public sealed class AdminMfaReplacementService(
                             null, "success", "admin"), ct);
                 }
 
+                await accountRepository.ClearFailedSignInAttemptsAsync(adminAccountId, now, ct);
                 account.SetPendingTotpReplacement(encryptedSecret, now + ReplacementChallengeLifetime, now);
                 await accountRepository.SaveChangesAsync(ct);
                 await auditRepository.AppendAsync(
@@ -101,8 +110,11 @@ public sealed class AdminMfaReplacementService(
             secret, totpService.CreateProvisioningUri(issuer, account.Username, secret));
     }
 
-    private Task RecordRejectedBeginAsync(Guid adminAccountId, DateTimeOffset now, CancellationToken cancellationToken) =>
-        auditRepository.AppendAsync(
+    private async Task RecordRejectedBeginAsync(Guid adminAccountId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (adminAccountId != Guid.Empty)
+            await accountRepository.RegisterFailedSignInAsync(adminAccountId, now, cancellationToken);
+        await auditRepository.AppendAsync(
             SecurityAuditEvent.Create(now, "admin.mfa.replacement.begin.failed",
                 adminAccountId, null, "rejected", "admin"), cancellationToken);
 
@@ -115,24 +127,24 @@ public sealed class AdminMfaReplacementService(
         string? deviceLabel,
         CancellationToken cancellationToken)
     {
+        var now = timeProvider.GetUtcNow();
         if (string.IsNullOrWhiteSpace(newTotpCode) || newTotpCode.Length > 16 ||
             string.IsNullOrWhiteSpace(password) || password.Length > 1024 ||
             (!string.IsNullOrWhiteSpace(currentTotpCode) && currentTotpCode.Length > 16) ||
             (!string.IsNullOrWhiteSpace(recoveryCode) && recoveryCode.Length > 128))
-            return null;
+            return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
 
         var account = await accountRepository.GetByIdAsync(adminAccountId, cancellationToken);
-        var now = timeProvider.GetUtcNow();
-        if (account is null || account.Status != AdminAccountStatus.Active ||
+        if (account is null || account.Status != AdminAccountStatus.Active || account.IsLockedOut(now) ||
             string.IsNullOrWhiteSpace(account.TotpSecretEncrypted) ||
             string.IsNullOrWhiteSpace(account.TotpReplacementSecretEncrypted) ||
             account.TotpReplacementExpiresAt is null || account.TotpReplacementExpiresAt <= now ||
             !passwordHasher.Verify(password, account.PasswordHash))
-            return null;
+            return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
 
         var hasTotpProof = !string.IsNullOrWhiteSpace(currentTotpCode);
         var hasRecoveryProof = !string.IsNullOrWhiteSpace(recoveryCode);
-        if (hasTotpProof == hasRecoveryProof) return null;
+        if (hasTotpProof == hasRecoveryProof) return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
 
         long? acceptedNewStep;
         try
@@ -140,10 +152,10 @@ public sealed class AdminMfaReplacementService(
             var pendingSecret = totpService.UnprotectSecret(account.TotpReplacementSecretEncrypted);
             acceptedNewStep = totpService.FindMatchingTimeStep(pendingSecret, newTotpCode, now);
         }
-        catch (FormatException) { return null; }
-        catch (ArgumentException) { return null; }
-        catch (System.Security.Cryptography.CryptographicException) { return null; }
-        if (acceptedNewStep is null) return null;
+        catch (FormatException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
+        catch (ArgumentException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
+        catch (System.Security.Cryptography.CryptographicException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
+        if (acceptedNewStep is null) return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
 
         if (hasTotpProof)
         {
@@ -153,18 +165,18 @@ public sealed class AdminMfaReplacementService(
                 var oldSecret = totpService.UnprotectSecret(account.TotpSecretEncrypted);
                 acceptedCurrentStep = totpService.FindMatchingTimeStep(oldSecret, currentTotpCode!, now);
             }
-            catch (FormatException) { return null; }
-            catch (ArgumentException) { return null; }
-            catch (System.Security.Cryptography.CryptographicException) { return null; }
+            catch (FormatException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
+            catch (ArgumentException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
+            catch (System.Security.Cryptography.CryptographicException) { return await RejectConfirmAsync(adminAccountId, now, cancellationToken); }
 
             if (acceptedCurrentStep is null ||
                 (account.LastTotpAcceptedStep is long lastAcceptedStep && acceptedCurrentStep.Value <= lastAcceptedStep) ||
                 acceptedNewStep.Value < acceptedCurrentStep.Value)
-                return null;
+                return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
         }
 
         if (account.LastTotpAcceptedStep is long lastStep && acceptedNewStep.Value <= lastStep)
-            return null;
+            return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
 
         var newRecoveryCodes = recoveryCodeGenerator.Generate(10);
         var recoveryEntities = newRecoveryCodes
@@ -178,12 +190,13 @@ public sealed class AdminMfaReplacementService(
                 {
                     var hash = recoveryCodeGenerator.Hash(recoveryCode!);
                     if (!await recoveryCodeRepository.TryConsumeAsync(adminAccountId, hash, now, ct))
-                        return null;
+                        return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
                     await auditRepository.AppendAsync(
                         SecurityAuditEvent.Create(now, "admin.recovery_code.consumed", adminAccountId,
                             null, "success", "admin"), ct);
                 }
 
+                await accountRepository.ClearFailedSignInAttemptsAsync(adminAccountId, now, ct);
                 account.ReplaceTotp(now, acceptedNewStep.Value);
                 await accountRepository.SaveChangesAsync(ct);
                 await recoveryCodeRepository.RevokeAllUnconsumedAsync(adminAccountId, now, ct);
@@ -203,7 +216,7 @@ public sealed class AdminMfaReplacementService(
             await auditRepository.AppendAsync(
                 SecurityAuditEvent.Create(now, "admin.mfa.replacement.confirm.failed",
                     adminAccountId, null, "rejected", "admin"), cancellationToken);
-            return null;
+            return await RejectConfirmAsync(adminAccountId, now, cancellationToken);
         }
 
         return new AdminMfaReplacementResult(created, newRecoveryCodes);
