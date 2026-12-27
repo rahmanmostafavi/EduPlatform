@@ -69,8 +69,17 @@ public sealed class SecurityAuditEvent
         ArgumentException.ThrowIfNullOrWhiteSpace(resourceType);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
+        operation = operation.Trim();
+        resourceType = resourceType.Trim();
+        outcome = outcome.Trim();
         if (operation.Length > 80) throw new ArgumentOutOfRangeException(nameof(operation));
         if (resourceType.Length > 80) throw new ArgumentOutOfRangeException(nameof(resourceType));
+        if (operation is not ("role.assignment.grant" or "role.assignment.revoke" or "permission.grant" or "permission.grant.revoke"))
+            throw new ArgumentException("Unsupported RBAC audit operation.", nameof(operation));
+        if (resourceType is not ("admin-account-role-assignment" or "admin-role-permission"))
+            throw new ArgumentException("Unsupported RBAC audit resource type.", nameof(resourceType));
+        if (outcome is not ("success" or "denied" or "failure"))
+            throw new ArgumentException("Unsupported RBAC audit outcome.", nameof(outcome));
         if (reason.Trim().Length > 300) throw new ArgumentOutOfRangeException(nameof(reason));
         if (outcome.Length > 40) throw new ArgumentOutOfRangeException(nameof(outcome));
         if (source?.Length > 80) throw new ArgumentOutOfRangeException(nameof(source));
@@ -81,8 +90,8 @@ public sealed class SecurityAuditEvent
             ActorAdminAccountId = actorAdminAccountId,
             ActorSessionId = actorSessionId,
             TargetAdminAccountId = targetAdminAccountId,
-            Operation = operation.Trim(),
-            ResourceType = resourceType.Trim(),
+            Operation = operation,
+            ResourceType = resourceType,
             ResourceId = resourceId,
             Reason = reason.Trim(),
             CorrelationId = correlationId
