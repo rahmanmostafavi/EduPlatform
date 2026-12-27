@@ -47,6 +47,7 @@ public sealed class StudentSignInServiceTests
 
         Assert.Null(result);
         Assert.Equal(1, sessions.RotateWithHistoryCalls);
+        Assert.Contains(sessions.AddedSessions, session => session.RevokedAt is not null);
     }
 
     [Fact]
