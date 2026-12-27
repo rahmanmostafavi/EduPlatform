@@ -1,0 +1,133 @@
+# Administrator MFA replacement result-recovery contract
+
+- Status: Proposed; implementation has not started.
+- Related decision: [ADR-004](../architecture/ADR-004-admin-mfa-recovery.md).
+- Scope: recovery of the new refresh token and one-time recovery codes if the MFA-confirmation HTTP response is lost after its SQL transaction commits.
+
+## Security model
+
+The recovery handle is a 256-bit random bearer capability. Possession of it authorizes retrieval of the encrypted result during a short validity window. It is not an administrator access token and must not authorize any other operation.
+
+The handle is generated when the replacement challenge begins. Only its SHA-256 hash is stored, bound to the specific administrator and challenge. The raw handle is returned once in the no-store begin response and must be retained by the client until the result has been safely received. It must not be put in a URL, query string, log, crash report, analytics event, or support ticket.
+
+The confirmation request must present the same handle. The server validates the handle hash against the current unexpired challenge before attempting factor replacement. The confirmation response includes the same handle only if needed by the client contract; prefer requiring the client to retain the begin handle so the bearer capability is not unnecessarily echoed.
+
+## Proposed API
+
+### Begin
+
+`POST /api/v1/admin-auth/mfa/replacement/begin`
+
+Authentication: active administrator session plus `admin.security.manage-mfa`.
+
+Request:
+- `password`
+- exactly one of `currentTotpCode` or `recoveryCode`
+
+Response (no-store):
+- `secret`
+- `provisioningUri`
+- `recoveryHandle`
+- `expiresAt` (challenge expiry; currently 10 minutes)
+
+The handle is returned once and never persisted in plaintext.
+
+### Confirm
+
+`POST /api/v1/admin-auth/mfa/replacement/confirm`
+
+Authentication: active administrator session plus `admin.security.manage-mfa`.
+
+Request:
+- `password`
+- exactly one of `currentTotpCode` or `recoveryCode`
+- `newTotpCode`
+- `recoveryHandle`
+- optional `deviceLabel`
+
+On success, the server atomically activates the new authenticator, rotates recovery codes, revokes old sessions, creates the new session, and inserts the encrypted result record. The ordinary response includes the session credentials and plaintext recovery codes and uses `Cache-Control: no-store`.
+
+### Retrieve result
+
+`POST /api/v1/admin-auth/mfa/replacement/result`
+
+Authentication: anonymous at the HTTP layer; authorization is possession of the 256-bit recovery handle. The endpoint must have its own strict distributed rate limit and generic failure response.
+
+Request:
+- `recoveryHandle`
+
+Response (no-store):
+- `sessionId`
+- `refreshToken`
+- `refreshTokenExpiresAt`
+- `accessToken` (new short-lived access token for the same still-active replacement session)
+- `accessTokenExpiresAt`
+- `recoveryCodes`
+
+The same result is returned on repeated requests during the five-minute result window. Do not consume the record on first read: the retrieval response itself can also be lost. Once the window expires, retrieval fails even if the cleanup worker has not yet deleted the row.
+
+## Persistence contract
+
+### Challenge binding
+
+The current administrator MFA replacement challenge must gain a nullable fixed-length hash field for the recovery handle. The hash must be cleared when the challenge expires, is replaced, or is successfully confirmed. The handle is bound to the account and challenge lifetime; a handle from a previous or superseded challenge must not work.
+
+### Result record
+
+A dedicated table in the `identity` schema should contain:
+- result ID (GUID primary key)
+- administrator account ID (FK with restrictive delete behavior)
+- unique fixed-length recovery-handle hash
+- ciphertext, nonce, and authentication tag (or a single versioned envelope)
+- encryption key identifier
+- created-at and expires-at timestamps
+- optional retrieval count and last-retrieved-at metadata, which must not be used as a single-read gate
+
+The table must not contain plaintext refresh tokens or recovery codes. Add an index for expiry cleanup and a unique index on the handle hash.
+
+### Encryption
+
+Use AES-256-GCM with a dedicated 32-byte key named `AdminSecurity:MfaRecoveryResultEncryptionKey`. Do not reuse the TOTP encryption key. Associated data must bind at least the result ID, administrator ID, and expiry. Reject malformed envelopes, wrong key sizes, unknown key IDs, and authentication-tag failures without returning partial data.
+
+The key must be shared across all API instances and provisioned through the deployment secret manager. Key rotation must retain old decryption keys until every result encrypted with them has expired and been deleted. If key configuration is absent or invalid, fail closed; never persist plaintext as a fallback.
+
+## Atomicity and concurrency
+
+Within the same serializable SQL transaction:
+1. Validate the challenge-bound recovery-handle hash and challenge expiry.
+2. Consume exactly one old factor proof.
+3. Validate and activate the pending authenticator.
+4. Rotate recovery codes.
+5. Revoke all old sessions.
+6. Create the replacement session and refresh token.
+7. Encrypt the exact response payload and insert the result record.
+8. Append audit records.
+
+Any failure, including encryption, result insertion, session creation, or audit insertion, must roll back all changes. The unique handle-hash constraint and account row-version/transaction boundary must ensure that concurrent confirmation produces exactly one replacement and one result record.
+
+Concurrent result retrieval is read-only. Multiple valid retrievals during the window may return the same payload. Retrieval must never rotate the refresh token, extend the expiry, or recreate recovery codes.
+
+## Audit and throttling
+
+Record successful retrieval and rejected retrieval using generic event types. Never record the raw handle, its full hash, ciphertext, access/refresh tokens, TOTP values, or recovery codes. Unknown, expired, malformed, and wrong-challenge handles should produce indistinguishable client responses.
+
+The existing process-local IP limiter is not sufficient for this anonymous bearer-capability endpoint in a multi-instance deployment. Do not expose the endpoint until distributed throttling, trusted-proxy configuration, and monitoring/alerting are specified and tested.
+
+## Required tests before implementation can be called complete
+
+- Successful confirmation inserts one decryptable result record in the same transaction.
+- Lost confirmation response is recovered with the begin handle.
+- Repeated retrieval returns byte-for-byte equivalent session and recovery-code values.
+- Retrieval response loss does not consume the result.
+- Expired, unknown, malformed, wrong-account, and superseded-challenge handles are rejected generically.
+- Ciphertext, nonce, tag, associated-data, and key-ID tampering fail closed.
+- Missing, malformed, wrong-length, and unknown encryption keys fail closed.
+- Concurrent confirmation yields exactly one replacement and one result.
+- Concurrent retrievals do not mutate the record or rotate credentials.
+- Result insertion, encryption, session creation, and audit failures roll back the entire confirmation transaction.
+- Expired-result cleanup deletes only expired rows and retrieval rejects expired rows before cleanup.
+- API tests verify no-store headers, no secret leakage in logs/audit, and strict rate limiting.
+
+## Implementation gate
+
+This contract is design documentation only. It does not assert that any recovery handle, result table, encryption service, endpoint, or cleanup worker exists in the current application. Implementation must be delivered in a separate reviewed change with a manual migration (the repository currently uses explicit migration classes without an EF model snapshot), application/infrastructure/API layers, and SQL Server integration tests.
