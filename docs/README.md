@@ -16,7 +16,7 @@ This index is the entry point for the documentation currently maintained in this
 - [ADR-001: Modular monolith](architecture/ADR-001-modular-monolith.md)
 - [ADR-002: Technology stack](architecture/ADR-002-technology-stack.md)
 - [ADR-003: Authentication and session security](architecture/ADR-003-auth-session-security.md)
-- [ADR-004: Administrator MFA replacement and recovery](architecture/ADR-004-admin-mfa-recovery.md) — includes a proposed response-loss recovery protocol; that protocol is not implemented yet.
+- [ADR-004: Administrator MFA replacement and recovery](architecture/ADR-004-admin-mfa-recovery.md) — response-loss recovery is partially implemented; anonymous retrieval remains gated.
 - [ADR-005: Administrator RBAC delegation governance](architecture/ADR-005-admin-rbac-delegation-governance.md)
 - [ADR-006: EF Core migrations without a model snapshot](architecture/ADR-006-efcore-migration-authoring-without-snapshot.md)
 - [ADR-007: Distributed identity rate limiting and trusted-proxy boundaries](architecture/ADR-007-distributed-identity-rate-limiting-and-trusted-proxy-boundaries.md)
@@ -36,7 +36,7 @@ This index is the entry point for the documentation currently maintained in this
 - [Administrator bootstrap and first-time setup](operations/admin-bootstrap.md)
 - [Administrator permission authorization](security/admin-permission-authorization.md)
 - [Administrator session refresh client contract](security/admin-session-refresh-client-contract.md)
-- [Administrator MFA result-recovery API and persistence contract](security/admin-mfa-result-recovery-contract.md) — proposed; not implemented.
+- [Administrator MFA result-recovery API and persistence contract](security/admin-mfa-result-recovery-contract.md) — partially implemented; retrieval route remains disabled pending distributed throttling.
 
 ## Documentation status and known gaps
 
