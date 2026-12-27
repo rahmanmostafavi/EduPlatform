@@ -1,7 +1,7 @@
 namespace EduPlatform.Application.Identity;
 
 /// <summary>Runs a coordinated identity operation in one database transaction.</summary>
-public interface IAdminIdentityTransaction
+public interface IAdminIdentityTransaction : IIdentityTransaction
 {
     Task<T> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> operation,

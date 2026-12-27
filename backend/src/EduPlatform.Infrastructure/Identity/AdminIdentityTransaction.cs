@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace EduPlatform.Infrastructure.Identity;
 
 /// <summary>Executes administrator identity operations atomically using a serializable SQL transaction.</summary>
-public sealed class AdminIdentityTransaction(EduPlatformDbContext dbContext) : IAdminIdentityTransaction
+public sealed class AdminIdentityTransaction(EduPlatformDbContext dbContext) : IAdminIdentityTransaction, IIdentityTransaction
 {
     public async Task<T> ExecuteAsync<T>(
         Func<CancellationToken, Task<T>> operation,

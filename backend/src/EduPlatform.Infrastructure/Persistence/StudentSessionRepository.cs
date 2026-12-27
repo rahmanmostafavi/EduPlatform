@@ -21,9 +21,9 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
             throw new ArgumentOutOfRangeException(nameof(maximumActiveSessions));
         }
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(
-            IsolationLevel.Serializable,
-            cancellationToken);
+        await using var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
 
         var activeCount = await dbContext.StudentSessions
             .Where(x => x.StudentAccountId == session.StudentAccountId)
@@ -34,13 +34,13 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
 
         if (activeCount >= maximumActiveSessions)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (transaction is not null) await transaction.RollbackAsync(cancellationToken);
             return false;
         }
 
         dbContext.StudentSessions.Add(session);
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
