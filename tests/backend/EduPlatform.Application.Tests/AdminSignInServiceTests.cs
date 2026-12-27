@@ -60,7 +60,7 @@ public sealed class AdminSignInServiceTests
         var account = CreateActiveAdmin();
         var sessions = new FakeSessions();
         var recoveryCodes = new FakeRecoveryCodes();
-        var (service, _, _) = CreateService(account, sessions, recoveryCodes);
+        var (service, _, audit) = CreateService(account, sessions, recoveryCodes);
 
         var first = await service.SignInWithRecoveryCodeAsync(
             "admin", "correct password", "RECOVERY-CODE", null, CancellationToken.None);
@@ -74,6 +74,8 @@ public sealed class AdminSignInServiceTests
         Assert.Equal(1, recoveryCodes.RevokeCalls);
         Assert.Equal(10, recoveryCodes.AddedCodes);
         Assert.Equal(10, first!.RecoveryCodes?.Count);
+        Assert.Contains(audit.Events, item => item.EventType == "admin.recovery_sign_in.success" &&
+            item.AccountId == account.Id && item.SessionId == first.SessionId);
     }
 
     [Fact]
