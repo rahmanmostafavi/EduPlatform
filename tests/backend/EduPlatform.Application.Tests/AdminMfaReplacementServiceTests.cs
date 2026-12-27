@@ -116,6 +116,7 @@ public sealed class AdminMfaReplacementServiceTests
 
         Assert.NotNull(result);
         Assert.Equal(1, fixture.RecoveryCodes.Consumed);
+        Assert.Contains("admin.recovery_code.consumed", fixture.Audit.Events);
         Assert.Equal(1, fixture.RecoveryCodes.Revoked);
         Assert.Equal(10, result.RecoveryCodes.Count);
         Assert.Equal("protected:new-secret", fixture.Account.TotpSecretEncrypted);
