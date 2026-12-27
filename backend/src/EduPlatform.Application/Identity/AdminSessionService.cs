@@ -71,6 +71,9 @@ public sealed class AdminSessionService(
         if (account is null || account.Status != AdminAccountStatus.Active)
         {
             await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
+            await auditRepository.AppendAsync(
+                SecurityAuditEvent.Create(now, "admin.session.refresh_denied", session.AdminAccountId, session.Id, "denied", "admin"),
+                cancellationToken);
             return null;
         }
         if (!session.IsUsable(now, InactivityLimit)) return null;
