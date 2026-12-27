@@ -23,6 +23,7 @@ public sealed class SecurityAuditEventConfiguration : IEntityTypeConfiguration<S
         audit.Property(x => x.ActorAdminAccountId);
         audit.Property(x => x.ActorSessionId);
         audit.Property(x => x.TargetAdminAccountId);
+        audit.Property(x => x.TargetRoleId);
         audit.Property(x => x.ResourceId);
         audit.Property(x => x.CorrelationId);
         audit.HasOne<AdminAccount>().WithMany().HasForeignKey(x => x.ActorAdminAccountId)
@@ -31,10 +32,13 @@ public sealed class SecurityAuditEventConfiguration : IEntityTypeConfiguration<S
             .OnDelete(DeleteBehavior.Restrict);
         audit.HasOne<AdminSession>().WithMany().HasForeignKey(x => x.ActorSessionId)
             .OnDelete(DeleteBehavior.Restrict);
+        audit.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.TargetRoleId)
+            .OnDelete(DeleteBehavior.Restrict);
         audit.HasIndex(x => new { x.AccountId, x.OccurredAt });
         audit.HasIndex(x => new { x.EventType, x.OccurredAt });
         audit.HasIndex(x => new { x.ActorAdminAccountId, x.OccurredAt });
         audit.HasIndex(x => new { x.TargetAdminAccountId, x.OccurredAt });
+        audit.HasIndex(x => new { x.TargetRoleId, x.OccurredAt });
         audit.HasIndex(x => x.CorrelationId);
     }
 }
