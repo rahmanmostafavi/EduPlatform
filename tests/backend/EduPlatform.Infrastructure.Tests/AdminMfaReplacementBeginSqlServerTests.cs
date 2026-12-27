@@ -62,7 +62,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
             SecondRecoveryCodeId = secondRecoveryCodeId;
         }
 
-        public static async Task<DatabaseFixture?> CreateAsync(bool seedRecoveryCode, bool seedSecondRecoveryCode = false)
+        public static async Task<DatabaseFixture?> CreateAsync(bool seedRecoveryCode, bool seedSecondRecoveryCode = false, bool seedPendingReplacement = false)
         {
             var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
             if (string.IsNullOrWhiteSpace(baseConnectionString)) return null;
@@ -91,7 +91,8 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
                 var account = AdminAccount.Create($"mfabegin-{Guid.NewGuid():N}", hasher.Hash(Password), Now);
                 account.SetPendingTotpSecret("old-encrypted", Now);
                 account.EnableTotp(Now, 99);
-                account.SetPendingTotpSecret("protected:replacement-secret", Now);
+                if (seedPendingReplacement)
+                    account.SetPendingTotpSecret("protected:replacement-secret", Now);
                 AdminRecoveryCode? recovery = seedRecoveryCode
                     ? AdminRecoveryCode.Create(account.Id, generator.Hash(RecoveryCode), Now)
                     : null;
@@ -188,7 +189,7 @@ public sealed class AdminMfaReplacementBeginSqlServerTests
     public async Task ConcurrentConfirmWithDifferentRecoveryCodesCannotCommitTwoReplacements()
     {
         await using var database = await DatabaseFixture.CreateAsync(
-            seedRecoveryCode: true, seedSecondRecoveryCode: true);
+            seedRecoveryCode: true, seedSecondRecoveryCode: true, seedPendingReplacement: true);
         if (database is null) return;
 
         await using var firstContext = database.CreateContext();
