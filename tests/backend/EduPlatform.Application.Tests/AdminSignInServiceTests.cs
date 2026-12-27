@@ -135,7 +135,7 @@ public sealed class AdminSignInServiceTests
         return account;
     }
 
-    private static (AdminSignInService Service, FakeAccounts AccountRepository) CreateService(
+    private static (AdminSignInService Service, FakeAccounts AccountRepository, FakeAudit Audit) CreateService(
         AdminAccount account, FakeSessions sessions, FakeRecoveryCodes recoveryCodes)
     {
         var accounts = new FakeAccounts(account);
