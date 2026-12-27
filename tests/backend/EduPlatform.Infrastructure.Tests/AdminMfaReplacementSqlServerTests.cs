@@ -65,7 +65,8 @@ public sealed class AdminMfaReplacementSqlServerTests
             var account = AdminAccount.Create($"mfareplace-{Guid.NewGuid():N}", passwordHasher.Hash(password), now);
             account.SetPendingTotpSecret("old-encrypted", now);
             account.EnableTotp(now, 100);
-            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now);
+            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("sqlserver-test-handle"))));
             var recoveryEntity = AdminRecoveryCode.Create(account.Id, recoveryGenerator.Hash(recoveryCode), now);
             var refreshHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
             var session = AdminSession.Create(account.Id, refreshHash, now, now.AddDays(30), "sqlserver-test");
@@ -105,7 +106,7 @@ public sealed class AdminMfaReplacementSqlServerTests
 
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacement.ConfirmAsync(account.Id, password, null, recoveryCode,
-                        "222222", "replacement-device", CancellationToken.None));
+                        "222222", "replacement-device", "sqlserver-test-handle", CancellationToken.None));
                 Assert.IsType<SqlException>(exception.InnerException);
                 Assert.Equal(51000, ((SqlException)exception.InnerException!).Number);
             }
@@ -172,7 +173,8 @@ public sealed class AdminMfaReplacementSqlServerTests
             var account = AdminAccount.Create($"mfasessionfail-{Guid.NewGuid():N}", passwordHasher.Hash(password), now);
             account.SetPendingTotpSecret("old-encrypted", now);
             account.EnableTotp(now, 100);
-            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now);
+            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("sqlserver-test-handle"))));
             var recoveryEntity = AdminRecoveryCode.Create(account.Id, recoveryGenerator.Hash(recoveryCode), now);
             var refreshHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
             var session = AdminSession.Create(account.Id, refreshHash, now, now.AddDays(30), "sqlserver-test");
@@ -203,7 +205,7 @@ public sealed class AdminMfaReplacementSqlServerTests
 
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacement.ConfirmAsync(account.Id, password, null, recoveryCode,
-                        "222222", "replacement-device", CancellationToken.None));
+                        "222222", "replacement-device", "sqlserver-test-handle", CancellationToken.None));
                 Assert.IsType<SqlException>(exception.InnerException);
                 Assert.Equal(547, ((SqlException)exception.InnerException!).Number);
             }
@@ -274,7 +276,8 @@ public sealed class AdminMfaReplacementSqlServerTests
             var account = AdminAccount.Create($"mfaconcurrent-{Guid.NewGuid():N}", passwordHasher.Hash(password), now);
             account.SetPendingTotpSecret("old-encrypted", now);
             account.EnableTotp(now, 100);
-            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now);
+            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("sqlserver-test-handle"))));
             var recoveryEntity = AdminRecoveryCode.Create(account.Id, recoveryGenerator.Hash(recoveryCode), now);
             var refreshHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
             var priorSession = AdminSession.Create(account.Id, refreshHash, now, now.AddDays(30), "prior-device");
@@ -302,7 +305,7 @@ public sealed class AdminMfaReplacementSqlServerTests
                     recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now));
 
                 return await replacement.ConfirmAsync(
-                    account.Id, password, null, recoveryCode, "222222", "replacement-device", CancellationToken.None);
+                    account.Id, password, null, recoveryCode, "222222", "replacement-device", "sqlserver-test-handle", CancellationToken.None);
             }
 
             var first = Task.Run(ConfirmWithIndependentContextAsync);
