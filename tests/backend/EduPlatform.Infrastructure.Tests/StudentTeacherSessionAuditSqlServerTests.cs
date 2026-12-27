@@ -127,6 +127,63 @@ public sealed class StudentTeacherSessionAuditSqlServerTests
                     x.AccountId == teacher.Id && x.EventType == "teacher.session.created").ToListAsync());
 
                 await verifySuccess.Database.ExecuteSqlRawAsync("""
+                    CREATE OR ALTER TRIGGER [identity].[TR_TestRejectStudentTeacherRefreshAudit]
+                    ON [identity].[SecurityAuditEvents]
+                    AFTER INSERT
+                    AS
+                    BEGIN
+                        IF EXISTS (
+                            SELECT 1 FROM inserted
+                            WHERE [EventType] IN ('session.refresh', 'teacher.session.refresh'))
+                        BEGIN
+                            THROW 51005, 'Injected student/teacher refresh audit failure.', 1;
+                        END
+                    END
+                    """);
+            }
+
+            await using (var refreshFailure = new EduPlatformDbContext(options))
+            {
+                var transaction = new AdminIdentityTransaction(refreshFailure);
+                var studentService = new StudentSessionService(
+                    new StudentAccountRepository(refreshFailure), new StudentSessionRepository(refreshFailure),
+                    new SecurityAuditRepository(refreshFailure), new FixedTimeProvider(now), transaction);
+                var teacherService = new TeacherSessionService(
+                    new TeacherAccountRepository(refreshFailure), new TeacherSessionRepository(refreshFailure),
+                    new SecurityAuditRepository(refreshFailure), new FixedTimeProvider(now), transaction);
+
+                var studentFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    studentService.RotateAsync(createdStudentSession!.RefreshToken, CancellationToken.None));
+                Assert.Equal(51005, Assert.IsType<SqlException>(studentFailure.InnerException).Number);
+
+                var teacherFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                    teacherService.RotateAsync(createdTeacherSession!.RefreshToken, CancellationToken.None));
+                Assert.Equal(51005, Assert.IsType<SqlException>(teacherFailure.InnerException).Number);
+            }
+
+            await using (var verifyRefreshRollback = new EduPlatformDbContext(options))
+            {
+                var studentHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(createdStudentSession!.RefreshToken)));
+                var teacherHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(createdTeacherSession!.RefreshToken)));
+                Assert.Equal(studentHash, await verifyRefreshRollback.StudentSessions
+                    .Where(x => x.StudentAccountId == student.Id).Select(x => x.RefreshTokenHash).SingleAsync());
+                Assert.Equal(teacherHash, await verifyRefreshRollback.TeacherSessions
+                    .Where(x => x.TeacherAccountId == teacher.Id).Select(x => x.RefreshTokenHash).SingleAsync());
+                Assert.False(await verifyRefreshRollback.ConsumedStudentRefreshTokens.AnyAsync(x => x.StudentAccountId == student.Id));
+                Assert.False(await verifyRefreshRollback.ConsumedTeacherRefreshTokens.AnyAsync(x => x.TeacherAccountId == teacher.Id));
+                Assert.False(await verifyRefreshRollback.SecurityAuditEvents.AnyAsync(x =>
+                    x.AccountId == student.Id && x.EventType == "session.refresh"));
+                Assert.False(await verifyRefreshRollback.SecurityAuditEvents.AnyAsync(x =>
+                    x.AccountId == teacher.Id && x.EventType == "teacher.session.refresh"));
+                await verifyRefreshRollback.Database.ExecuteSqlRawAsync(
+                    "DROP TRIGGER [identity].[TR_TestRejectStudentTeacherRefreshAudit]");
+            }
+
+            await using (var verifySuccess = new EduPlatformDbContext(options))
+            {
+                await verifySuccess.Database.ExecuteSqlRawAsync("""
                     CREATE OR ALTER TRIGGER [identity].[TR_TestRejectStudentTeacherLogoutAudit]
                     ON [identity].[SecurityAuditEvents]
                     AFTER INSERT
