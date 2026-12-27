@@ -1,6 +1,7 @@
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.SqlClient;
 
 namespace EduPlatform.Api.Identity;
 
@@ -66,8 +67,21 @@ public static class TeacherIdentityEndpoints
             if (services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Access-token signing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var rotated = await services.GetRequiredService<TeacherSessionService>()
-                .RotateAsync(request.RefreshToken, cancellationToken);
+            RotatedTeacherSession? rotated;
+            try
+            {
+                rotated = await services.GetRequiredService<TeacherSessionService>()
+                    .RotateAsync(request.RefreshToken, cancellationToken);
+            }
+            catch (Exception exception) when (IsSqlServerDeadlock(exception))
+            {
+                // A concurrent refresh may already have committed. Retrying the old
+                // one-time token can trigger replay detection and revoke its token family.
+                return Results.Conflict(new
+                {
+                    error = "The teacher session was refreshed concurrently. Use the credentials returned by the successful request, or sign in again."
+                });
+            }
             if (rotated is null) return Results.Unauthorized();
 
             var accessToken = services.GetRequiredService<AccessTokenIssuer>()
@@ -126,6 +140,10 @@ public static class TeacherIdentityEndpoints
 
         return endpoints;
     }
+
+    private static bool IsSqlServerDeadlock(Exception exception) =>
+        exception is SqlException { Number: 1205 } ||
+        exception.GetBaseException() is SqlException { Number: 1205 };
 
     public sealed record TeacherSignInRequestCode(string PhoneNumberE164);
     public sealed record TeacherSignInVerifyCode(string PhoneNumberE164, string Code, string? DeviceLabel);
