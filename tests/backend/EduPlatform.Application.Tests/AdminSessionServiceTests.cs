@@ -47,6 +47,29 @@ public sealed class AdminSessionServiceTests
     }
 
     [Fact]
+    public async Task RevokedAdministratorSessionCannotRefreshAndDenialIsAudited()
+    {
+        var account = CreateActiveAdmin();
+        var sessions = new FakeSessions();
+        var audit = new FakeAudit();
+        var service = CreateService(account, sessions, audit);
+        var created = await service.CreateAsync(account.Id, null, CancellationToken.None);
+        Assert.NotNull(created);
+
+        var session = sessions.Sessions.Single();
+        session.Revoke(Now.AddMinutes(1));
+
+        var result = await service.RotateAsync(created!.RefreshToken, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Contains(audit.Events, item =>
+            item.EventType == "admin.session.refresh_denied" &&
+            item.AccountId == account.Id &&
+            item.SessionId == session.Id &&
+            item.Outcome == "denied");
+    }
+
+    [Fact]
     public async Task DeviceLimitPreventsCreationOfAnotherSession()
     {
         var account = CreateActiveAdmin();
