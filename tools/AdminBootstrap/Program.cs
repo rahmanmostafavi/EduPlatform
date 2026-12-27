@@ -30,14 +30,11 @@ builder.Services.AddScoped<AdminMfaEnrollmentService>();
 using var host = builder.Build();
 await using var scope = host.Services.CreateAsyncScope();
 var services = scope.ServiceProvider;
-var password = builder.Configuration["EDUPLATFORM_ADMIN_PASSWORD"];
-if (string.IsNullOrEmpty(password))
-{
-    Console.Write("Enter the initial administrator password (minimum 16 characters): ");
-    password = ReadSecret();
-}
-if (password.Length < 16)
-    throw new InvalidOperationException("Administrator password must contain at least 16 characters.");
+
+Console.Write("Enter the initial administrator password (16-256 characters): ");
+var password = ReadSecret();
+if (password.Length is < 16 or > 256)
+    throw new InvalidOperationException("Administrator password must contain 16-256 characters.");
 
 var bootstrap = services.GetRequiredService<AdminBootstrapService>();
 var adminId = await bootstrap.CreateInitialAdminAsync("admin", password, CancellationToken.None);
