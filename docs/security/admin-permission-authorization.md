@@ -35,6 +35,8 @@ Examples: `courses.read`, `courses.publish`, `teachers:approve`, `reports_export
 - The reserved wildcard grant satisfies concrete permission requirements for the initial SuperAdmin.
 - The domain-level `AdminRolePermission.Grant` factory rejects `*`; the sole wildcard grant is inserted by the controlled RBAC migration for the built-in SuperAdmin role.
 - Every ordinary `AdminRolePermission.Grant` call requires a non-empty `grantedByAdminAccountId`; the migration's initial wildcard grant is inserted only by the controlled bootstrap SQL and does not use the ordinary domain factory.
+- Revoking an ordinary role assignment or permission grant requires a non-empty revoking administrator ID and a non-empty reason (maximum 300 characters). Both values are persisted with the revocation timestamp; the original grant/assignment record is retained rather than deleted.
+- Revocation actor IDs are foreign-keyed to administrator accounts with restricted deletion, preserving attribution even if an account is later disabled. Bootstrap-created assignments may have no assigning actor, but any later revocation must have an authenticated administrator actor.
 - Student and teacher tokens cannot satisfy administrator permission requirements, even if their IDs happen to match an administrator ID.
 - If the authorization repository/handler is not registered, the policy cannot succeed; it fails closed.
 
