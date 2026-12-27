@@ -20,6 +20,8 @@ public sealed class AdminAccountRole
     public DateTimeOffset AssignedAt { get; private set; }
     public Guid? AssignedByAdminAccountId { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
+    public Guid? RevokedByAdminAccountId { get; private set; }
+    public string? RevocationReason { get; private set; }
 
     /// <summary>Creates an ordinary role assignment and requires an identifiable administrator actor.</summary>
     public static AdminAccountRole Assign(Guid adminAccountId, Guid roleId, DateTimeOffset now, Guid assignedByAdminAccountId)
@@ -39,10 +41,19 @@ public sealed class AdminAccountRole
         return new AdminAccountRole(Guid.NewGuid(), adminAccountId, superAdminRoleId, now, null);
     }
 
-    public void Revoke(DateTimeOffset now)
+    public void Revoke(DateTimeOffset now, Guid revokedByAdminAccountId, string reason)
     {
+        if (revokedByAdminAccountId == Guid.Empty)
+            throw new ArgumentException("Revoking administrator ID is required.", nameof(revokedByAdminAccountId));
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        var normalizedReason = reason.Trim();
+        if (normalizedReason.Length > 300)
+            throw new ArgumentOutOfRangeException(nameof(reason), "Revocation reason cannot exceed 300 characters.");
         if (RevokedAt is not null) return;
+
         RevokedAt = now;
+        RevokedByAdminAccountId = revokedByAdminAccountId;
+        RevocationReason = normalizedReason;
     }
 
     public bool IsActive => RevokedAt is null;
