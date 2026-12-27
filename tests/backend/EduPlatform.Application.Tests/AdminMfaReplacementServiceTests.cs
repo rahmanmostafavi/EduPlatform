@@ -245,6 +245,26 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal(0, fixture.Transaction.Calls);
     }
 
+    [Fact]
+    public async Task ConfirmationRejectsMissingOrMismatchedRecoveryHandle()
+    {
+        var missingFixture = new Fixture();
+        var missing = await missingFixture.Service.ConfirmAsync(
+            missingFixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, null, CancellationToken.None);
+        Assert.Null(missing);
+        Assert.Equal("old-encrypted", missingFixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, missingFixture.Transaction.Calls);
+
+        var mismatchFixture = new Fixture();
+        var mismatch = await mismatchFixture.Service.ConfirmAsync(
+            mismatchFixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, "attacker-controlled-handle", CancellationToken.None);
+        Assert.Null(mismatch);
+        Assert.Equal("old-encrypted", mismatchFixture.Account.TotpSecretEncrypted);
+        Assert.Equal(0, mismatchFixture.Transaction.Calls);
+    }
+
     private sealed class Fixture
     {
         public AdminAccount Account { get; } = CreateActiveAdmin();
