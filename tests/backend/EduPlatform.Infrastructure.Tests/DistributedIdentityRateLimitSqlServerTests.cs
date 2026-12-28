@@ -56,6 +56,18 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
             // A separately-created context uses the same SQL-backed counter.
             await using var secondContext = new EduPlatformDbContext(options);
             Assert.False(await ConsumeAsync(secondContext, seedBucket));
+
+            // Independent contexts/connections racing for a five-permit bucket must
+            // never observe more than five successful consumes across the database.
+            var concurrentBucket = new IdentityRateLimitBucket("concurrent", "account:racing", 60, 5);
+            var attempts = Enumerable.Range(0, 32).Select(async _ =>
+            {
+                await using var independentContext = new EduPlatformDbContext(options);
+                return await ConsumeAsync(independentContext, concurrentBucket);
+            });
+            var outcomes = await Task.WhenAll(attempts);
+            Assert.Equal(5, outcomes.Count(allowed => allowed));
+            Assert.Equal(27, outcomes.Count(allowed => !allowed));
         }
         finally
         {
