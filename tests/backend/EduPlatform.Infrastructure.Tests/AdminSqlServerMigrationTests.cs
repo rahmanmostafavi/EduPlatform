@@ -15,6 +15,13 @@ namespace EduPlatform.Infrastructure.Tests;
 
 public sealed class AdminSqlServerMigrationTests
 {
+    private static AdminMfaRecoveryResultProtector CreateRecoveryResultProtector() =>
+        new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminSecurity:MfaRecoveryResultEncryptionKeyId"] = "test-key-v1",
+            ["AdminSecurity:MfaRecoveryResultEncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        }).Build());
+
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
@@ -763,7 +770,8 @@ public sealed class AdminSqlServerMigrationTests
                 var replacementService = new AdminMfaReplacementService(
                     accountRepository, passwordHasher, totpService, recoveryRepository,
                     recoveryCodeGenerator, sessionRepository, sessionService, auditRepository,
-                    transaction, new FixedTimeProvider(replacementNow));
+                    transaction, new FixedTimeProvider(replacementNow),
+                    new AdminMfaRecoveryResultRepository(context), CreateRecoveryResultProtector());
 
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacementService.ConfirmAsync(
