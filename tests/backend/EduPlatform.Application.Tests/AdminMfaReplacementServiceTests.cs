@@ -280,6 +280,7 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal(result.Session.SessionId, payload.SessionId);
         Assert.Equal(result.Session.RefreshToken, payload.RefreshToken);
         Assert.Equal(result.RecoveryCodes, payload.RecoveryCodes);
+        Assert.Contains("admin.mfa.recovery_result.retrieved", fixture.Audit.Events);
     }
 
     [Fact]
@@ -405,16 +406,18 @@ public sealed class AdminMfaReplacementServiceTests
     {
         public int Created { get; private set; }
         public int Revoked { get; private set; }
+        public AdminSession? LastAdded { get; private set; }
         public Task<bool> AddWithinDeviceLimitAsync(AdminSession session, int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
         {
             Created++;
+            LastAdded = session;
             return Task.FromResult(true);
         }
         public Task<IReadOnlyList<AdminSessionSummary>> GetActiveSessionsAsync(Guid adminAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<AdminSessionSummary>>([]);
 
         public Task<AdminSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
-            Task.FromResult<AdminSession?>(null);
+            Task.FromResult<AdminSession?>(LastAdded is not null && LastAdded.RefreshTokenHash == refreshTokenHash ? LastAdded : null);
         public Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<int> RevokeAllActiveAsync(Guid adminAccountId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
         {
