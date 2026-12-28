@@ -17,8 +17,8 @@ public sealed class AdminMfaReplacementService(
     ISecurityAuditRepository auditRepository,
     IAdminIdentityTransaction identityTransaction,
     TimeProvider timeProvider,
-    IAdminMfaRecoveryResultRepository? recoveryResultRepository = null,
-    IAdminMfaRecoveryResultProtector? recoveryResultProtector = null)
+    IAdminMfaRecoveryResultRepository recoveryResultRepository,
+    IAdminMfaRecoveryResultProtector recoveryResultProtector)
 {
     private static readonly TimeSpan ReplacementChallengeLifetime = TimeSpan.FromMinutes(10);
 
@@ -36,7 +36,7 @@ public sealed class AdminMfaReplacementService(
         string? recoveryHandle, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(recoveryHandle) || recoveryHandle.Length > 128 ||
-            recoveryResultRepository is null || recoveryResultProtector is null)
+            false)
             return null;
 
         var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(recoveryHandle)));
@@ -262,7 +262,6 @@ public sealed class AdminMfaReplacementService(
                 if (session is null) return new ConfirmOutcome(null, false);
 
                 Guid? recoveryResultId = null;
-                if (recoveryResultRepository is not null && recoveryResultProtector is not null)
                 {
                     recoveryResultId = Guid.NewGuid();
                     var resultExpiresAt = now.AddMinutes(5);
