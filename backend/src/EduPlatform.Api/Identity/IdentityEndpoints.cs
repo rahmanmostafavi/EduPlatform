@@ -1,6 +1,5 @@
 using EduPlatform.Application.Identity;
 using EduPlatform.Api.Auth;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace EduPlatform.Api.Identity;
 
@@ -49,7 +48,7 @@ public static class IdentityEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
                     title: "Registration could not be completed.");
             }
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentPhone("student.register")));
 
         group.MapPost("/verify-phone", async Task<IResult> (
             VerifyStudentPhoneRequest request,
@@ -76,7 +75,7 @@ public static class IdentityEndpoints
             }
 
             return Results.BadRequest(new { verified = false, message = "The verification code or account is invalid." });
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentPhone("student.phone.verify")));
 
         group.MapPost("/sign-in/request-code", async Task<IResult> (
             SignInRequestCode request,
@@ -97,7 +96,7 @@ public static class IdentityEndpoints
             }
 
             return Results.Accepted(value: new { message = "If the account is eligible, a code has been sent." });
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentPhone("student.sign-in.request-code")));
 
         group.MapPost("/sign-in/verify-code", async Task<IResult> (
             SignInVerifyCode request,
@@ -124,7 +123,7 @@ public static class IdentityEndpoints
                 accessToken = accessToken.Token,
                 accessTokenExpiresAt = accessToken.ExpiresAt
             });
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentPhone("student.sign-in.verify-code")));
 
         group.MapPost("/session/refresh", async Task<IResult> (
             RefreshSessionRequest request,
@@ -150,7 +149,7 @@ public static class IdentityEndpoints
                 accessToken = accessToken.Token,
                 accessTokenExpiresAt = accessToken.ExpiresAt
             });
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("student.session.refresh")));
 
         group.MapPost("/session/logout", async Task<IResult> (
             LogoutSessionRequest request,
@@ -163,7 +162,7 @@ public static class IdentityEndpoints
             var revoked = await services.GetRequiredService<StudentSessionService>()
                 .RevokeByRefreshTokenAsync(request.RefreshToken, cancellationToken);
             return revoked ? Results.NoContent() : Results.Unauthorized();
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("student.session.logout")));
 
         return endpoints;
     }
