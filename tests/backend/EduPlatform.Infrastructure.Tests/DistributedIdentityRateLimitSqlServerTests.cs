@@ -144,11 +144,15 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
             // window would make this test pass even if key rotation reset counters.
 
             var overlapStore = CreateStore(databaseBuilder.ConnectionString, currentKey, previousKey);
-            Assert.True(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+            // The previous-key counter already contains one request. The overlap
+            // request must consume both namespaces atomically and exhaust the old one.
             Assert.True(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
             Assert.False(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
 
+            // After retiring the previous key, the current-key counter must retain
+            // the overlap request rather than starting a fresh permit window.
             var currentOnlyStore = CreateStore(databaseBuilder.ConnectionString, currentKey);
+            Assert.True(await currentOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
             Assert.False(await currentOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
 
             await using var cleanupConnection = new SqlConnection(databaseBuilder.ConnectionString);
