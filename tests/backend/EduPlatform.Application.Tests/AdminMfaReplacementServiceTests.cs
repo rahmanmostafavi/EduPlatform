@@ -297,6 +297,7 @@ public sealed class AdminMfaReplacementServiceTests
             fixture.RecoveryResultProtector.KeyId, Now.AddMinutes(-6), Now.AddMinutes(-1));
 
         Assert.Null(await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None));
+        Assert.Contains("admin.mfa.recovery_result.retrieval.denied", fixture.Audit.Events);
         Assert.Null(await fixture.Service.RetrieveRecoveryResultAsync("unknown-handle", CancellationToken.None));
     }
 
@@ -312,6 +313,7 @@ public sealed class AdminMfaReplacementServiceTests
             "retired-key-id", Now, Now.AddMinutes(5));
 
         Assert.Null(await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None));
+        Assert.Contains("admin.mfa.recovery_result.retrieval.denied", fixture.Audit.Events);
     }
 
     private sealed class Fixture
