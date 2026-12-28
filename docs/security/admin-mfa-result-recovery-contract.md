@@ -2,7 +2,7 @@
 
 - Status: Partially implemented; not production-ready.
 - Implemented on the current feature branch: challenge-bound handle validation on confirmation; encrypted result entity/table and manual migration; AES-256-GCM protector with a separate key setting; transactional result insertion; five-minute expiry checks; periodic expired-row cleanup; retrieval-time validation of session/account status and session/token binding; application-level success/denial retrieval audit events.
-- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, multi-key decryption/rotation, and complete SQL Server/API integration coverage. Retrieval success and denial audit events are implemented in the application service; route-level audit/throttling behavior remains gated with the route.
+- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, distributed rate limiting, trusted-proxy enforcement, and complete SQL Server/API integration coverage. Retrieval success and denial audit events are implemented in the application service; route-level audit/throttling behavior remains gated with the route.
 - Related decision: [ADR-004](../architecture/ADR-004-admin-mfa-recovery.md).
 - Scope: recovery of the new refresh token and one-time recovery codes if the MFA-confirmation HTTP response is lost after its SQL transaction commits.
 
@@ -89,9 +89,9 @@ The table must not contain plaintext refresh tokens or recovery codes. Add an in
 
 ### Encryption
 
-Use AES-256-GCM with a dedicated 32-byte key named `AdminSecurity:MfaRecoveryResultEncryptionKey`. Do not reuse the TOTP encryption key. Associated data binds the result ID, administrator ID, and expiry. The current implementation supports one configured key ID; key-ring lookup and overlapping-key rotation are still required before production. Missing or wrong-length keys and authentication-tag failures fail closed.
+Use AES-256-GCM with dedicated 32-byte keys under `AdminSecurity:MfaRecoveryResultEncryption:Keys:<keyId>`, selected by `AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId`. Do not reuse the TOTP encryption key. Key IDs are restricted to ASCII letters, digits, dot, underscore, and hyphen (max 100 chars). Associated data binds the result ID, administrator ID, and expiry. Encryption uses the active key; decryption uses the persisted key ID, enabling overlapping-key rotation. Missing/unknown keys, wrong-length keys, and authentication-tag failures fail closed.
 
-The key must be shared across all API instances and provisioned through the deployment secret manager. Key rotation must retain old decryption keys until every result encrypted with them has expired and been deleted. If key configuration is absent or invalid, fail closed; never persist plaintext as a fallback.
+All key material must be shared across API instances and provisioned through the deployment secret manager; never commit key values. Rotation procedure: provision both old and new key IDs on all instances; switch `ActiveKeyId` to the new ID; retain the old key through the maximum five-minute result TTL plus cleanup/rollout safety margin; confirm no rows remain referencing it, then remove it. If key configuration is absent or invalid, fail closed; never persist plaintext as a fallback.
 
 ## Atomicity and concurrency
 
