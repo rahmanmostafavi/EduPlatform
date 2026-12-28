@@ -83,3 +83,27 @@ The current in-memory policy may remain for local development and single-instanc
 ## V1 implementation choice
 
 SQL Server is the accepted shared store for V1. The schema and implementation must be load-tested with concurrent requests from multiple API instances before production enablement. A future move to Redis or another shared store requires a separate architecture decision and operational ownership; it is not assumed by this ADR.
+
+## Implementation contract
+
+The first implementation will enforce the limiter through ASP.NET Core endpoint filters, not a middleware that reparses request bodies. Minimal API filters run after request binding and can inspect the already-bound request record, route metadata, and authenticated claims. This avoids a second JSON parser, body buffering, and a separate set of payload-size and encoding edge cases.
+
+- Each protected endpoint must attach an explicit, code-owned rate-limit descriptor. The descriptor selects the fixed policy/action identifier and a typed identifier extractor; request data must never select a policy or its limits.
+- Student and teacher sign-in/OTP operations derive the identifier bucket from the endpoint's canonical phone-number input. Administrator sign-in and recovery derive it from the canonical username input. Canonicalization rules must match the identity domain's actual lookup semantics; do not introduce case-folding or phone rewriting without verifying those semantics.
+- Refresh and logout operations derive a credential-scoped bucket from the supplied refresh token. MFA replacement operations derive the account bucket from the authenticated administrator subject claim. These values are HMACed immediately and must never be logged or persisted in raw form.
+- Every request evaluates its applicable source-network, identifier/credential, action, and global buckets as one logical decision. The SQL operation must commit all applicable increments together only when all buckets have capacity; a rejection must not partially consume unrelated buckets. A stored procedure or equivalent single-transaction command must lock/update bucket keys in deterministic order to limit deadlocks.
+- The endpoint filter executes before the endpoint handler. If the SQL limiter, its HMAC key, or a required validated client address is unavailable, it returns a generic service-unavailable response and does not invoke the identity handler. There is no implicit in-memory fallback in production.
+- The initial in-memory limiter may be retained only behind an explicit development/test configuration switch. Production startup must reject that mode when the environment is Production.
+- Trusted forwarded headers are processed before routing and filtering, with only configured KnownProxies/KnownNetworks and a bounded forward limit. An empty or invalid trust configuration must not silently trust all proxies.
+
+The initial SQL schema should use a bounded policy/action key, fixed-size digest, UTC window start, bounded counter, and expiry timestamp. The unique key is policy/action + digest + window start. Cleanup must be bounded and must not contend with active-window writes. HMAC key material is supplied through deployment secret configuration, is separate from authentication signing and TOTP-protection keys, and supports a documented rotation procedure.
+
+## Implementation sequence and release gates
+
+1. Add the SQL schema, migration, atomic multi-bucket operation, and infrastructure service; verify the model and migration against SQL Server.
+2. Add the endpoint-filter contract and typed descriptors for every endpoint in the coverage list. Remove the production in-memory policy only after the SQL service is registered and its configuration is validated.
+3. Add trusted-proxy configuration before enabling forwarded headers; test trusted and untrusted peers independently.
+4. Add integration tests for shared counters across independently-created service/API instances, concurrent limit enforcement, all-or-nothing bucket increments, database outage, missing HMAC key, malformed/missing identifiers, endpoint coverage, and absence of raw PII/secrets in persisted data and logs.
+5. Load-test SQL Server at expected peak identity traffic and document thresholds, cleanup behavior, monitoring, and deployment configuration.
+
+The anonymous administrator recovery-result endpoint remains disabled until these gates pass. This ADR does not authorize enabling it early.
