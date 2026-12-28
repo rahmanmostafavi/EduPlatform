@@ -19,7 +19,7 @@ public static class TrustedProxyConfiguration
         ArgumentNullException.ThrowIfNull(configuration);
 
         options.KnownProxies.Clear();
-        options.KnownNetworks.Clear();
+        options.KnownIPNetworks.Clear();
         options.ForwardedHeaders = ForwardedHeaders.None;
 
         var configuredLimit = configuration["Network:ForwardLimit"];
