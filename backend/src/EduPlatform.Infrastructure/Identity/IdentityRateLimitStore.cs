@@ -29,6 +29,7 @@ public sealed record IdentityRateLimitBucket(
 public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIdentityRateLimitStore
 {
     private const string HmacKeyPath = "IdentityRateLimiting:HmacKey";
+    private const string PreviousHmacKeyPath = "IdentityRateLimiting:PreviousHmacKey";
     private const int CommandTimeoutSeconds = 5;
     private static readonly Regex PolicyPattern = new(
         @"\A[a-zA-Z0-9._:-]{1,80}\z",
@@ -39,8 +40,8 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(buckets);
-        if (buckets.Count is < 1 or > 8)
-            throw new ArgumentOutOfRangeException(nameof(buckets), "Between one and eight rate-limit buckets are required.");
+        if (buckets.Count is < 1 or > 4)
+            throw new ArgumentOutOfRangeException(nameof(buckets), "Between one and four rate-limit buckets are required.");
 
         var connectionString = configuration.GetConnectionString("EduPlatform");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -49,10 +50,12 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
         foreach (var bucket in buckets)
             ValidateBucket(bucket);
 
-        var hmacKey = ReadHmacKey();
+        var hmacKeys = ReadHmacKeys();
         try
         {
-            var payload = buckets.Select(bucket =>
+            // During key rotation, both current and previous digests are consumed
+            // in the same SQL transaction so active windows survive key replacement.
+            var payload = buckets.SelectMany(bucket => hmacKeys.Select(hmacKey =>
             {
                 var digestInput = Encoding.UTF8.GetBytes(
                     $"eduplatform-identity-rate-limit:v1:{bucket.PolicyId}:{bucket.PartitionKey}");
@@ -76,7 +79,7 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
                 {
                     CryptographicOperations.ZeroMemory(digestInput);
                 }
-            }).ToArray();
+            })).ToArray();
 
             var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             await using var connection = new SqlConnection(connectionString);
@@ -105,15 +108,46 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
         }
         finally
         {
-            CryptographicOperations.ZeroMemory(hmacKey);
+            foreach (var hmacKey in hmacKeys)
+                CryptographicOperations.ZeroMemory(hmacKey);
         }
     }
 
-    private byte[] ReadHmacKey()
+    private List<byte[]> ReadHmacKeys()
     {
-        var encoded = configuration[HmacKeyPath];
+        var keys = new List<byte[]>();
+        try
+        {
+            keys.Add(DecodeHmacKey(configuration[HmacKeyPath], HmacKeyPath));
+
+            var previousEncoded = configuration[PreviousHmacKeyPath];
+            if (!string.IsNullOrWhiteSpace(previousEncoded))
+            {
+                var previousKey = DecodeHmacKey(previousEncoded, PreviousHmacKeyPath);
+                if (CryptographicOperations.FixedTimeEquals(keys[0], previousKey))
+                {
+                    CryptographicOperations.ZeroMemory(previousKey);
+                    throw new InvalidOperationException(
+                        $"{PreviousHmacKeyPath} must be different from {HmacKeyPath}.");
+                }
+
+                keys.Add(previousKey);
+            }
+
+            return keys;
+        }
+        catch
+        {
+            foreach (var key in keys)
+                CryptographicOperations.ZeroMemory(key);
+            throw;
+        }
+    }
+
+    private static byte[] DecodeHmacKey(string? encoded, string configurationPath)
+    {
         if (string.IsNullOrWhiteSpace(encoded))
-            throw new InvalidOperationException($"{HmacKeyPath} is required for distributed identity rate limiting.");
+            throw new InvalidOperationException($"{configurationPath} is required when configured for distributed identity rate limiting.");
 
         byte[] key;
         try
@@ -122,13 +156,13 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
         }
         catch (FormatException exception)
         {
-            throw new InvalidOperationException($"{HmacKeyPath} must be a base64-encoded secret.", exception);
+            throw new InvalidOperationException($"{configurationPath} must be a base64-encoded secret.", exception);
         }
 
         if (key.Length < 32)
         {
             CryptographicOperations.ZeroMemory(key);
-            throw new InvalidOperationException($"{HmacKeyPath} must decode to at least 32 bytes.");
+            throw new InvalidOperationException($"{configurationPath} must decode to at least 32 bytes.");
         }
 
         return key;
