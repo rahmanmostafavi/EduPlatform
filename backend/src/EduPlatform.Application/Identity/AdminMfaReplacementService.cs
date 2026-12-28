@@ -35,8 +35,7 @@ public sealed class AdminMfaReplacementService(
     public async Task<AdminMfaRecoveryResultPayload?> RetrieveRecoveryResultAsync(
         string? recoveryHandle, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(recoveryHandle) || recoveryHandle.Length > 128 ||
-            false)
+        if (string.IsNullOrWhiteSpace(recoveryHandle) || recoveryHandle.Length > 128)
             return null;
 
         var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(recoveryHandle)));
@@ -51,7 +50,30 @@ public sealed class AdminMfaReplacementService(
             var plaintext = recoveryResultProtector.Decrypt(
                 stored.Id, stored.AdminAccountId, stored.ExpiresAt,
                 stored.Ciphertext, stored.Nonce, stored.Tag);
-            return JsonSerializer.Deserialize<AdminMfaRecoveryResultPayload>(plaintext);
+            var payload = JsonSerializer.Deserialize<AdminMfaRecoveryResultPayload>(plaintext);
+            if (payload is null || payload.AdminAccountId != stored.AdminAccountId ||
+                payload.SessionId == Guid.Empty || string.IsNullOrWhiteSpace(payload.RefreshToken))
+                return null;
+
+            var sessionHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload.RefreshToken)));
+            var session = await sessionRepository.GetByRefreshTokenHashAsync(sessionHash, cancellationToken);
+            var account = await accountRepository.GetByIdAsync(payload.AdminAccountId, cancellationToken);
+            if (session is null || session.Id != payload.SessionId ||
+                session.AdminAccountId != payload.AdminAccountId ||
+                session.RefreshTokenExpiresAt != payload.RefreshTokenExpiresAt ||
+                !session.IsUsable(now, TimeSpan.FromDays(30)) ||
+                account is null || account.Status != AdminAccountStatus.Active)
+            {
+                await auditRepository.AppendAsync(
+                    SecurityAuditEvent.Create(now, "admin.mfa.recovery_result.retrieval.denied",
+                        stored.AdminAccountId, payload.SessionId, "denied", "admin"), cancellationToken);
+                return null;
+            }
+
+            await auditRepository.AppendAsync(
+                SecurityAuditEvent.Create(now, "admin.mfa.recovery_result.retrieved",
+                    stored.AdminAccountId, payload.SessionId, "success", "admin"), cancellationToken);
+            return payload;
         }
         catch (CryptographicException) { return null; }
         catch (JsonException) { return null; }
@@ -261,16 +283,15 @@ public sealed class AdminMfaReplacementService(
                 var session = await sessionService.CreateAsync(adminAccountId, deviceLabel, ct);
                 if (session is null) return new ConfirmOutcome(null, false);
 
-                Guid? recoveryResultId = null;
+                var recoveryResultId = Guid.NewGuid();
                 {
-                    recoveryResultId = Guid.NewGuid();
                     var resultExpiresAt = now.AddMinutes(5);
                     var payload = JsonSerializer.SerializeToUtf8Bytes(new AdminMfaRecoveryResultPayload(
                         session.SessionId, session.AdminAccountId, session.RefreshToken, session.ExpiresAt, newRecoveryCodes));
                     var encrypted = recoveryResultProtector.Encrypt(
-                        recoveryResultId.Value, adminAccountId, resultExpiresAt, payload);
+                        recoveryResultId, adminAccountId, resultExpiresAt, payload);
                     var storedResult = EduPlatform.Domain.Identity.AdminMfaRecoveryResult.Create(
-                        recoveryResultId.Value, adminAccountId,
+                        recoveryResultId, adminAccountId,
                         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(recoveryHandle))),
                         encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag,
                         recoveryResultProtector.KeyId, now, resultExpiresAt);
