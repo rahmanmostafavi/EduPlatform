@@ -513,7 +513,7 @@ public sealed class AdminMfaReplacementServiceTests
             Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt, ReadOnlySpan<byte> plaintext) =>
             (Encoding.UTF8.GetBytes(Convert.ToBase64String(plaintext)), new byte[12], new byte[16]);
         public byte[] Decrypt(
-            Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt,
+            string keyId, string keyId, Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt,
             ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> tag) =>
             Convert.FromBase64String(Encoding.UTF8.GetString(ciphertext));
     }
