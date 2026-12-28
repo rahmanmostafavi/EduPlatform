@@ -53,7 +53,7 @@ public sealed class DistributedIdentityRateLimitFilterTests
         var filter = new DistributedIdentityRateLimitFilter(
             IdentityRateLimitDescriptors.StudentPhone("student.sign-in.request-code"));
         var result = Assert.IsAssignableFrom<IResult>(await filter.InvokeAsync(context, next));
-        var response = new DefaultHttpContext();
+        var response = CreateResultContext();
         await result.ExecuteAsync(response);
 
         Assert.Equal(StatusCodes.Status429TooManyRequests, response.Response.StatusCode);
@@ -86,6 +86,11 @@ public sealed class DistributedIdentityRateLimitFilterTests
         var descriptor = IdentityRateLimitDescriptors.AdminUsername("admin.sign-in");
         Assert.Equal("ADMIN", descriptor.IdentifierExtractor(context));
     }
+
+    private static DefaultHttpContext CreateResultContext() => new()
+    {
+        RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider()
+    };
 
     private static TestInvocationContext CreateContext(
         RecordingRateLimitStore store, IPAddress? address, params object[] arguments)
