@@ -79,6 +79,33 @@ public sealed class DistributedIdentityRateLimitFilterTests
     }
 
     [Fact]
+    public async Task StoreFailureReturns503WithoutInvokingEndpoint()
+    {
+        var services = new ServiceCollection()
+            .AddSingleton<IIdentityRateLimitStore>(new FailingRateLimitStore())
+            .AddLogging()
+            .BuildServiceProvider();
+        var httpContext = new DefaultHttpContext { RequestServices = services };
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+        var context = new TestInvocationContext(
+            httpContext, new IdentityEndpoints.RegisterStudentRequest("+989123456789"));
+        var invoked = false;
+        var filter = new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentPhone("student.register"));
+
+        var result = Assert.IsAssignableFrom<IResult>(await filter.InvokeAsync(context, _ =>
+        {
+            invoked = true;
+            return ValueTask.FromResult<object?>(Results.Ok());
+        }));
+        var response = CreateResultContext();
+        await result.ExecuteAsync(response);
+
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, response.Response.StatusCode);
+        Assert.False(invoked);
+    }
+
+    [Fact]
     public void AdministratorUsernameUsesTheSameCanonicalizationAsIdentityLookup()
     {
         var context = CreateContext(new RecordingRateLimitStore(true), IPAddress.Loopback,
@@ -124,6 +151,14 @@ public sealed class DistributedIdentityRateLimitFilterTests
         var httpContext = new DefaultHttpContext { RequestServices = services };
         httpContext.Connection.RemoteIpAddress = address;
         return new TestInvocationContext(httpContext, arguments);
+    }
+
+    private sealed class FailingRateLimitStore : IIdentityRateLimitStore
+    {
+        public Task<bool> TryConsumeAsync(
+            IReadOnlyCollection<IdentityRateLimitBucket> buckets,
+            CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("simulated shared-store outage");
     }
 
     private sealed class RecordingRateLimitStore(bool allowed) : IIdentityRateLimitStore
