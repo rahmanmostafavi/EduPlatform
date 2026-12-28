@@ -265,6 +265,54 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal(0, mismatchFixture.Transaction.Calls);
     }
 
+    [Fact]
+    public async Task RecoveryResultCanBeRetrievedWithMatchingHandleWithinExpiry()
+    {
+        var fixture = new Fixture();
+        var result = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, "test-recovery-handle", CancellationToken.None);
+
+        Assert.NotNull(result);
+        Assert.NotNull(fixture.RecoveryResults.Stored);
+        var payload = await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None);
+        Assert.NotNull(payload);
+        Assert.Equal(result.Session.SessionId, payload.SessionId);
+        Assert.Equal(result.Session.RefreshToken, payload.RefreshToken);
+        Assert.Equal(result.RecoveryCodes, payload.RecoveryCodes);
+    }
+
+    [Fact]
+    public async Task RecoveryResultRetrievalRejectsExpiredOrUnknownHandle()
+    {
+        var fixture = new Fixture();
+        var resultId = Guid.NewGuid();
+        var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("test-recovery-handle")));
+        var plaintext = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new AdminMfaRecoveryResultPayload(Guid.NewGuid(), fixture.Account.Id, "refresh", Now.AddMinutes(2), ["code"]));
+        var encrypted = fixture.RecoveryResultProtector.Encrypt(resultId, fixture.Account.Id, Now.AddMinutes(-1), plaintext);
+        fixture.RecoveryResults.Stored = AdminMfaRecoveryResult.Create(
+            resultId, fixture.Account.Id, handleHash, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag,
+            fixture.RecoveryResultProtector.KeyId, Now.AddMinutes(-6), Now.AddMinutes(-1));
+
+        Assert.Null(await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None));
+        Assert.Null(await fixture.Service.RetrieveRecoveryResultAsync("unknown-handle", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task RecoveryResultRetrievalRejectsKeyIdMismatch()
+    {
+        var fixture = new Fixture();
+        var resultId = Guid.NewGuid();
+        var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("test-recovery-handle")));
+        var encrypted = fixture.RecoveryResultProtector.Encrypt(resultId, fixture.Account.Id, Now.AddMinutes(5), [1, 2, 3]);
+        fixture.RecoveryResults.Stored = AdminMfaRecoveryResult.Create(
+            resultId, fixture.Account.Id, handleHash, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag,
+            "retired-key-id", Now, Now.AddMinutes(5));
+
+        Assert.Null(await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None));
+    }
+
     private sealed class Fixture
     {
         public AdminAccount Account { get; } = CreateActiveAdmin();
@@ -273,6 +321,8 @@ public sealed class AdminMfaReplacementServiceTests
         public FakeSessions Sessions { get; } = new();
         public FakeAudit Audit { get; } = new();
         public FakeTransaction Transaction { get; } = new();
+        public FakeRecoveryResultRepository RecoveryResults { get; } = new();
+        public FakeRecoveryResultProtector RecoveryResultProtector { get; } = new();
         public AdminMfaReplacementService Service { get; }
 
         public Fixture()
@@ -282,7 +332,7 @@ public sealed class AdminMfaReplacementServiceTests
             var generator = new FakeRecoveryCodeGenerator();
             var sessionService = new AdminSessionService(Accounts, Sessions, Audit, Transaction, new FixedTimeProvider(Now));
             Service = new AdminMfaReplacementService(Accounts, new FakePasswordHasher(), totp,
-                RecoveryCodes, generator, Sessions, sessionService, Audit, Transaction, new FixedTimeProvider(Now));
+                RecoveryCodes, generator, Sessions, sessionService, Audit, Transaction, new FixedTimeProvider(Now), RecoveryResults, RecoveryResultProtector);
         }
     }
 
@@ -438,6 +488,31 @@ public sealed class AdminMfaReplacementServiceTests
                 _insideTransaction = false;
             }
         }
+    }
+
+    private sealed class FakeRecoveryResultRepository : IAdminMfaRecoveryResultRepository
+    {
+        public AdminMfaRecoveryResult? Stored { get; set; }
+        public Task AddAsync(AdminMfaRecoveryResult result, CancellationToken cancellationToken)
+        {
+            Stored = result;
+            return Task.CompletedTask;
+        }
+        public Task<AdminMfaRecoveryResult?> GetByHandleHashAsync(string handleHash, CancellationToken cancellationToken) =>
+            Task.FromResult<AdminMfaRecoveryResult?>(Stored is not null && Stored.HandleHash == handleHash ? Stored : null);
+        public Task<int> DeleteExpiredAsync(DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult(0);
+    }
+
+    private sealed class FakeRecoveryResultProtector : IAdminMfaRecoveryResultProtector
+    {
+        public string KeyId => "test-key-v1";
+        public (byte[] Ciphertext, byte[] Nonce, byte[] Tag) Encrypt(
+            Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt, ReadOnlySpan<byte> plaintext) =>
+            (Encoding.UTF8.GetBytes(Convert.ToBase64String(plaintext)), new byte[12], new byte[16]);
+        public byte[] Decrypt(
+            Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt,
+            ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> tag) =>
+            Convert.FromBase64String(Encoding.UTF8.GetString(ciphertext));
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
