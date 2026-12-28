@@ -135,12 +135,15 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
                 Enumerable.Range(1, 32).Select(value => (byte)value).ToArray());
             var currentKey = Convert.ToBase64String(
                 Enumerable.Range(33, 32).Select(value => (byte)value).ToArray());
-            var rotationBucket = new IdentityRateLimitBucket("rotation", "account:rotation", 300, 2);
+            var rotationBucket = new IdentityRateLimitBucket("rotation", "account:rotation", 2, 2);
 
             var previousOnlyStore = CreateStore(databaseBuilder.ConnectionString, previousKey);
             Assert.True(await previousOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
 
+            await Task.Delay(TimeSpan.FromMilliseconds(2300));
+
             var overlapStore = CreateStore(databaseBuilder.ConnectionString, currentKey, previousKey);
+            Assert.True(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
             Assert.True(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
             Assert.False(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
 
