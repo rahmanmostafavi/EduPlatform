@@ -41,9 +41,13 @@ public sealed class AdminMfaReplacementService(
         var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(recoveryHandle)));
         var stored = await recoveryResultRepository.GetByHandleHashAsync(handleHash, cancellationToken);
         var now = timeProvider.GetUtcNow();
-        if (stored is null || stored.ExpiresAt <= now ||
-            string.IsNullOrWhiteSpace(stored.KeyId))
+        if (stored is null)
             return null;
+        if (stored.ExpiresAt <= now || string.IsNullOrWhiteSpace(stored.KeyId))
+        {
+            await AuditRecoveryResultDeniedAsync(stored.AdminAccountId, null, now, cancellationToken);
+            return null;
+        }
 
         try
         {
@@ -52,8 +56,13 @@ public sealed class AdminMfaReplacementService(
                 stored.Ciphertext, stored.Nonce, stored.Tag);
             var payload = JsonSerializer.Deserialize<AdminMfaRecoveryResultPayload>(plaintext);
             if (payload is null || payload.AdminAccountId != stored.AdminAccountId ||
-                payload.SessionId == Guid.Empty || string.IsNullOrWhiteSpace(payload.RefreshToken))
+                payload.SessionId == Guid.Empty || string.IsNullOrWhiteSpace(payload.RefreshToken) ||
+                payload.RecoveryCodes is null || payload.RecoveryCodes.Count != 10 ||
+                payload.RecoveryCodes.Any(string.IsNullOrWhiteSpace))
+            {
+                await AuditRecoveryResultDeniedAsync(stored.AdminAccountId, null, now, cancellationToken);
                 return null;
+            }
 
             var sessionHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload.RefreshToken)));
             var session = await sessionRepository.GetByRefreshTokenHashAsync(sessionHash, cancellationToken);
@@ -75,9 +84,23 @@ public sealed class AdminMfaReplacementService(
                     stored.AdminAccountId, payload.SessionId, "success", "admin"), cancellationToken);
             return payload;
         }
-        catch (CryptographicException) { return null; }
-        catch (JsonException) { return null; }
+        catch (CryptographicException)
+        {
+            await AuditRecoveryResultDeniedAsync(stored.AdminAccountId, null, now, cancellationToken);
+            return null;
+        }
+        catch (JsonException)
+        {
+            await AuditRecoveryResultDeniedAsync(stored.AdminAccountId, null, now, cancellationToken);
+            return null;
+        }
     }
+
+    private Task AuditRecoveryResultDeniedAsync(
+        Guid adminAccountId, Guid? sessionId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        auditRepository.AppendAsync(
+            SecurityAuditEvent.Create(now, "admin.mfa.recovery_result.retrieval.denied",
+                adminAccountId, sessionId, "denied", "admin"), cancellationToken);
 
     public async Task<AdminTotpEnrollment> BeginAsync(
         Guid adminAccountId,
