@@ -316,6 +316,30 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Contains("admin.mfa.recovery_result.retrieval.denied", fixture.Audit.Events);
     }
 
+    [Fact]
+    public async Task RecoveryResultRetrievalRejectsPayloadWithWrongRecoveryCodeCount()
+    {
+        var fixture = new Fixture();
+        var resultId = Guid.NewGuid();
+        const string handle = "test-recovery-handle";
+        var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(handle)));
+        var plaintext = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            new AdminMfaRecoveryResultPayload(
+                Guid.NewGuid(), fixture.Account.Id, "refresh", Now.AddMinutes(2),
+                Enumerable.Range(1, 9).Select(i => $"CODE-{i:D2}").ToArray()));
+        var expiresAt = Now.AddMinutes(5);
+        var encrypted = fixture.RecoveryResultProtector.Encrypt(
+            resultId, fixture.Account.Id, expiresAt, plaintext);
+        fixture.RecoveryResults.Stored = AdminMfaRecoveryResult.Create(
+            resultId, fixture.Account.Id, handleHash, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag,
+            fixture.RecoveryResultProtector.KeyId, Now, expiresAt);
+
+        var payload = await fixture.Service.RetrieveRecoveryResultAsync(handle, CancellationToken.None);
+
+        Assert.Null(payload);
+        Assert.Contains("admin.mfa.recovery_result.retrieval.denied", fixture.Audit.Events);
+    }
+
     private sealed class Fixture
     {
         public AdminAccount Account { get; } = CreateActiveAdmin();
