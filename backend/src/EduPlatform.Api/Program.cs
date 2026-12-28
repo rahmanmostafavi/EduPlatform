@@ -8,8 +8,15 @@ using EduPlatform.Api.Catalog;
 using EduPlatform.Api.Payments;
 using EduPlatform.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using EduPlatform.Api.Network;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var hasTrustedProxies = TrustedProxyConfiguration.Configure(
+    new ForwardedHeadersOptions(), builder.Configuration);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    TrustedProxyConfiguration.Configure(options, builder.Configuration));
 
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, AdminPermissionPolicyProvider>();
@@ -63,6 +70,9 @@ if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
 }
 
 var app = builder.Build();
+
+if (hasTrustedProxies)
+    app.UseForwardedHeaders();
 
 app.UseRouting();
 app.UseAuthentication();
