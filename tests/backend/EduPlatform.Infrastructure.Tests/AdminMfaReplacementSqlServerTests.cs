@@ -16,8 +16,8 @@ public sealed class AdminMfaReplacementSqlServerTests
     private static AdminMfaRecoveryResultProtector CreateRecoveryResultProtector() =>
         new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["AdminSecurity:MfaRecoveryResultEncryptionKeyId"] = "test-key-v1",
-            ["AdminSecurity:MfaRecoveryResultEncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            ["AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId"] = "test-key-v1",
+            ["AdminSecurity:MfaRecoveryResultEncryption:Keys:test-key-v1"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
         }).Build());
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
