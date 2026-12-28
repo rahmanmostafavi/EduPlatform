@@ -4,6 +4,7 @@ using EduPlatform.Api.Identity;
 using EduPlatform.Infrastructure.Identity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
@@ -36,6 +37,35 @@ public sealed class DistributedIdentityRateLimitFilterTests
         Assert.Equal("identity.action.student.register", store.Buckets[2].PolicyId);
         Assert.Equal("identity.global.v1", store.Buckets[3].PolicyId);
         Assert.IsAssignableFrom<IResult>(result);
+    }
+
+    [Fact]
+    public async Task ConfiguredLimitsAreAppliedToEveryBucket()
+    {
+        var limits = new IdentityRateLimitOptions
+        {
+            NetworkWindowSeconds = 30,
+            NetworkPermitLimit = 7,
+            IdentifierWindowSeconds = 90,
+            IdentifierPermitLimit = 3,
+            ActionWindowSeconds = 15,
+            ActionPermitLimit = 4,
+            GlobalWindowSeconds = 45,
+            GlobalPermitLimit = 80
+        };
+        var store = new RecordingRateLimitStore(allowed: true);
+        var context = CreateContext(store, IPAddress.Loopback, limits,
+            new IdentityEndpoints.RegisterStudentRequest("+989123456789"));
+        var filter = new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentPhone("student.register"));
+
+        await filter.InvokeAsync(context, _ => ValueTask.FromResult<object?>(Results.Ok()));
+
+        Assert.Collection(store.Buckets,
+            bucket => { Assert.Equal(30, bucket.WindowSeconds); Assert.Equal(7, bucket.PermitLimit); },
+            bucket => { Assert.Equal(90, bucket.WindowSeconds); Assert.Equal(3, bucket.PermitLimit); },
+            bucket => { Assert.Equal(15, bucket.WindowSeconds); Assert.Equal(4, bucket.PermitLimit); },
+            bucket => { Assert.Equal(45, bucket.WindowSeconds); Assert.Equal(80, bucket.PermitLimit); });
     }
 
     [Fact]
@@ -83,6 +113,7 @@ public sealed class DistributedIdentityRateLimitFilterTests
     {
         var services = new ServiceCollection()
             .AddSingleton<IIdentityRateLimitStore>(new FailingRateLimitStore())
+            .AddSingleton<IOptions<IdentityRateLimitOptions>>(Options.Create(new IdentityRateLimitOptions()))
             .AddLogging()
             .BuildServiceProvider();
         var httpContext = new DefaultHttpContext { RequestServices = services };
@@ -143,10 +174,18 @@ public sealed class DistributedIdentityRateLimitFilterTests
     };
 
     private static TestInvocationContext CreateContext(
-        RecordingRateLimitStore store, IPAddress? address, params object[] arguments)
+        RecordingRateLimitStore store, IPAddress? address, params object[] arguments) =>
+        CreateContext(store, address, new IdentityRateLimitOptions(), arguments);
+
+    private static TestInvocationContext CreateContext(
+        RecordingRateLimitStore store,
+        IPAddress? address,
+        IdentityRateLimitOptions limits,
+        params object[] arguments)
     {
         var services = new ServiceCollection()
             .AddSingleton<IIdentityRateLimitStore>(store)
+            .AddSingleton<IOptions<IdentityRateLimitOptions>>(Options.Create(limits))
             .BuildServiceProvider();
         var httpContext = new DefaultHttpContext { RequestServices = services };
         httpContext.Connection.RemoteIpAddress = address;
