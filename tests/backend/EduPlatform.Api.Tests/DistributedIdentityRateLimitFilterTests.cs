@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using EduPlatform.Api.Identity;
 using EduPlatform.Infrastructure.Identity;
 using Microsoft.AspNetCore.Http;
@@ -85,6 +86,28 @@ public sealed class DistributedIdentityRateLimitFilterTests
 
         var descriptor = IdentityRateLimitDescriptors.AdminUsername("admin.sign-in");
         Assert.Equal("ADMIN", descriptor.IdentifierExtractor(context));
+    }
+
+    [Fact]
+    public void AdministratorSubjectBucketRequiresAdminAccountAndCanonicalGuid()
+    {
+        var subject = Guid.NewGuid();
+        var context = CreateContext(new RecordingRateLimitStore(true), IPAddress.Loopback, new object());
+        context.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("account_type", "admin"),
+            new Claim(ClaimTypes.NameIdentifier, subject.ToString())
+        ], "test"));
+
+        var descriptor = IdentityRateLimitDescriptors.AdminSubject("admin.mfa.replacement.begin");
+        Assert.Equal(subject.ToString("N"), descriptor.IdentifierExtractor(context));
+
+        context.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("account_type", "student"),
+            new Claim(ClaimTypes.NameIdentifier, subject.ToString())
+        ], "test"));
+        Assert.Null(descriptor.IdentifierExtractor(context));
     }
 
     private static DefaultHttpContext CreateResultContext() => new()
