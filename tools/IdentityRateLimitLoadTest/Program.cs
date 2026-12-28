@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using EduPlatform.Infrastructure.Identity;
-using Microsoft.Extensions.Configuration;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -20,6 +19,8 @@ if (!args.Contains("--confirm-isolated-test-database", StringComparer.Ordinal) |
 }
 
 if (string.Equals(Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT"), "Production",
+        StringComparison.OrdinalIgnoreCase) ||
+    string.Equals(Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT"), "Production",
         StringComparison.OrdinalIgnoreCase))
 {
     Console.Error.WriteLine("Refusing to run when ASPNETCORE_ENVIRONMENT is Production.");
