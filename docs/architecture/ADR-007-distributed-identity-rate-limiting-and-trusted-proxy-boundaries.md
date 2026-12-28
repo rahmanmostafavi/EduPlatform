@@ -1,6 +1,6 @@
 # ADR-007 — Distributed Identity Rate Limiting and Trusted Proxy Boundaries
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Decision owners:** EduPlatform maintainers
 
@@ -17,9 +17,19 @@ This provides a useful single-process baseline, but it is not a production-grade
 
 ## Decision
 
-Do not treat the current in-memory policy as sufficient for a multi-replica production deployment.
+Use the existing SQL Server primary database as the shared backing store for distributed identity rate limiting in V1. Redis is not introduced as a new production dependency for this scope. This choice follows the approved V1 hosting architecture, which already requires SQL Server and does not currently approve a separate distributed-cache service.
 
-Before production deployment with more than one API replica, replace or augment the in-process limiter with a distributed implementation backed by a shared store that supports atomic counter updates and expiry. The implementation must fail closed for protected identity operations when the shared limiter is unavailable, unless a separately reviewed emergency policy explicitly authorizes degraded operation.
+Do not treat the current in-memory policy as sufficient for a multi-replica production deployment. Replace it for production with a SQL Server-backed implementation whose counter operations are atomic across API replicas. Keep an in-process limiter only as an explicitly named development/test option; it must not silently become the production fallback.
+
+The SQL implementation must:
+- Store only a policy identifier, a keyed digest of the normalized partition key, a UTC window boundary, a bounded counter, and expiry/cleanup metadata. Never persist raw IP addresses, usernames, phone numbers, or email addresses.
+- Use a database-enforced unique key over policy, partition digest, and window boundary.
+- Increment and enforce permits in one atomic database operation/transaction, using appropriate SQL Server locking/isolation or a stored procedure. A read-then-write sequence without concurrency protection is prohibited.
+- Apply bounded command timeouts, indexes for active-window lookups and cleanup, and a retention/cleanup strategy.
+- Fail closed for protected identity operations when the shared limiter is unavailable, unless a separately reviewed emergency policy explicitly authorizes degraded operation.
+- Keep policy limits and windows configurable and bounded; do not allow untrusted request data to choose policy names or limits.
+
+The SQL-backed limiter is an abuse-control mechanism, not a replacement for account lockout or credential verification. Measure its database load under expected peak authentication traffic before production rollout. If that load is unacceptable, a separately reviewed infrastructure decision may introduce a dedicated distributed store later.
 
 The production policy must combine independent dimensions rather than relying on a single client-controlled identifier:
 
@@ -70,4 +80,6 @@ Authentication and recovery responses must remain account-enumeration resistant.
 
 The current in-memory policy may remain for local development and single-instance test environments, but deployment documentation must explicitly identify its limitations. Production multi-replica deployment is gated on the distributed limiter, trusted-proxy configuration, endpoint-coverage tests, and operational monitoring described above.
 
-This ADR does not select a specific distributed store or introduce a new infrastructure dependency. That choice requires an explicit deployment decision based on the production hosting topology and availability requirements.
+## V1 implementation choice
+
+SQL Server is the accepted shared store for V1. The schema and implementation must be load-tested with concurrent requests from multiple API instances before production enablement. A future move to Redis or another shared store requires a separate architecture decision and operational ownership; it is not assumed by this ADR.
