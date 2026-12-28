@@ -18,6 +18,11 @@ var hasTrustedProxies = TrustedProxyConfiguration.Configure(
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
     TrustedProxyConfiguration.Configure(options, builder.Configuration));
 
+builder.Services.AddOptions<IdentityRateLimitOptions>()
+    .Bind(builder.Configuration.GetSection("IdentityRateLimiting:Limits"))
+    .Validate(options => options.IsValid, "Identity rate-limit policy values are outside their allowed bounds.")
+    .ValidateOnStart();
+
 builder.Services.AddHealthChecks();
 builder.Services.AddSingleton<IAuthorizationPolicyProvider, AdminPermissionPolicyProvider>();
 builder.Services.AddAuthorization();
