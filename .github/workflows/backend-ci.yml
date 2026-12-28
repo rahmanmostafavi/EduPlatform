@@ -39,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          dotnet run --project tools/IdentityRateLimitLoadTest/IdentityRateLimitLoadTest.csproj --no-build
+          dotnet run --configuration Release --project tools/IdentityRateLimitLoadTest/IdentityRateLimitLoadTest.csproj --no-build
           status=$?
           set -e
           if [ "$status" -ne 2 ]; then
