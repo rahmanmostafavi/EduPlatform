@@ -140,7 +140,8 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
             var previousOnlyStore = CreateStore(databaseBuilder.ConnectionString, previousKey);
             Assert.True(await previousOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
 
-            await Task.Delay(TimeSpan.FromMilliseconds(4500));
+            // Keep the original counter window active: waiting past its two-second
+            // window would make this test pass even if key rotation reset counters.
 
             var overlapStore = CreateStore(databaseBuilder.ConnectionString, currentKey, previousKey);
             Assert.True(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
