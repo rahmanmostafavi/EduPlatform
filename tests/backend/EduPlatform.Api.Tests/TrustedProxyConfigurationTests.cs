@@ -22,7 +22,7 @@ public sealed class TrustedProxyConfigurationTests
         Assert.False(enabled);
         Assert.Equal(ForwardedHeaders.None, options.ForwardedHeaders);
         Assert.Empty(options.KnownProxies);
-        Assert.Empty(options.KnownNetworks);
+        Assert.Empty(options.KnownIPNetworks);
     }
 
     [Fact]
