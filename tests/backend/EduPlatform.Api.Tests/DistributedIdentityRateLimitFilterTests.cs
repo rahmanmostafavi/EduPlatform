@@ -70,7 +70,7 @@ public sealed class DistributedIdentityRateLimitFilterTests
 
         var result = Assert.IsAssignableFrom<IResult>(
             await filter.InvokeAsync(context, _ => ValueTask.FromResult<object?>(Results.Ok())));
-        var response = new DefaultHttpContext();
+        var response = CreateResultContext();
         await result.ExecuteAsync(response);
 
         Assert.Equal(StatusCodes.Status503ServiceUnavailable, response.Response.StatusCode);
