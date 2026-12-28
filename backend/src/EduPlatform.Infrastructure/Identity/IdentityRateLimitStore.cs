@@ -78,7 +78,7 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
                 }
             }).ToArray();
 
-            var json = JsonSerializer.Serialize(payload);
+            var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             await using var connection = new SqlConnection(connectionString);
             await connection.OpenAsync(cancellationToken);
 
