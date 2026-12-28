@@ -67,7 +67,7 @@ public sealed class AdminMfaRecoveryResultProtector(IConfiguration configuration
     }
 
     private static bool IsValidKeyId(string? keyId) =>
-        !string.IsNullOrEmpty(keyId) && keyId.Length <= 100 && Regex.IsMatch(keyId, "^[A-Za-z0-9._-]+$", RegexOptions.CultureInvariant);
+        !string.IsNullOrEmpty(keyId) && keyId.Length <= 100 && Regex.IsMatch(keyId, @"\A[A-Za-z0-9._-]{1,100}\z", RegexOptions.CultureInvariant);
 
     private static byte[] CreateAssociatedData(Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt) =>
         Encoding.UTF8.GetBytes($"{resultId:D}|{adminAccountId:D}|{expiresAt.ToUnixTimeMilliseconds()}");
