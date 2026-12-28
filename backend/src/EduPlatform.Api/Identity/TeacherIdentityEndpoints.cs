@@ -1,6 +1,5 @@
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
-using Microsoft.AspNetCore.RateLimiting;
 
 namespace EduPlatform.Api.Identity;
 
@@ -30,7 +29,7 @@ public static class TeacherIdentityEndpoints
             }
 
             return Results.Accepted(value: new { message = "If the teacher account is eligible, a code has been sent." });
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.TeacherPhone("teacher.sign-in.request-code")));
 
         group.MapPost("/sign-in/verify-code", async Task<IResult> (
             TeacherSignInVerifyCode request,
@@ -56,7 +55,7 @@ public static class TeacherIdentityEndpoints
                 accessToken = accessToken.Token,
                 accessTokenExpiresAt = accessToken.ExpiresAt
             });
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.TeacherPhone("teacher.sign-in.verify-code")));
 
         group.MapPost("/session/refresh", async Task<IResult> (
             TeacherRefreshSessionRequest request,
@@ -81,7 +80,7 @@ public static class TeacherIdentityEndpoints
                 accessToken = accessToken.Token,
                 accessTokenExpiresAt = accessToken.ExpiresAt
             });
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("teacher.session.refresh")));
 
         group.MapPost("/session/logout", async Task<IResult> (
             TeacherLogoutSessionRequest request,
@@ -94,7 +93,7 @@ public static class TeacherIdentityEndpoints
             var revoked = await services.GetRequiredService<TeacherSessionService>()
                 .RevokeByRefreshTokenAsync(request.RefreshToken, cancellationToken);
             return revoked ? Results.NoContent() : Results.Unauthorized();
-        }).RequireRateLimiting("identity-otp");
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("teacher.session.logout")));
 
         group.MapPut("/profile", async Task<IResult> (
             UpdateTeacherProfileRequest request,
