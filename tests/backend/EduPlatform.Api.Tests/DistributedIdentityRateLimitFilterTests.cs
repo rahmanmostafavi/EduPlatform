@@ -27,7 +27,7 @@ public sealed class DistributedIdentityRateLimitFilterTests
         var result = await filter.InvokeAsync(context, next);
 
         Assert.True(invoked);
-        Assert.Equal(4, store.Buckets.Count);
+        Assert.Equal(4, store.Buckets.Length);
         Assert.Equal("identity.network.v1", store.Buckets[0].PolicyId);
         Assert.Equal("192.0.2.10", store.Buckets[0].PartitionKey);
         Assert.Equal("identity.identifier.v1", store.Buckets[1].PolicyId);
