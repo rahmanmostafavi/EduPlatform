@@ -71,9 +71,14 @@ try
     await using (var db = new EduPlatformDbContext(options))
         await db.Database.MigrateAsync();
 
-    var configuration = new ConfigurationManager();
-    configuration["ConnectionStrings:EduPlatform"] = databaseBuilder.ConnectionString;
-    configuration["IdentityRateLimiting:HmacKey"] = encodedKey;
+    var settings = new Dictionary<string, string?>
+    {
+        ["ConnectionStrings:EduPlatform"] = databaseBuilder.ConnectionString,
+        ["IdentityRateLimiting:HmacKey"] = encodedKey
+    };
+    var configuration = new ConfigurationBuilder()
+        .AddInMemoryCollection(settings)
+        .Build();
     var store = new IdentityRateLimitStore(configuration);
 
     var bucketSets = Enumerable.Range(0, workers).Select(worker => new[]
