@@ -101,6 +101,18 @@ public sealed class AdminMfaRecoveryResultProtectorTests
     }
 
     [Fact]
+    public void ActiveKeyIdRejectsNewlineAndConfigurationPathCharacters()
+    {
+        var values = new Dictionary<string, string?>
+        {
+            ["AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId"] = "key-v1\\n",
+            ["AdminSecurity:MfaRecoveryResultEncryption:Keys:key-v1\\n"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        };
+        var protector = new AdminMfaRecoveryResultProtector(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
+        Assert.Throws<InvalidOperationException>(() => _ = protector.KeyId);
+    }
+
+    [Fact]
     public void MissingOrInvalidEncryptionKeyFailsClosed()
     {
         var missing = new AdminMfaRecoveryResultProtector(CreateConfiguration());
