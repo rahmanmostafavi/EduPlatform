@@ -38,7 +38,8 @@ public sealed class AddDistributedIdentityRateLimitCounters : Migration
                 SET NOCOUNT ON;
                 SET XACT_ABORT ON;
 
-                SET @Allowed = 0;
+                -- Optimistically allow the batch; any exhausted bucket flips this to 0.
+                SET @Allowed = 1;
 
                 IF ISJSON(@BucketsJson) <> 1 OR LEFT(LTRIM(@BucketsJson), 1) <> '['
                     THROW 51020, 'Invalid rate-limit bucket payload.', 1;
