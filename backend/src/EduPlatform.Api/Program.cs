@@ -1,4 +1,3 @@
-using System.Threading.RateLimiting;
 using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -66,7 +65,6 @@ if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
 var app = builder.Build();
 
 app.UseRouting();
-app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
