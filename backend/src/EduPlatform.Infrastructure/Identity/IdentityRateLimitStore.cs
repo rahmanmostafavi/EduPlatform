@@ -46,44 +46,67 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("The shared identity rate-limit database is not configured.");
 
-        var hmacKey = ReadHmacKey();
-        var payload = buckets.Select(bucket =>
-        {
+        foreach (var bucket in buckets)
             ValidateBucket(bucket);
-            var digestInput = Encoding.UTF8.GetBytes($"ed 플랫폼-identity-rate-limit:v1:{bucket.PolicyId}:{bucket.PartitionKey}");
-            var digest = HMACSHA256.HashData(hmacKey, digestInput);
-            CryptographicOperations.ZeroMemory(digestInput);
-            return new SqlBucket(
-                bucket.PolicyId,
-                Convert.ToHexString(digest),
-                bucket.WindowSeconds,
-                bucket.PermitLimit);
-        }).ToArray();
 
-        var json = JsonSerializer.Serialize(payload);
-        await using var connection = new SqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken);
+        var hmacKey = ReadHmacKey();
+        try
+        {
+            var payload = buckets.Select(bucket =>
+            {
+                var digestInput = Encoding.UTF8.GetBytes(
+                    $"eduplatform-identity-rate-limit:v1:{bucket.PolicyId}:{bucket.PartitionKey}");
+                try
+                {
+                    var digest = HMACSHA256.HashData(hmacKey, digestInput);
+                    try
+                    {
+                        return new SqlBucket(
+                            bucket.PolicyId,
+                            Convert.ToHexString(digest),
+                            bucket.WindowSeconds,
+                            bucket.PermitLimit);
+                    }
+                    finally
+                    {
+                        CryptographicOperations.ZeroMemory(digest);
+                    }
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(digestInput);
+                }
+            }).ToArray();
 
-        await using var command = connection.CreateCommand();
-        command.CommandText = "[identity].[ConsumeRateLimitBuckets]";
-        command.CommandType = CommandType.StoredProcedure;
-        command.CommandTimeout = CommandTimeoutSeconds;
-        command.Parameters.Add(new SqlParameter("@BucketsJson", SqlDbType.NVarChar, 4000)
-        {
-            Value = json
-        });
-        command.Parameters.Add(new SqlParameter("@NowUtc", SqlDbType.DateTime2)
-        {
-            Value = DateTime.UtcNow
-        });
-        var allowed = new SqlParameter("@Allowed", SqlDbType.Bit)
-        {
-            Direction = ParameterDirection.Output
-        };
-        command.Parameters.Add(allowed);
+            var json = JsonSerializer.Serialize(payload);
+            await using var connection = new SqlConnection(connectionString);
+            await connection.OpenAsync(cancellationToken);
 
-        await command.ExecuteNonQueryAsync(cancellationToken);
-        return allowed.Value is bool result && result;
+            await using var command = connection.CreateCommand();
+            command.CommandText = "[identity].[ConsumeRateLimitBuckets]";
+            command.CommandType = CommandType.StoredProcedure;
+            command.CommandTimeout = CommandTimeoutSeconds;
+            command.Parameters.Add(new SqlParameter("@BucketsJson", SqlDbType.NVarChar, 4000)
+            {
+                Value = json
+            });
+            command.Parameters.Add(new SqlParameter("@NowUtc", SqlDbType.DateTime2)
+            {
+                Value = DateTime.UtcNow
+            });
+            var allowed = new SqlParameter("@Allowed", SqlDbType.Bit)
+            {
+                Direction = ParameterDirection.Output
+            };
+            command.Parameters.Add(allowed);
+
+            await command.ExecuteNonQueryAsync(cancellationToken);
+            return allowed.Value is bool result && result;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(hmacKey);
+        }
     }
 
     private byte[] ReadHmacKey()
