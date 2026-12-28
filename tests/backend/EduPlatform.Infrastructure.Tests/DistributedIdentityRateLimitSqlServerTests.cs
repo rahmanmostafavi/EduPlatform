@@ -30,6 +30,29 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
     }
 
     [Fact]
+    public async Task PreviousHmacKeyMustDifferFromCurrentKey()
+    {
+        var key = Convert.ToBase64String(
+            Enumerable.Range(1, 32).Select(value => (byte)value).ToArray());
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:EduPlatform"] = "Server=127.0.0.1;Database=Unavailable;User Id=invalid;Password=invalid;TrustServerCertificate=True;Connect Timeout=1",
+                ["IdentityRateLimiting:HmacKey"] = key,
+                ["IdentityRateLimiting:PreviousHmacKey"] = key
+            })
+            .Build();
+        var store = new IdentityRateLimitStore(configuration);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.TryConsumeAsync(
+                [new IdentityRateLimitBucket("student.otp", "account:test", 60, 5)],
+                CancellationToken.None));
+
+        Assert.Contains("PreviousHmacKey", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task MalformedPolicyIdentifierIsRejectedBeforeDatabaseAccess()
     {
         var configuration = new ConfigurationBuilder()
