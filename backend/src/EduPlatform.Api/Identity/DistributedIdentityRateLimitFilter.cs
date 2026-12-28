@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Infrastructure.Identity;
+using Microsoft.Extensions.Options;
 
 namespace EduPlatform.Api.Identity;
 
@@ -75,17 +76,22 @@ public sealed class DistributedIdentityRateLimitFilter(IdentityRateLimitDescript
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
         var store = httpContext.RequestServices.GetService<IIdentityRateLimitStore>();
-        if (store is null)
+        var limits = httpContext.RequestServices.GetService<IOptions<IdentityRateLimitOptions>>()?.Value;
+        if (store is null || limits is null || !limits.IsValid)
             return Results.Problem(
                 title: "Identity protection is temporarily unavailable.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
         var buckets = new[]
         {
-            new IdentityRateLimitBucket("identity.network.v1", address.ToString(), 60, 60),
-            new IdentityRateLimitBucket("identity.identifier.v1", identifier, 300, 5),
-            new IdentityRateLimitBucket("identity.action." + descriptor.ActionId, "all", 60, 10),
-            new IdentityRateLimitBucket("identity.global.v1", "all", 60, 300)
+            new IdentityRateLimitBucket("identity.network.v1", address.ToString(),
+                limits.NetworkWindowSeconds, limits.NetworkPermitLimit),
+            new IdentityRateLimitBucket("identity.identifier.v1", identifier,
+                limits.IdentifierWindowSeconds, limits.IdentifierPermitLimit),
+            new IdentityRateLimitBucket("identity.action." + descriptor.ActionId, "all",
+                limits.ActionWindowSeconds, limits.ActionPermitLimit),
+            new IdentityRateLimitBucket("identity.global.v1", "all",
+                limits.GlobalWindowSeconds, limits.GlobalPermitLimit)
         };
 
         bool allowed;
