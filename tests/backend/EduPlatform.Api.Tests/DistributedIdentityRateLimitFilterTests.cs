@@ -101,7 +101,7 @@ public sealed class DistributedIdentityRateLimitFilterTests
     private sealed class RecordingRateLimitStore(bool allowed) : IIdentityRateLimitStore
     {
         public int CallCount { get; private set; }
-        public IReadOnlyCollection<IdentityRateLimitBucket> Buckets { get; private set; } =
+        public IdentityRateLimitBucket[] Buckets { get; private set; } =
             Array.Empty<IdentityRateLimitBucket>();
 
         public Task<bool> TryConsumeAsync(
