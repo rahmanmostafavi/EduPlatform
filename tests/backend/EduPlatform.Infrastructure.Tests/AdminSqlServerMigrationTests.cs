@@ -771,7 +771,7 @@ public sealed class AdminSqlServerMigrationTests
                     accountRepository, passwordHasher, totpService, recoveryRepository,
                     recoveryCodeGenerator, sessionRepository, sessionService, auditRepository,
                     transaction, new FixedTimeProvider(replacementNow),
-                    new AdminMfaRecoveryResultRepository(context), CreateRecoveryResultProtector());
+                    new AdminMfaRecoveryResultRepository(failedReplacementContext), CreateRecoveryResultProtector());
 
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacementService.ConfirmAsync(
@@ -816,7 +816,8 @@ public sealed class AdminSqlServerMigrationTests
                 var replacementService = new AdminMfaReplacementService(
                     accountRepository, passwordHasher, totpService, recoveryRepository,
                     recoveryCodeGenerator, sessionRepository, sessionService, auditRepository,
-                    transaction, new FixedTimeProvider(replacementNow));
+                    transaction, new FixedTimeProvider(replacementNow),
+                    new AdminMfaRecoveryResultRepository(retryReplacementContext), CreateRecoveryResultProtector());
 
                 var result = await replacementService.ConfirmAsync(
                     totpAccount.Id, totpSignInPassword, null, replacementRecoveryCode,
