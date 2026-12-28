@@ -149,6 +149,51 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
 
             var currentOnlyStore = CreateStore(databaseBuilder.ConnectionString, currentKey);
             Assert.False(await currentOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+
+            await using var cleanupConnection = new SqlConnection(databaseBuilder.ConnectionString);
+            await cleanupConnection.OpenAsync();
+            await using (var expireCounters = cleanupConnection.CreateCommand())
+            {
+                expireCounters.CommandText = """
+                    UPDATE [identity].[IdentityRateLimitCounters]
+                    SET [ExpiresAtUtc] = DATEADD(SECOND, -1, SYSUTCDATETIME())
+                    WHERE [PolicyId] = @PolicyId;
+                    """;
+                expireCounters.Parameters.Add(new SqlParameter("@PolicyId", SqlDbType.VarChar, 80)
+                {
+                    Value = "rotation"
+                });
+                await expireCounters.ExecuteNonQueryAsync();
+            }
+
+            await using (var cleanup = cleanupConnection.CreateCommand())
+            {
+                cleanup.CommandText = "[identity].[PurgeExpiredIdentityRateLimitCounters]";
+                cleanup.CommandType = CommandType.StoredProcedure;
+                cleanup.Parameters.Add(new SqlParameter("@NowUtc", SqlDbType.DateTime2)
+                {
+                    Value = DateTime.UtcNow
+                });
+                cleanup.Parameters.Add(new SqlParameter("@BatchSize", SqlDbType.Int)
+                {
+                    Value = 100
+                });
+                Assert.True(Convert.ToInt32(await cleanup.ExecuteScalarAsync()) >= 2);
+            }
+
+            await using (var countRemaining = cleanupConnection.CreateCommand())
+            {
+                countRemaining.CommandText = """
+                    SELECT COUNT(*)
+                    FROM [identity].[IdentityRateLimitCounters]
+                    WHERE [PolicyId] = @PolicyId;
+                    """;
+                countRemaining.Parameters.Add(new SqlParameter("@PolicyId", SqlDbType.VarChar, 80)
+                {
+                    Value = "rotation"
+                });
+                Assert.Equal(0, Convert.ToInt32(await countRemaining.ExecuteScalarAsync()));
+            }
         }
         finally
         {
