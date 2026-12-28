@@ -178,10 +178,30 @@ public sealed class AddDistributedIdentityRateLimitCounters : Migration
                 END CATCH;
             END;
             """);
+
+        migrationBuilder.Sql("""
+            CREATE OR ALTER PROCEDURE [identity].[PurgeExpiredIdentityRateLimitCounters]
+                @NowUtc datetime2(0),
+                @BatchSize int
+            AS
+            BEGIN
+                SET NOCOUNT ON;
+
+                IF @BatchSize NOT BETWEEN 1 AND 5000
+                    THROW 51023, 'Rate-limit cleanup batch size is invalid.', 1;
+
+                DELETE TOP (@BatchSize)
+                FROM [identity].[IdentityRateLimitCounters] WITH (ROWLOCK)
+                WHERE [ExpiresAtUtc] <= @NowUtc;
+
+                SELECT @@ROWCOUNT;
+            END;
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.Sql("DROP PROCEDURE IF EXISTS [identity].[PurgeExpiredIdentityRateLimitCounters];");
         migrationBuilder.Sql("DROP PROCEDURE IF EXISTS [identity].[ConsumeRateLimitBuckets];");
         migrationBuilder.DropTable(name: "IdentityRateLimitCounters", schema: "identity");
     }
