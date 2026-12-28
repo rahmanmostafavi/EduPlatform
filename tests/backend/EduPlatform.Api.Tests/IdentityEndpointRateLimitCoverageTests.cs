@@ -1,5 +1,10 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using System.Net.Http.Json;
 using EduPlatform.Infrastructure.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -71,6 +76,73 @@ public sealed class IdentityEndpointRateLimitCoverageTests
             Assert.Equal("identity.network.v1", buckets[0].PolicyId);
             Assert.Equal("identity.global.v1", buckets[3].PolicyId);
         });
+    }
+
+    [Fact]
+    public async Task AuthenticatedAdministratorIdentityRoutesUseTheDistributedStore()
+    {
+        var store = new RecordingRateLimitStore();
+        using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IIdentityRateLimitStore>(store);
+                services.AddSingleton<IStartupFilter, LoopbackAddressStartupFilter>();
+                services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = TestAuthenticationHandler.SchemeName;
+                    options.DefaultChallengeScheme = TestAuthenticationHandler.SchemeName;
+                }).AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(
+                    TestAuthenticationHandler.SchemeName, _ => { });
+            }));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(TestAuthenticationHandler.SchemeName, "test");
+
+        var requests = new Func<Task<HttpResponseMessage>>[]
+        {
+            () => client.PostAsync("/api/v1/admin-auth/session/logout-all", content: null),
+            () => client.GetAsync("/api/v1/admin-auth/sessions"),
+            () => client.GetAsync("/api/v1/admin-auth/me/permissions")
+        };
+
+        foreach (var send in requests)
+        {
+            using var response = await send();
+        }
+
+        Assert.Equal(requests.Length, store.CallCount);
+        Assert.All(store.Batches, buckets =>
+        {
+            Assert.Equal(4, buckets.Length);
+            Assert.Equal("identity.identifier.v1", buckets[1].PolicyId);
+            Assert.StartsWith("identity.action.admin.", buckets[2].PolicyId, StringComparison.Ordinal);
+        });
+    }
+
+    private sealed class TestAuthenticationHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        public const string SchemeName = "IdentityRateLimitTest";
+        private static readonly Guid AdminId = Guid.Parse("d2b63f6e-7b6e-4e8d-aeb7-bd4b8e4a5c10");
+        private static readonly Guid SessionId = Guid.Parse("4b2a2a12-9b9d-4c7f-9f4c-9e1d6a2c3b40");
+
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var claims = new[]
+            {
+                new Claim("account_type", "admin"),
+                new Claim(ClaimTypes.NameIdentifier, AdminId.ToString()),
+                new Claim("sid", SessionId.ToString()),
+                new Claim(ClaimTypes.Role, "Admin")
+            };
+            var identity = new ClaimsIdentity(claims, Scheme.Name);
+            var principal = new ClaimsPrincipal(identity);
+            return Task.FromResult(AuthenticateResult.Success(
+                new AuthenticationTicket(principal, Scheme.Name)));
+        }
     }
 
     private sealed class LoopbackAddressStartupFilter : IStartupFilter
