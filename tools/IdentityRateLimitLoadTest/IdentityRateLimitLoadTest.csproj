@@ -7,5 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../backend/src/EduPlatform.Infrastructure/EduPlatform.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Memory" Version="10.0.0" />
   </ItemGroup>
 </Project>
