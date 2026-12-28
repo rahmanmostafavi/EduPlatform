@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using EduPlatform.Application.Identity;
 using Microsoft.Extensions.Configuration;
 
@@ -16,8 +17,8 @@ public sealed class AdminMfaRecoveryResultProtector(IConfiguration configuration
         get
         {
             var id = configuration[ActiveKeyIdPath];
-            if (string.IsNullOrWhiteSpace(id) || id.Length > 100)
-                throw new InvalidOperationException($"{ActiveKeyIdPath} must be configured with a bounded key ID.");
+            if (!IsValidKeyId(id))
+                throw new InvalidOperationException($"{ActiveKeyIdPath} must be configured with a key ID containing only letters, digits, dot, underscore, or hyphen (max 100 characters).");
             _ = GetKey(id);
             return id;
         }
@@ -49,7 +50,7 @@ public sealed class AdminMfaRecoveryResultProtector(IConfiguration configuration
 
     private byte[] GetKey(string keyId)
     {
-        if (string.IsNullOrWhiteSpace(keyId) || keyId.Length > 100)
+        if (!IsValidKeyId(keyId))
             throw new CryptographicException("Invalid MFA recovery result key ID.");
         var configured = configuration[$"{KeyRingPath}:{keyId}"];
         if (string.IsNullOrWhiteSpace(configured))
@@ -64,6 +65,9 @@ public sealed class AdminMfaRecoveryResultProtector(IConfiguration configuration
             throw new InvalidOperationException($"Configured MFA recovery key '{keyId}' must decode to exactly 32 bytes.");
         return key;
     }
+
+    private static bool IsValidKeyId(string? keyId) =>
+        !string.IsNullOrEmpty(keyId) && keyId.Length <= 100 && Regex.IsMatch(keyId, "^[A-Za-z0-9._-]+$", RegexOptions.CultureInvariant);
 
     private static byte[] CreateAssociatedData(Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt) =>
         Encoding.UTF8.GetBytes($"{resultId:D}|{adminAccountId:D}|{expiresAt.ToUnixTimeMilliseconds()}");
