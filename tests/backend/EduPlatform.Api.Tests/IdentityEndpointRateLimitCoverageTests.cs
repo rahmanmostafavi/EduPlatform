@@ -115,7 +115,7 @@ public sealed class IdentityEndpointRateLimitCoverageTests
         {
             Assert.Equal(4, buckets.Length);
             Assert.Equal("identity.identifier.v1", buckets[1].PolicyId);
-            Assert.StartsWith("identity.action.admin.", buckets[2].PolicyId, StringComparison.Ordinal);
+            Assert.StartsWith("identity.action.admin.", buckets[2].PolicyId);
         });
     }
 
