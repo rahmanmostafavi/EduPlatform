@@ -42,13 +42,13 @@ public sealed class AdminMfaReplacementService(
         var stored = await recoveryResultRepository.GetByHandleHashAsync(handleHash, cancellationToken);
         var now = timeProvider.GetUtcNow();
         if (stored is null || stored.ExpiresAt <= now ||
-            !string.Equals(stored.KeyId, recoveryResultProtector.KeyId, StringComparison.Ordinal))
+            string.IsNullOrWhiteSpace(stored.KeyId))
             return null;
 
         try
         {
             var plaintext = recoveryResultProtector.Decrypt(
-                stored.Id, stored.AdminAccountId, stored.ExpiresAt,
+                stored.KeyId, stored.Id, stored.AdminAccountId, stored.ExpiresAt,
                 stored.Ciphertext, stored.Nonce, stored.Tag);
             var payload = JsonSerializer.Deserialize<AdminMfaRecoveryResultPayload>(plaintext);
             if (payload is null || payload.AdminAccountId != stored.AdminAccountId ||
