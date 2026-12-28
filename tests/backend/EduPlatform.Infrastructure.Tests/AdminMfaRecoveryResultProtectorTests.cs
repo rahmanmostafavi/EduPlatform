@@ -45,12 +45,12 @@ public sealed class AdminMfaRecoveryResultProtectorTests
         var expiresAt = DateTimeOffset.Parse("2026-12-28T12:05:00Z");
         var encrypted = protector.Encrypt(resultId, adminId, expiresAt, [1, 2, 3, 4]);
 
-        Assert.Throws<CryptographicException>(() => protector.Decrypt(
+        Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
             resultId, Guid.NewGuid(), expiresAt, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag));
 
         var tampered = encrypted.Ciphertext.ToArray();
         tampered[0] ^= 0x40;
-        Assert.Throws<CryptographicException>(() => protector.Decrypt(
+        Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
             resultId, adminId, expiresAt, tampered, encrypted.Nonce, encrypted.Tag));
     }
 
