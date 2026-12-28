@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 
@@ -27,7 +26,7 @@ public static class AdminIdentityEndpoints
             if (session is null) return Results.Unauthorized();
             return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken,
                 session.ExpiresAt, services, httpContext, session.RecoveryCodes);
-        }).AllowAnonymous().RequireRateLimiting("identity-otp");
+        }).AllowAnonymous().AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.AdminUsername("admin.sign-in")));
 
         group.MapPost("/sign-in/recovery", async Task<IResult> (
             AdminRecoverySignInRequest request, HttpContext httpContext, IServiceProvider services, CancellationToken cancellationToken) =>
@@ -44,7 +43,7 @@ public static class AdminIdentityEndpoints
             if (session is null) return Results.Unauthorized();
             return CreateTokenResponse(session.AdminAccountId, session.SessionId, session.RefreshToken,
                 session.ExpiresAt, services, httpContext, session.RecoveryCodes);
-        }).AllowAnonymous().RequireRateLimiting("identity-otp");
+        }).AllowAnonymous().AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.AdminUsername("admin.sign-in.recovery")));
 
         group.MapPost("/session/refresh", async Task<IResult> (
             AdminRefreshSessionRequest request, HttpContext httpContext, IServiceProvider services, CancellationToken cancellationToken) =>
@@ -72,7 +71,7 @@ public static class AdminIdentityEndpoints
 
             if (rotated is null) return Results.Unauthorized();
             return CreateTokenResponse(rotated.AdminAccountId, rotated.SessionId, rotated.RefreshToken, rotated.ExpiresAt, services, httpContext);
-        }).AllowAnonymous().RequireRateLimiting("identity-otp");
+        }).AllowAnonymous().AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("admin.session.refresh")));
 
         group.MapPost("/session/logout", async Task<IResult> (
             AdminLogoutSessionRequest request, IServiceProvider services, CancellationToken cancellationToken) =>
@@ -84,7 +83,7 @@ public static class AdminIdentityEndpoints
             var revoked = await services.GetRequiredService<AdminSessionService>()
                 .RevokeByRefreshTokenAsync(request.RefreshToken, cancellationToken);
             return revoked ? Results.NoContent() : Results.Unauthorized();
-        }).AllowAnonymous().RequireRateLimiting("identity-otp");
+        }).AllowAnonymous().AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("admin.session.logout")));
 
         group.MapPost("/session/logout-all", async Task<IResult> (
             ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
@@ -109,7 +108,7 @@ public static class AdminIdentityEndpoints
             {
                 return Results.Conflict(new { error = "Concurrent session activity prevented sign-out. Retry the request." });
             }
-        }).RequireAuthorization().RequireRateLimiting("identity-otp");
+        }).RequireAuthorization().AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.AdminSubject("admin.session.logout-all")));
 
         group.MapGet("/sessions", async Task<IResult> (
             ClaimsPrincipal user, IServiceProvider services, CancellationToken cancellationToken) =>
@@ -155,7 +154,7 @@ public static class AdminIdentityEndpoints
                 return Results.Unauthorized();
             }
         }).RequireAuthorization($"{AdminPermissionPolicyProvider.PolicyPrefix}admin.security.manage-mfa")
-          .RequireRateLimiting("identity-otp");
+          .AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.AdminSubject("admin.mfa.replacement.begin")));
 
         group.MapPost("/mfa/replacement/confirm", async Task<IResult> (
             AdminMfaReplacementConfirmRequest request, ClaimsPrincipal user, HttpContext httpContext, IServiceProvider services,
@@ -228,7 +227,7 @@ public static class AdminIdentityEndpoints
                 recoveryCodes = result.RecoveryCodes
             });
         }).RequireAuthorization($"{AdminPermissionPolicyProvider.PolicyPrefix}admin.security.manage-mfa")
-          .RequireRateLimiting("identity-otp");
+          .AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.AdminSubject("admin.mfa.replacement.confirm")));
 
         // The anonymous recovery-result route is intentionally not mapped until
         // distributed rate limiting and trusted-proxy enforcement are available.
