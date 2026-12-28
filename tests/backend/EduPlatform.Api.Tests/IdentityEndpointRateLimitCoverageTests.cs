@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Json;
@@ -95,7 +96,7 @@ public sealed class IdentityEndpointRateLimitCoverageTests
                     options.DefaultChallengeScheme = TestAuthenticationHandler.SchemeName;
                 }).AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(
                     TestAuthenticationHandler.SchemeName, _ => { });
-                services.AddSingleton<IAuthorizationHandler, TestAdminPermissionHandler>();
+                services.Replace(ServiceDescriptor.Singleton<IAuthorizationPolicyProvider, TestAuthorizationPolicyProvider>());
             }));
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
@@ -127,15 +128,13 @@ public sealed class IdentityEndpointRateLimitCoverageTests
         });
     }
 
-    private sealed class TestAdminPermissionHandler : AuthorizationHandler<AdminPermissionRequirement>
+    private sealed class TestAuthorizationPolicyProvider(IOptions<AuthorizationOptions> options)
+        : DefaultAuthorizationPolicyProvider(options)
     {
-        protected override Task HandleRequirementAsync(
-            AuthorizationHandlerContext context, AdminPermissionRequirement requirement)
-        {
-            if (string.Equals(context.User.FindFirst("account_type")?.Value, "admin", StringComparison.Ordinal))
-                context.Succeed(requirement);
-            return Task.CompletedTask;
-        }
+        public override Task<AuthorizationPolicy?> GetPolicyAsync(string policyName) =>
+            policyName.StartsWith(AdminPermissionPolicyProvider.PolicyPrefix, StringComparison.Ordinal)
+                ? GetDefaultPolicyAsync()
+                : base.GetPolicyAsync(policyName);
     }
 
     private sealed class TestAuthenticationHandler(
