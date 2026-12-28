@@ -126,7 +126,8 @@ public static class AdminIdentityEndpoints
 
             var activeSessions = await sessions.GetActiveSessionsAsync(adminId, cancellationToken);
             return Results.Ok(new { sessions = activeSessions });
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.AdminSubject("admin.sessions.list")));
 
         group.MapPost("/mfa/replacement/begin", async Task<IResult> (
             AdminMfaReplacementBeginRequest request, ClaimsPrincipal user, HttpContext httpContext, IServiceProvider services,
@@ -244,7 +245,8 @@ public static class AdminIdentityEndpoints
 
             var permissions = await authorizationService.GetPermissionsAsync(adminId, cancellationToken);
             return Results.Ok(new { permissions });
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.AdminSubject("admin.permissions.read")));
 
         return endpoints;
     }
