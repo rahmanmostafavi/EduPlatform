@@ -304,7 +304,8 @@ public static class AdminIdentityEndpoints
     public sealed record AdminRefreshSessionRequest(string RefreshToken);
     public sealed record AdminLogoutSessionRequest(string RefreshToken);
     public sealed record AdminMfaReplacementBeginRequest(string Password, string? CurrentTotpCode, string? RecoveryCode);
-    public sealed record AdminMfaRecoveryResultRequest(string RecoveryHandle);\n    public sealed record AdminMfaReplacementConfirmRequest(
+    public sealed record AdminMfaRecoveryResultRequest(string RecoveryHandle);
+    public sealed record AdminMfaReplacementConfirmRequest(
         string Password, string? CurrentTotpCode, string? RecoveryCode,
         string NewTotpCode, string? DeviceLabel, string? RecoveryHandle);
 }
