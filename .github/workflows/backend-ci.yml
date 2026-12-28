@@ -35,6 +35,17 @@ jobs:
         run: dotnet restore EduPlatform.slnx
       - name: Build solution
         run: dotnet build EduPlatform.slnx --configuration Release --no-restore
+      - name: Verify load test requires explicit opt-in
+        shell: bash
+        run: |
+          set +e
+          dotnet run --project tools/IdentityRateLimitLoadTest/IdentityRateLimitLoadTest.csproj --no-build
+          status=$?
+          set -e
+          if [ "$status" -ne 2 ]; then
+            echo "Load test did not fail closed without explicit opt-in (exit code: $status)."
+            exit 1
+          fi
       - name: Test solution
         run: dotnet test EduPlatform.slnx --configuration Release --no-restore
 
