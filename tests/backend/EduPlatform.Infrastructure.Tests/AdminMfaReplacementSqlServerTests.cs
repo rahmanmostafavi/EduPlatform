@@ -210,7 +210,8 @@ public sealed class AdminMfaReplacementSqlServerTests
                 var sessionService = new AdminSessionService(accounts, sessions, audit, transaction, new FixedTimeProvider(now));
                 var replacement = new AdminMfaReplacementService(
                     accounts, passwordHasher, new TestTotp(), new AdminRecoveryCodeRepository(context),
-                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now));
+                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now),
+                    new AdminMfaRecoveryResultRepository(context), CreateRecoveryResultProtector());
 
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacement.ConfirmAsync(account.Id, password, null, recoveryCode,
@@ -311,7 +312,8 @@ public sealed class AdminMfaReplacementSqlServerTests
                     accounts, sessions, audit, transaction, new FixedTimeProvider(now));
                 var replacement = new AdminMfaReplacementService(
                     accounts, passwordHasher, coordinatingTotp, new AdminRecoveryCodeRepository(context),
-                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now));
+                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now),
+                    new AdminMfaRecoveryResultRepository(context), CreateRecoveryResultProtector());
 
                 return await replacement.ConfirmAsync(
                     account.Id, password, null, recoveryCode, "222222", "replacement-device", "sqlserver-test-handle", CancellationToken.None);
