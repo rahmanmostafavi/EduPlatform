@@ -8,7 +8,6 @@ using EduPlatform.Api.Identity;
 using EduPlatform.Api.Catalog;
 using EduPlatform.Api.Payments;
 using EduPlatform.Infrastructure;
-using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -57,20 +56,6 @@ if (hasSigningConfiguration)
 {
     builder.Services.AddScoped<AccessTokenIssuer>();
 }
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("identity-otp", context => RateLimitPartition.GetFixedWindowLimiter(
-        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        factory: _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 4,
-            Window = TimeSpan.FromMinutes(1),
-            AutoReplenishment = true,
-            QueueLimit = 0
-        }));
-});
-
 var sqlServerConnectionString = builder.Configuration.GetConnectionString("EduPlatform");
 if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
 {
