@@ -104,7 +104,7 @@ public sealed class AdminMfaRecoveryResultProtectorTests
     public void MissingOrInvalidEncryptionKeyFailsClosed()
     {
         var missing = new AdminMfaRecoveryResultProtector(CreateConfiguration());
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.ThrowsAny<CryptographicException>(() =>
             missing.Encrypt(Guid.NewGuid(), Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(5), [1]));
 
         var invalid = new AdminMfaRecoveryResultProtector(CreateConfiguration(Convert.ToBase64String(new byte[16])));
