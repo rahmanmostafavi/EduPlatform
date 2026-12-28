@@ -11,9 +11,9 @@ public sealed class AdminMfaRecoveryResultProtectorTests
     {
         var values = new Dictionary<string, string?>
         {
-            ["AdminSecurity:MfaRecoveryResultEncryptionKeyId"] = "test-key-v1"
+            ["AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId"] = "test-key-v1"
         };
-        if (key is not null) values["AdminSecurity:MfaRecoveryResultEncryptionKey"] = key;
+        if (key is not null) values["AdminSecurity:MfaRecoveryResultEncryption:Keys:test-key-v1"] = key;
         return new ConfigurationBuilder().AddInMemoryCollection(values).Build();
     }
 
