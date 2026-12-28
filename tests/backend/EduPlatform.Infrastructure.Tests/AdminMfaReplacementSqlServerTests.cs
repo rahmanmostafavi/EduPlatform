@@ -6,12 +6,20 @@ using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace EduPlatform.Infrastructure.Tests;
 
 public sealed class AdminMfaReplacementSqlServerTests
 {
+    private static AdminMfaRecoveryResultProtector CreateRecoveryResultProtector() =>
+        new(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminSecurity:MfaRecoveryResultEncryptionKeyId"] = "test-key-v1",
+            ["AdminSecurity:MfaRecoveryResultEncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+        }).Build());
+
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
@@ -99,7 +107,7 @@ public sealed class AdminMfaReplacementSqlServerTests
                 var sessions = new AdminSessionRepository(context);
                 var audit = new SecurityAuditRepository(context);
                 var transaction = new AdminIdentityTransaction(context);
-                var sessionService = new AdminSessionService(accounts, sessions, audit, transaction, new FixedTimeProvider(now));
+                var sessionService = new AdminSessionService(accounts, sessions, audit, transaction, new FixedTimeProvider(now), new AdminMfaRecoveryResultRepository(context), CreateRecoveryResultProtector());
                 var replacement = new AdminMfaReplacementService(
                     accounts, passwordHasher, new TestTotp(), new AdminRecoveryCodeRepository(context),
                     recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now));
