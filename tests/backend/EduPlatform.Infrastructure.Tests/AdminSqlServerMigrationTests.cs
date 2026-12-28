@@ -812,7 +812,7 @@ public sealed class AdminSqlServerMigrationTests
 
                 var result = await replacementService.ConfirmAsync(
                     totpAccount.Id, totpSignInPassword, null, replacementRecoveryCode,
-                    replacementCode, "sqlserver-mfa-replacement", CancellationToken.None);
+                    replacementCode, "sqlserver-mfa-replacement", replacementRecoveryHandle, CancellationToken.None);
                 Assert.NotNull(result);
                 Assert.Equal(10, result!.RecoveryCodes.Count);
             }
