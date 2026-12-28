@@ -5,47 +5,63 @@ using Microsoft.Extensions.Configuration;
 
 namespace EduPlatform.Infrastructure.Identity;
 
-/// <summary>AES-256-GCM protector for short-lived MFA recovery results, using a key independent from TOTP.</summary>
+/// <summary>AES-256-GCM protector supporting an active encryption key and retained decryption keys.</summary>
 public sealed class AdminMfaRecoveryResultProtector(IConfiguration configuration) : IAdminMfaRecoveryResultProtector
 {
-    public string KeyId => configuration["AdminSecurity:MfaRecoveryResultEncryptionKeyId"]
-        ?? throw new InvalidOperationException("AdminSecurity:MfaRecoveryResultEncryptionKeyId must be configured.");
+    private const string KeyRingPath = "AdminSecurity:MfaRecoveryResultEncryption:Keys";
+    private const string ActiveKeyIdPath = "AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId";
+
+    public string KeyId
+    {
+        get
+        {
+            var id = configuration[ActiveKeyIdPath];
+            if (string.IsNullOrWhiteSpace(id) || id.Length > 100)
+                throw new InvalidOperationException($"{ActiveKeyIdPath} must be configured with a bounded key ID.");
+            _ = GetKey(id);
+            return id;
+        }
+    }
 
     public (byte[] Ciphertext, byte[] Nonce, byte[] Tag) Encrypt(
         Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt, ReadOnlySpan<byte> plaintext)
     {
+        var keyId = KeyId;
         var nonce = RandomNumberGenerator.GetBytes(12);
         var ciphertext = new byte[plaintext.Length];
         var tag = new byte[16];
-        using var aes = new AesGcm(GetKey(), tag.Length);
+        using var aes = new AesGcm(GetKey(keyId), tag.Length);
         aes.Encrypt(nonce, plaintext, ciphertext, tag, CreateAssociatedData(resultId, adminAccountId, expiresAt));
         return (ciphertext, nonce, tag);
     }
 
     public byte[] Decrypt(
-        Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt,
+        string keyId, Guid resultId, Guid adminAccountId, DateTimeOffset expiresAt,
         ReadOnlySpan<byte> ciphertext, ReadOnlySpan<byte> nonce, ReadOnlySpan<byte> tag)
     {
-        if (nonce.Length != 12 || tag.Length != 16) throw new CryptographicException("Invalid MFA recovery result payload.");
+        if (nonce.Length != 12 || tag.Length != 16)
+            throw new CryptographicException("Invalid MFA recovery result payload.");
         var plaintext = new byte[ciphertext.Length];
-        using var aes = new AesGcm(GetKey(), tag.Length);
+        using var aes = new AesGcm(GetKey(keyId), tag.Length);
         aes.Decrypt(nonce, ciphertext, tag, plaintext, CreateAssociatedData(resultId, adminAccountId, expiresAt));
         return plaintext;
     }
 
-    private byte[] GetKey()
+    private byte[] GetKey(string keyId)
     {
-        var configured = configuration["AdminSecurity:MfaRecoveryResultEncryptionKey"];
+        if (string.IsNullOrWhiteSpace(keyId) || keyId.Length > 100)
+            throw new CryptographicException("Invalid MFA recovery result key ID.");
+        var configured = configuration[$"{KeyRingPath}:{keyId}"];
         if (string.IsNullOrWhiteSpace(configured))
-            throw new InvalidOperationException("AdminSecurity:MfaRecoveryResultEncryptionKey must be configured.");
+            throw new CryptographicException("MFA recovery result encryption key is unavailable.");
         byte[] key;
         try { key = Convert.FromBase64String(configured); }
         catch (FormatException exception)
         {
-            throw new InvalidOperationException("AdminSecurity:MfaRecoveryResultEncryptionKey must be a base64-encoded 32-byte key.", exception);
+            throw new InvalidOperationException($"Configured MFA recovery key '{keyId}' must be base64-encoded.", exception);
         }
         if (key.Length != 32)
-            throw new InvalidOperationException("AdminSecurity:MfaRecoveryResultEncryptionKey must decode to exactly 32 bytes.");
+            throw new InvalidOperationException($"Configured MFA recovery key '{keyId}' must decode to exactly 32 bytes.");
         return key;
     }
 
