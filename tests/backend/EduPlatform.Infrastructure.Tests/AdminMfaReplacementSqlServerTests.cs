@@ -107,10 +107,11 @@ public sealed class AdminMfaReplacementSqlServerTests
                 var sessions = new AdminSessionRepository(context);
                 var audit = new SecurityAuditRepository(context);
                 var transaction = new AdminIdentityTransaction(context);
-                var sessionService = new AdminSessionService(accounts, sessions, audit, transaction, new FixedTimeProvider(now), new AdminMfaRecoveryResultRepository(context), CreateRecoveryResultProtector());
+                var sessionService = new AdminSessionService(accounts, sessions, audit, transaction, new FixedTimeProvider(now));
                 var replacement = new AdminMfaReplacementService(
                     accounts, passwordHasher, new TestTotp(), new AdminRecoveryCodeRepository(context),
-                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now));
+                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now),
+                    new AdminMfaRecoveryResultRepository(context), CreateRecoveryResultProtector());
 
                 var exception = await Assert.ThrowsAsync<DbUpdateException>(() =>
                     replacement.ConfirmAsync(account.Id, password, null, recoveryCode,
