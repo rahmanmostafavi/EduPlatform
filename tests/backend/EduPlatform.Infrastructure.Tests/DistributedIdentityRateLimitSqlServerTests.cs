@@ -106,6 +106,23 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
             var outcomes = await Task.WhenAll(attempts);
             Assert.Equal(5, outcomes.Count(allowed => allowed));
             Assert.Equal(27, outcomes.Count(allowed => !allowed));
+
+            // A dual-key overlap keeps the new digest counter in sync before the old key is retired.
+            var previousKey = Convert.ToBase64String(
+                Enumerable.Range(1, 32).Select(value => (byte)value).ToArray());
+            var currentKey = Convert.ToBase64String(
+                Enumerable.Range(33, 32).Select(value => (byte)value).ToArray());
+            var rotationBucket = new IdentityRateLimitBucket("rotation", "account:rotation", 300, 2);
+
+            var previousOnlyStore = CreateStore(databaseBuilder.ConnectionString, previousKey);
+            Assert.True(await previousOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+
+            var overlapStore = CreateStore(databaseBuilder.ConnectionString, currentKey, previousKey);
+            Assert.True(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+            Assert.False(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+
+            var currentOnlyStore = CreateStore(databaseBuilder.ConnectionString, currentKey);
+            Assert.False(await currentOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
         }
         finally
         {
@@ -115,6 +132,25 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
             drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
             await drop.ExecuteNonQueryAsync();
         }
+    }
+
+    private static IdentityRateLimitStore CreateStore(
+        string connectionString,
+        string currentKey,
+        string? previousKey = null)
+    {
+        var settings = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:EduPlatform"] = connectionString,
+            ["IdentityRateLimiting:HmacKey"] = currentKey
+        };
+        if (previousKey is not null)
+            settings["IdentityRateLimiting:PreviousHmacKey"] = previousKey;
+
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(settings)
+            .Build();
+        return new IdentityRateLimitStore(configuration);
     }
 
     private static async Task<bool> ConsumeAsync(
