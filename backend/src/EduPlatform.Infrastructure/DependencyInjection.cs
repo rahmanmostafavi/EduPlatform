@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddDbContext<EduPlatformDbContext>(options =>
             options.UseSqlServer(sqlServerConnectionString));
         services.AddSingleton<IIdentityRateLimitStore, IdentityRateLimitStore>();
+        services.AddHostedService<IdentityRateLimitCounterCleanupWorker>();
         services.AddScoped<ICourseRepository, CourseRepository>();
         services.AddScoped<ICourseCatalogRepository, CourseCatalogRepository>();
         services.AddScoped<CourseCatalogService>();
