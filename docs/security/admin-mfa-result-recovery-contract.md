@@ -1,8 +1,8 @@
 # Administrator MFA replacement result-recovery contract
 
 - Status: Partially implemented; not production-ready.
-- Implemented on the current feature branch: challenge-bound handle validation on confirmation; encrypted result entity/table and manual migration; AES-256-GCM protector with a separate key setting; transactional result insertion; five-minute expiry checks; periodic expired-row cleanup.
-- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, multi-key decryption/rotation, retrieval audit events, and complete SQL Server/API integration coverage.
+- Implemented on the current feature branch: challenge-bound handle validation on confirmation; encrypted result entity/table and manual migration; AES-256-GCM protector with a separate key setting; transactional result insertion; five-minute expiry checks; periodic expired-row cleanup; retrieval-time validation of session/account status and session/token binding; application-level success/denial retrieval audit events.
+- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, multi-key decryption/rotation, and complete SQL Server/API integration coverage. Retrieval success and denial audit events are implemented in the application service; route-level audit/throttling behavior remains gated with the route.
 - Related decision: [ADR-004](../architecture/ADR-004-admin-mfa-recovery.md).
 - Scope: recovery of the new refresh token and one-time recovery codes if the MFA-confirmation HTTP response is lost after its SQL transaction commits.
 
