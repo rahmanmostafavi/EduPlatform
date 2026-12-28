@@ -2,7 +2,9 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Net.Http.Json;
@@ -93,6 +95,7 @@ public sealed class IdentityEndpointRateLimitCoverageTests
                     options.DefaultChallengeScheme = TestAuthenticationHandler.SchemeName;
                 }).AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>(
                     TestAuthenticationHandler.SchemeName, _ => { });
+                services.AddSingleton<IAuthorizationHandler, TestAdminPermissionHandler>();
             }));
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
@@ -102,6 +105,11 @@ public sealed class IdentityEndpointRateLimitCoverageTests
         {
             () => client.PostAsync("/api/v1/admin-auth/session/logout-all", content: null),
             () => client.GetAsync("/api/v1/admin-auth/sessions"),
+            () => client.PostAsJsonAsync("/api/v1/admin-auth/mfa/replacement/begin",
+                new { password = "test", currentTotpCode = "000000", recoveryCode = (string?)null }),
+            () => client.PostAsJsonAsync("/api/v1/admin-auth/mfa/replacement/confirm",
+                new { password = "test", currentTotpCode = "000000", recoveryCode = (string?)null,
+                    newTotpCode = "000000", deviceLabel = (string?)null, recoveryHandle = (string?)null }),
             () => client.GetAsync("/api/v1/admin-auth/me/permissions")
         };
 
@@ -117,6 +125,17 @@ public sealed class IdentityEndpointRateLimitCoverageTests
             Assert.Equal("identity.identifier.v1", buckets[1].PolicyId);
             Assert.StartsWith("identity.action.admin.", buckets[2].PolicyId);
         });
+    }
+
+    private sealed class TestAdminPermissionHandler : AuthorizationHandler<AdminPermissionRequirement>
+    {
+        protected override Task HandleRequirementAsync(
+            AuthorizationHandlerContext context, AdminPermissionRequirement requirement)
+        {
+            if (string.Equals(context.User.FindFirst("account_type")?.Value, "admin", StringComparison.Ordinal))
+                context.Succeed(requirement);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class TestAuthenticationHandler(
