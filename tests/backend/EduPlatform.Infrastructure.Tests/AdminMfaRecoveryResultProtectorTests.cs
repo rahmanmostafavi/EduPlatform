@@ -29,7 +29,7 @@ public sealed class AdminMfaRecoveryResultProtectorTests
 
         var encrypted = protector.Encrypt(resultId, adminId, expiresAt, plaintext);
         var decrypted = protector.Decrypt(
-            resultId, adminId, expiresAt, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag);
+            protector.KeyId, resultId, adminId, expiresAt, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag);
 
         Assert.Equal(plaintext, decrypted);
         Assert.Equal("test-key-v1", protector.KeyId);
@@ -46,12 +46,58 @@ public sealed class AdminMfaRecoveryResultProtectorTests
         var encrypted = protector.Encrypt(resultId, adminId, expiresAt, [1, 2, 3, 4]);
 
         Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
-            resultId, Guid.NewGuid(), expiresAt, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag));
+            protector.KeyId, resultId, Guid.NewGuid(), expiresAt, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag));
 
         var tampered = encrypted.Ciphertext.ToArray();
         tampered[0] ^= 0x40;
         Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
-            resultId, adminId, expiresAt, tampered, encrypted.Nonce, encrypted.Tag));
+            protector.KeyId, resultId, adminId, expiresAt, tampered, encrypted.Nonce, encrypted.Tag));
+    }
+
+    [Fact]
+    public void RetiredKeyCanDecryptExistingPayloadAfterActiveKeyRotation()
+    {
+        var oldKeyId = "key-v1";
+        var newKeyId = "key-v2";
+        var oldKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var newKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var oldConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId"] = oldKeyId,
+            [$"AdminSecurity:MfaRecoveryResultEncryption:Keys:{oldKeyId}"] = oldKey
+        }).Build();
+        var rotatedConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId"] = newKeyId,
+            [$"AdminSecurity:MfaRecoveryResultEncryption:Keys:{oldKeyId}"] = oldKey,
+            [$"AdminSecurity:MfaRecoveryResultEncryption:Keys:{newKeyId}"] = newKey
+        }).Build();
+        var oldProtector = new AdminMfaRecoveryResultProtector(oldConfig);
+        var rotatedProtector = new AdminMfaRecoveryResultProtector(rotatedConfig);
+        var resultId = Guid.NewGuid();
+        var adminId = Guid.NewGuid();
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(4);
+        byte[] plaintext = [8, 7, 6, 5];
+
+        var oldEncrypted = oldProtector.Encrypt(resultId, adminId, expiresAt, plaintext);
+        var decryptAfterRotation = rotatedProtector.Decrypt(oldKeyId, resultId, adminId, expiresAt,
+            oldEncrypted.Ciphertext, oldEncrypted.Nonce, oldEncrypted.Tag);
+        var newEncrypted = rotatedProtector.Encrypt(resultId, adminId, expiresAt, plaintext);
+        var decryptNew = rotatedProtector.Decrypt(newKeyId, resultId, adminId, expiresAt,
+            newEncrypted.Ciphertext, newEncrypted.Nonce, newEncrypted.Tag);
+
+        Assert.Equal(plaintext, decryptAfterRotation);
+        Assert.Equal(plaintext, decryptNew);
+        Assert.Equal(newKeyId, rotatedProtector.KeyId);
+    }
+
+    [Fact]
+    public void DecryptRejectsUnknownRetiredKeyId()
+    {
+        var protector = new AdminMfaRecoveryResultProtector(CreateConfiguration(
+            Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))));
+        Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt("removed-key", Guid.NewGuid(),
+            Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(1), [1], new byte[12], new byte[16]));
     }
 
     [Fact]
