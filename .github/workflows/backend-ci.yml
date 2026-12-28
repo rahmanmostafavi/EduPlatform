@@ -63,4 +63,4 @@ jobs:
       - name: Restore solution
         run: dotnet restore EduPlatform.slnx
       - name: Run SQL Server migration and security integration tests
-        run: dotnet test tests/backend/EduPlatform.Infrastructure.Tests/EduPlatform.Infrastructure.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~AdminSqlServerMigrationTests|FullyQualifiedName~AdminMfaReplacementBeginSqlServerTests|FullyQualifiedName~AdminMfaReplacementSqlServerTests"
+        run: dotnet test tests/backend/EduPlatform.Infrastructure.Tests/EduPlatform.Infrastructure.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~AdminSqlServerMigrationTests|FullyQualifiedName~AdminMfaReplacementBeginSqlServerTests|FullyQualifiedName~AdminMfaReplacementSqlServerTests|FullyQualifiedName~DistributedIdentityRateLimitSqlServerTests"
