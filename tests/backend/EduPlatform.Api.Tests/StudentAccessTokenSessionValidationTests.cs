@@ -1,16 +1,12 @@
-using System.IdentityModel.Tokens.Jwt;
 using System.Net.Http.Json;
-using System.Security.Claims;
-using System.Text;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
+using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.IdentityModel.Tokens;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
@@ -30,7 +26,7 @@ public sealed class StudentAccessTokenSessionValidationTests
         using var factory = CreateFactory(accounts, sessions);
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", CreateStudentToken(account.Id, sessionId));
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", new AccessTokenIssuer(factory.Services.GetRequiredService<IConfiguration>(), TimeProvider.System).Issue(account.Id, sessionId).Token);
 
         var beforeRevocation = await client.PostAsJsonAsync(
             "/api/v1/payments/attempts",
