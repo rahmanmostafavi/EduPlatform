@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using EduPlatform.Application.Identity;
 using EduPlatform.Api.Auth;
 using Microsoft.Data.SqlClient;
@@ -65,15 +66,9 @@ public static class IdentityEndpoints
             }
 
             var service = services.GetRequiredService<VerifyStudentPhoneService>();
-            var verified = await service.VerifyAsync(
-                request.PhoneNumberE164,
-                request.Code,
-                cancellationToken);
-
+            var verified = await service.VerifyAsync(request.PhoneNumberE164, request.Code, cancellationToken);
             if (verified)
-            {
                 return Results.Ok(new { verified = true, status = "Active" });
-            }
 
             return Results.BadRequest(new { verified = false, message = "The verification code or account is invalid." });
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentPhone("student.phone.verify")));
@@ -110,7 +105,6 @@ public static class IdentityEndpoints
 
             var session = await services.GetRequiredService<StudentSignInService>()
                 .SignInAsync(request.PhoneNumberE164, request.Code, request.DeviceLabel, cancellationToken);
-
             if (session is null)
                 return Results.Unauthorized();
 
@@ -142,9 +136,6 @@ public static class IdentityEndpoints
             }
             catch (Exception exception) when (IsSqlServerDeadlock(exception))
             {
-                // A concurrent refresh may have committed while this transaction was
-                // selected as the deadlock victim. Retrying the old token can trigger
-                // reuse detection and revoke the family; serialize refreshes client-side.
                 return Results.Conflict(new
                 {
                     error = "The student session was refreshed concurrently. Use the credentials returned by the successful request, or sign in again."
@@ -180,7 +171,65 @@ public static class IdentityEndpoints
             return revoked ? Results.NoContent() : Results.Unauthorized();
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("student.session.logout")));
 
+        var phoneChange = group.MapGroup("/phone/change")
+            .RequireAuthorization(policy => policy.RequireClaim("account_type", "student"));
+
+        phoneChange.MapPost("/request-code", async Task<IResult> (
+            ChangeStudentPhoneRequestCode request,
+            HttpContext httpContext,
+            ChangeStudentPhoneNumberService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId))
+                return Results.Unauthorized();
+
+            try
+            {
+                var requested = await service.RequestAsync(accountId, request.NewPhoneNumberE164, cancellationToken);
+                return requested
+                    ? Results.Accepted(value: new { message = "Verification codes have been sent to both phone numbers." })
+                    : Results.Conflict(new { message = "The account is inactive or the new phone number is unavailable." });
+            }
+            catch (ArgumentException)
+            {
+                return Results.BadRequest(new { message = "Enter a valid Iranian mobile number different from the current number." });
+            }
+            catch (OtpRequestThrottledException)
+            {
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentPhone("student.phone-change.request-code")));
+
+        phoneChange.MapPost("/confirm", async Task<IResult> (
+            ConfirmStudentPhoneChangeRequest request,
+            HttpContext httpContext,
+            ChangeStudentPhoneNumberService service,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId))
+                return Results.Unauthorized();
+
+            var changed = await service.ConfirmAsync(
+                accountId,
+                request.NewPhoneNumberE164,
+                request.CurrentPhoneCode,
+                request.NewPhoneCode,
+                cancellationToken);
+
+            return changed
+                ? Results.Ok(new { changed = true, message = "Phone number changed. Sign in again with the new number." })
+                : Results.BadRequest(new { changed = false, message = "The verification codes, account, or new phone number are invalid." });
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentPhone("student.phone-change.confirm")));
+
         return endpoints;
+    }
+
+    private static bool TryGetStudentAccountId(ClaimsPrincipal principal, out Guid accountId)
+    {
+        var subject = principal.FindFirstValue("sub") ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        return Guid.TryParse(subject, out accountId) && accountId != Guid.Empty;
     }
 
     private static bool IsSqlServerDeadlock(Exception exception) =>
@@ -193,4 +242,9 @@ public static class IdentityEndpoints
     public sealed record SignInVerifyCode(string PhoneNumberE164, string Code, string? DeviceLabel);
     public sealed record RefreshSessionRequest(string RefreshToken);
     public sealed record LogoutSessionRequest(string RefreshToken);
+    public sealed record ChangeStudentPhoneRequestCode(string NewPhoneNumberE164);
+    public sealed record ConfirmStudentPhoneChangeRequest(
+        string NewPhoneNumberE164,
+        string CurrentPhoneCode,
+        string NewPhoneCode);
 }

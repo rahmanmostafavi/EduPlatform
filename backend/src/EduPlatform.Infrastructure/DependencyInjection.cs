@@ -62,6 +62,7 @@ public static class DependencyInjection
         services.AddSingleton<IAdminRecoveryCodeGenerator, AdminRecoveryCodeGenerator>();
         services.AddScoped<RegisterStudentAccountService>();
         services.AddScoped<VerifyStudentPhoneService>();
+        services.AddScoped<ChangeStudentPhoneNumberService>();
         services.AddScoped<StudentSessionService>();
         services.AddScoped<StudentSessionAuthorizationService>();
         services.AddScoped<TeacherSessionService>();
