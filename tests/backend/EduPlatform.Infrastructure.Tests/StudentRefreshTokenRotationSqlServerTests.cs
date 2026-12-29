@@ -52,7 +52,7 @@ public sealed class StudentRefreshTokenRotationSqlServerTests
             await using (var rotationContext = new EduPlatformDbContext(options))
             {
                 var trackedSession = await rotationContext.StudentSessions.SingleAsync(x => x.Id == session.Id);
-                trackedSession.RotateRefreshToken(oldHash, replacementHash, now, TimeSpan.FromDays(30));
+                trackedSession.RotateRefreshToken(oldHash, replacementHash, now, TimeSpan.FromDays(30), TimeSpan.FromDays(30));
                 var consumed = new ConsumedStudentRefreshToken(
                     oldHash, session.Id, session.TokenFamilyId, account.Id, now, now.AddDays(30));
 
@@ -67,6 +67,7 @@ public sealed class StudentRefreshTokenRotationSqlServerTests
                     .SingleAsync(x => x.TokenHash == oldHash);
 
                 Assert.Equal(replacementHash, persisted.RefreshTokenHash);
+                Assert.Equal(now.AddDays(30), persisted.RefreshTokenExpiresAt);
                 Assert.Equal(oldHash, history.TokenHash);
                 Assert.Equal(session.TokenFamilyId, history.TokenFamilyId);
             }
@@ -77,7 +78,7 @@ public sealed class StudentRefreshTokenRotationSqlServerTests
             await using (var duplicateContext = new EduPlatformDbContext(options))
             {
                 var trackedSession = await duplicateContext.StudentSessions.SingleAsync(x => x.Id == session.Id);
-                trackedSession.RotateRefreshToken(replacementHash, secondReplacementHash, now.AddMinutes(1), TimeSpan.FromDays(30));
+                trackedSession.RotateRefreshToken(replacementHash, secondReplacementHash, now.AddMinutes(1), TimeSpan.FromDays(30), TimeSpan.FromDays(30));
                 var duplicateHistory = new ConsumedStudentRefreshToken(
                     oldHash, session.Id, session.TokenFamilyId, account.Id, now.AddMinutes(1), now.AddDays(30));
 
