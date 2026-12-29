@@ -2,10 +2,13 @@ using System.Net.Http.Json;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Api.Auth;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Xunit;
@@ -59,6 +62,21 @@ public sealed class StudentAccessTokenSessionValidationTests
 
             builder.ConfigureTestServices(services =>
             {
+                // Pin the test host's bearer validation parameters after the application
+                // registrations, avoiding configuration-provider ordering differences
+                // in WebApplicationFactory while keeping the real JWT middleware/events.
+                services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+                {
+                    options.TokenValidationParameters.ValidIssuer = "EduPlatform.Api.Tests";
+                    options.TokenValidationParameters.ValidAudience = "EduPlatform.Api.Tests";
+                    options.TokenValidationParameters.IssuerSigningKey =
+                        new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey));
+                    options.TokenValidationParameters.ValidateIssuer = true;
+                    options.TokenValidationParameters.ValidateAudience = true;
+                    options.TokenValidationParameters.ValidateIssuerSigningKey = true;
+                    options.TokenValidationParameters.ValidateLifetime = true;
+                });
+
                 services.RemoveAll<IStudentAccountRepository>();
                 services.RemoveAll<IStudentSessionRepository>();
                 services.AddSingleton<IStudentAccountRepository>(accounts);
