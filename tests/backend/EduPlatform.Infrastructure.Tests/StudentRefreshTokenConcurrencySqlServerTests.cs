@@ -68,8 +68,8 @@ public sealed class StudentRefreshTokenConcurrencySqlServerTests
                 RotateAsync("replacement-one"),
                 RotateAsync("replacement-two"));
 
-            Assert.Single(attempts.Where(x => x));
-            Assert.Single(attempts.Where(x => !x));
+            Assert.Single(attempts, x => x);
+            Assert.Single(attempts, x => !x);
 
             await using (var verify = new EduPlatformDbContext(options))
             {
