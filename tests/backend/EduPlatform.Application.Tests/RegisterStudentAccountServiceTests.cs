@@ -114,6 +114,17 @@ public sealed class RegisterStudentAccountServiceTests
             UpdateCalls++;
             return Task.CompletedTask;
         }
+
+        public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId, string newPhoneNumberE164,
+            DateTimeOffset changedAt, CancellationToken cancellationToken)
+        {
+            var account = Accounts.SingleOrDefault(x => x.Id == accountId);
+            if (account is null || account.Status != StudentAccountStatus.Active ||
+                Accounts.Any(x => x.Id != accountId && x.PhoneNumberE164 == newPhoneNumberE164))
+                return Task.FromResult(false);
+            account.ChangePhoneNumber(newPhoneNumberE164);
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class FakeOneTimePasswordService : IOneTimePasswordService
