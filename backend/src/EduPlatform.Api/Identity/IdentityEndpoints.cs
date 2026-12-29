@@ -1,5 +1,6 @@
 using EduPlatform.Application.Identity;
 using EduPlatform.Api.Auth;
+using Microsoft.Data.SqlClient;
 
 namespace EduPlatform.Api.Identity;
 
@@ -133,8 +134,23 @@ public static class IdentityEndpoints
             if (services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Access-token signing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var rotated = await services.GetRequiredService<StudentSessionService>()
-                .RotateAsync(request.RefreshToken, cancellationToken);
+            RotatedStudentSession? rotated;
+            try
+            {
+                rotated = await services.GetRequiredService<StudentSessionService>()
+                    .RotateAsync(request.RefreshToken, cancellationToken);
+            }
+            catch (Exception exception) when (IsSqlServerDeadlock(exception))
+            {
+                // A concurrent refresh may have committed while this transaction was
+                // selected as the deadlock victim. Retrying the old token can trigger
+                // reuse detection and revoke the family; serialize refreshes client-side.
+                return Results.Conflict(new
+                {
+                    error = "The student session was refreshed concurrently. Use the credentials returned by the successful request, or sign in again."
+                });
+            }
+
             if (rotated is null)
                 return Results.Unauthorized();
 
@@ -166,6 +182,10 @@ public static class IdentityEndpoints
 
         return endpoints;
     }
+
+    private static bool IsSqlServerDeadlock(Exception exception) =>
+        exception is SqlException { Number: 1205 } ||
+        exception.GetBaseException() is SqlException { Number: 1205 };
 
     public sealed record RegisterStudentRequest(string PhoneNumberE164);
     public sealed record VerifyStudentPhoneRequest(string PhoneNumberE164, string Code);
