@@ -44,7 +44,23 @@ public sealed class StudentSessionService(
             await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.refresh_reuse", consumed.StudentAccountId, consumed.SessionId, "detected", "student"), cancellationToken);
             return null;
         }
-        if (!session.IsUsable(now, InactivityLimit)) return null;
+        var account = await accountRepository.GetByIdAsync(session.StudentAccountId, cancellationToken);
+        if (account is null || account.Status != StudentAccountStatus.Active)
+        {
+            await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
+            await auditRepository.AppendAsync(
+                SecurityAuditEvent.Create(now, "session.refresh_denied", session.StudentAccountId, session.Id, "account_inactive", "student"),
+                cancellationToken);
+            return null;
+        }
+
+        if (!session.IsUsable(now, InactivityLimit))
+        {
+            await auditRepository.AppendAsync(
+                SecurityAuditEvent.Create(now, "session.refresh_denied", session.StudentAccountId, session.Id, "denied", "student"),
+                cancellationToken);
+            return null;
+        }
 
         var replacementToken = CreateOpaqueToken();
         var consumedToken = new ConsumedStudentRefreshToken(
