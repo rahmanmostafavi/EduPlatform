@@ -95,7 +95,8 @@ public sealed class StudentSignInServiceTests
         Assert.Null(result);
         Assert.NotNull(session.RevokedAt);
         Assert.Equal("session.refresh_reuse", audit.Events[^1].EventType);
-        Assert.Equal("detected", audit.Events[^1].Outcome);
+        Assert.Equal("detected", Assert.Single(sessions.AtomicRevocationAuditEvents).Outcome);
+        Assert.Empty(audit.Events);
     }
 
     [Fact]
@@ -123,6 +124,7 @@ public sealed class StudentSignInServiceTests
         Assert.Equal("account_inactive", denial.Outcome);
         Assert.Equal(account.Id, denial.AccountId);
         Assert.Equal(session.Id, denial.SessionId);
+        Assert.Equal("session.refresh_denied", Assert.Single(sessions.AtomicRevocationAuditEvents).EventType);
     }
 
     [Fact]
@@ -216,6 +218,7 @@ public sealed class StudentSignInServiceTests
         public int RotateWithHistoryCalls { get; private set; }
         public List<SecurityAuditEvent> AtomicRotationAuditEvents { get; } = [];
         public List<SecurityAuditEvent> AtomicCreateAuditEvents { get; } = [];
+        public List<SecurityAuditEvent> AtomicRevocationAuditEvents { get; } = [];
 
         public Task<bool> AddWithinDeviceLimitAndAuditAsync(StudentSession session, SecurityAuditEvent auditEvent,
             int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
@@ -228,9 +231,10 @@ public sealed class StudentSignInServiceTests
         public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
             Task.FromResult(AddedSessions.SingleOrDefault(x => x.RefreshTokenHash == refreshTokenHash));
 
-        public Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        public Task RevokeAndAuditAsync(Guid sessionId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
         {
             AddedSessions.SingleOrDefault(x => x.Id == sessionId)?.Revoke(revokedAt);
+            AtomicRevocationAuditEvents.Add(auditEvent);
             return Task.CompletedTask;
         }
 
@@ -253,10 +257,11 @@ public sealed class StudentSignInServiceTests
         public Task<bool> IsActiveAsync(Guid studentAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
             Task.FromResult(AddedSessions.Any(x => x.Id == sessionId && x.StudentAccountId == studentAccountId && x.RevokedAt is null));
 
-        public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+        public Task RevokeTokenFamilyAndAuditAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
         {
             foreach (var session in AddedSessions.Where(x => x.TokenFamilyId == tokenFamilyId && x.RevokedAt == null))
                 session.Revoke(revokedAt);
+            AtomicRevocationAuditEvents.Add(auditEvent);
             return Task.CompletedTask;
         }
     }

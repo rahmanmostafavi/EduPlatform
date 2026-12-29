@@ -63,12 +63,11 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
             x => x.RefreshTokenHash == refreshTokenHash,
             cancellationToken);
 
-    public async Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+    public async Task RevokeAndAuditAsync(Guid sessionId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
     {
         var session = await dbContext.StudentSessions.SingleOrDefaultAsync(x => x.Id == sessionId, cancellationToken);
-        if (session is null) return;
-
-        session.Revoke(revokedAt);
+        session?.Revoke(revokedAt);
+        dbContext.SecurityAuditEvents.Add(auditEvent);
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
@@ -119,13 +118,15 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
     public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
         dbContext.ConsumedStudentRefreshTokens.SingleOrDefaultAsync(x => x.TokenHash == tokenHash, cancellationToken);
 
-    public async Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
+    public async Task RevokeTokenFamilyAndAuditAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
     {
         var sessions = await dbContext.StudentSessions
             .Where(x => x.TokenFamilyId == tokenFamilyId && x.RevokedAt == null)
             .ToListAsync(cancellationToken);
         foreach (var session in sessions) session.Revoke(revokedAt);
-        if (sessions.Count > 0) await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.SecurityAuditEvents.Add(auditEvent);
+        // All family revocations and the corresponding security event commit together.
+        await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public Task<bool> IsActiveAsync(

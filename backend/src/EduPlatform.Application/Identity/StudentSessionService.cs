@@ -41,15 +41,14 @@ public sealed class StudentSessionService(
             var consumed = await sessionRepository.GetConsumedTokenByHashAsync(currentHash, cancellationToken);
             if (consumed is null) return null;
 
-            await sessionRepository.RevokeTokenFamilyAsync(consumed.TokenFamilyId, now, cancellationToken);
-            await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.refresh_reuse", consumed.StudentAccountId, consumed.SessionId, "detected", "student"), cancellationToken);
+            await sessionRepository.RevokeTokenFamilyAndAuditAsync(consumed.TokenFamilyId, now,
+                SecurityAuditEvent.Create(now, "session.refresh_reuse", consumed.StudentAccountId, consumed.SessionId, "detected", "student"), cancellationToken);
             return null;
         }
         var account = await accountRepository.GetByIdAsync(session.StudentAccountId, cancellationToken);
         if (account is null || account.Status != StudentAccountStatus.Active)
         {
-            await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
-            await auditRepository.AppendAsync(
+            await sessionRepository.RevokeTokenFamilyAndAuditAsync(session.TokenFamilyId, now,
                 SecurityAuditEvent.Create(now, "session.refresh_denied", session.StudentAccountId, session.Id, "account_inactive", "student"),
                 cancellationToken);
             return null;
@@ -72,8 +71,7 @@ public sealed class StudentSessionService(
         {
             // A concurrent request already consumed this one-time token. Revoke the family
             // so a race cannot leave a potentially compromised session active.
-            await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
-            await auditRepository.AppendAsync(
+            await sessionRepository.RevokeTokenFamilyAndAuditAsync(session.TokenFamilyId, now,
                 SecurityAuditEvent.Create(now, "session.refresh_reuse", session.StudentAccountId, session.Id, "detected", "student"),
                 cancellationToken);
             return null;
@@ -89,16 +87,16 @@ public sealed class StudentSessionService(
         var now = timeProvider.GetUtcNow();
         if (session is null || !session.IsUsable(now, InactivityLimit)) return false;
 
-        await sessionRepository.RevokeAsync(session.Id, now, cancellationToken);
-        await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.logout", session.StudentAccountId, session.Id, "success", "student"), cancellationToken);
+        await sessionRepository.RevokeAndAuditAsync(session.Id, now,
+            SecurityAuditEvent.Create(now, "session.logout", session.StudentAccountId, session.Id, "success", "student"), cancellationToken);
         return true;
     }
 
     public async Task RevokeAsync(Guid sessionId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        await sessionRepository.RevokeAsync(sessionId, now, cancellationToken);
-        await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.revoked", null, sessionId, "success", "system"), cancellationToken);
+        await sessionRepository.RevokeAndAuditAsync(sessionId, now,
+            SecurityAuditEvent.Create(now, "session.revoked", null, sessionId, "success", "system"), cancellationToken);
     }
 
     private static string CreateOpaqueToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(64))

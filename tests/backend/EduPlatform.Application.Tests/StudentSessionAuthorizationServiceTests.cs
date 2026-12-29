@@ -142,13 +142,13 @@ public sealed class StudentSessionAuthorizationServiceTests
             Task.FromResult(false);
         public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
             Task.FromResult<StudentSession?>(null);
-        public Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task RevokeAndAuditAsync(Guid sessionId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<bool> RotateWithHistoryAndAuditAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken,
             SecurityAuditEvent auditEvent, CancellationToken cancellationToken) => Task.FromResult(false);
         public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
             Task.FromResult<ConsumedStudentRefreshToken?>(null);
-        public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken) =>
+        public Task RevokeTokenFamilyAndAuditAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken) =>
             Task.CompletedTask;
     }
 
