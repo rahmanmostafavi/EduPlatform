@@ -10,7 +10,7 @@ public sealed class ConsumedStudentRefreshTokenConfiguration : IEntityTypeConfig
     {
         token.ToTable("ConsumedStudentRefreshTokens", "identity");
         token.HasKey(x => x.TokenHash);
-        token.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+        token.Property(x => x.TokenHash).HasMaxLength(64).IsFixedLength().IsRequired();
         token.Property(x => x.SessionId).IsRequired();
         token.Property(x => x.TokenFamilyId).IsRequired();
         token.Property(x => x.StudentAccountId).IsRequired();
