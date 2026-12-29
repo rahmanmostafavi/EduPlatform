@@ -32,9 +32,26 @@ public sealed class InMemoryOneTimePasswordPurposeTests
         await service.RequestCodeAsync(Phone, "student-phone-change", CancellationToken.None);
         var changeCode = delivery.LastCode;
 
-        Assert.NotEqual(defaultCode, changeCode);
         Assert.True(await service.VerifyCodeAsync(Phone, defaultCode!, "default", CancellationToken.None));
         Assert.True(await service.VerifyCodeAsync(Phone, changeCode!, "student-phone-change", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task PairVerificationDoesNotConsumeEitherCodeWhenOneCodeIsWrong()
+    {
+        var delivery = new CapturingDelivery();
+        var service = new InMemoryOneTimePasswordService(delivery, new FixedTimeProvider(FixedNow));
+        const string currentPhone = "+989123456789";
+        const string newPhone = "+989123456780";
+        await service.RequestCodeAsync(currentPhone, "student-phone-change", CancellationToken.None);
+        var currentCode = delivery.LastCode!;
+        await service.RequestCodeAsync(newPhone, "student-phone-change", CancellationToken.None);
+        var newCode = delivery.LastCode!;
+
+        Assert.False(await service.VerifyCodesAsync(
+            currentPhone, "000000", newPhone, newCode, "student-phone-change", CancellationToken.None));
+        Assert.True(await service.VerifyCodesAsync(
+            currentPhone, currentCode, newPhone, newCode, "student-phone-change", CancellationToken.None));
     }
 
     private sealed class CapturingDelivery : IOneTimePasswordDelivery

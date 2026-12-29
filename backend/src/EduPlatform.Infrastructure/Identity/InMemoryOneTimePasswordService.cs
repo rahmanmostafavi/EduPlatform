@@ -118,6 +118,78 @@ public sealed class InMemoryOneTimePasswordService(
         }
     }
 
+    public async Task<bool> VerifyCodesAsync(
+        string firstPhoneNumberE164,
+        string firstCode,
+        string secondPhoneNumberE164,
+        string secondCode,
+        string purpose,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(firstPhoneNumberE164) ||
+            string.IsNullOrWhiteSpace(secondPhoneNumberE164) ||
+            string.Equals(firstPhoneNumberE164, secondPhoneNumberE164, StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(firstCode) ||
+            string.IsNullOrWhiteSpace(secondCode) ||
+            string.IsNullOrWhiteSpace(purpose) ||
+            purpose.Length > 64)
+            return false;
+
+        var firstKey = EntryKey(firstPhoneNumberE164, purpose);
+        var secondKey = EntryKey(secondPhoneNumberE164, purpose);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            var now = timeProvider.GetUtcNow();
+            var hasFirst = _entries.TryGetValue(firstKey, out var first);
+            var hasSecond = _entries.TryGetValue(secondKey, out var second);
+            if (!hasFirst || !hasSecond)
+                return false;
+
+            var firstExpired = now >= first!.CreatedAt + CodeLifetime ||
+                first.Attempts >= MaximumVerificationAttempts;
+            var secondExpired = now >= second!.CreatedAt + CodeLifetime ||
+                second.Attempts >= MaximumVerificationAttempts;
+            if (firstExpired)
+                _entries.TryRemove(firstKey, out _);
+            if (secondExpired)
+                _entries.TryRemove(secondKey, out _);
+            if (firstExpired || secondExpired)
+                return false;
+
+            var firstMatches = CryptographicOperations.FixedTimeEquals(
+                first.CodeHash, HashCode(firstPhoneNumberE164, purpose, firstCode));
+            var secondMatches = CryptographicOperations.FixedTimeEquals(
+                second.CodeHash, HashCode(secondPhoneNumberE164, purpose, secondCode));
+
+            if (firstMatches && secondMatches)
+            {
+                _entries.TryRemove(firstKey, out _);
+                _entries.TryRemove(secondKey, out _);
+                return true;
+            }
+
+            if (!firstMatches)
+                UpdateFailedAttempt(firstKey, first);
+            if (!secondMatches)
+                UpdateFailedAttempt(secondKey, second);
+            return false;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private void UpdateFailedAttempt(string key, OtpEntry entry)
+    {
+        var updated = entry with { Attempts = entry.Attempts + 1 };
+        if (updated.Attempts >= MaximumVerificationAttempts)
+            _entries.TryRemove(key, out _);
+        else
+            _entries[key] = updated;
+    }
+
     private static void ValidatePurpose(string purpose)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(purpose);

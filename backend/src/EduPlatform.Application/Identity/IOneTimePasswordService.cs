@@ -19,4 +19,18 @@ public interface IOneTimePasswordService
         string purpose,
         CancellationToken cancellationToken) =>
         VerifyCodeAsync(phoneNumberE164, code, cancellationToken);
+
+    /// <summary>Verifies two phone-bound codes as one challenge; implementations should consume both atomically.</summary>
+    async Task<bool> VerifyCodesAsync(
+        string firstPhoneNumberE164,
+        string firstCode,
+        string secondPhoneNumberE164,
+        string secondCode,
+        string purpose,
+        CancellationToken cancellationToken)
+    {
+        if (!await VerifyCodeAsync(firstPhoneNumberE164, firstCode, purpose, cancellationToken))
+            return false;
+        return await VerifyCodeAsync(secondPhoneNumberE164, secondCode, purpose, cancellationToken);
+    }
 }

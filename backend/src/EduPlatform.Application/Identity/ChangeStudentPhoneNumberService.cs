@@ -53,13 +53,14 @@ public sealed class ChangeStudentPhoneNumberService(
         if (await accountRepository.ExistsByPhoneNumberAsync(newPhoneNumberE164, cancellationToken))
             return false;
 
-        // Verify the destination first; no account or session state changes unless both codes pass.
-        if (!await oneTimePasswordService.VerifyCodeAsync(
-                newPhoneNumberE164, newPhoneCode, OtpPurpose, cancellationToken))
-            return false;
-
-        if (!await oneTimePasswordService.VerifyCodeAsync(
-                account.PhoneNumberE164, currentPhoneCode, OtpPurpose, cancellationToken))
+        // The infrastructure implementation validates and consumes both codes atomically.
+        if (!await oneTimePasswordService.VerifyCodesAsync(
+                account.PhoneNumberE164,
+                currentPhoneCode,
+                newPhoneNumberE164,
+                newPhoneCode,
+                OtpPurpose,
+                cancellationToken))
             return false;
 
         return await accountRepository.ChangePhoneNumberAndRevokeSessionsAsync(
