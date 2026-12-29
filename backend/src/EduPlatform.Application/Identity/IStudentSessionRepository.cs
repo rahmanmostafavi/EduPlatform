@@ -12,4 +12,5 @@ public interface IStudentSessionRepository
     Task<bool> RotateWithHistoryAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, CancellationToken cancellationToken);
     Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken);
     Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken);
+    Task<bool> IsActiveAsync(Guid studentAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken);
 }
