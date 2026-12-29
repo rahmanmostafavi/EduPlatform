@@ -94,8 +94,9 @@ public sealed class StudentSignInServiceTests
 
         Assert.Null(result);
         Assert.NotNull(session.RevokedAt);
-        Assert.Equal("session.refresh_reuse", audit.Events[^1].EventType);
-        Assert.Equal("detected", Assert.Single(sessions.AtomicRevocationAuditEvents).Outcome);
+        var reuseAudit = Assert.Single(sessions.AtomicRevocationAuditEvents);
+        Assert.Equal("session.refresh_reuse", reuseAudit.EventType);
+        Assert.Equal("detected", reuseAudit.Outcome);
         Assert.Empty(audit.Events);
     }
 
