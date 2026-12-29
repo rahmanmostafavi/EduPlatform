@@ -81,8 +81,6 @@ public sealed class StudentRefreshTokenConcurrencySqlServerTests
                 Assert.Null(persisted.RevokedAt);
                 Assert.Single(history);
                 Assert.Equal(session.TokenFamilyId, history[0].TokenFamilyId);
-                Assert.Single(await verify.SecurityAuditEvents.AsNoTracking()
-                    .Where(x => x.EventType == "session.refresh" && x.SessionId == session.Id).ToListAsync());
             }
 
             // The application service revokes the family when the losing rotation returns false.
@@ -111,11 +109,7 @@ public sealed class StudentRefreshTokenConcurrencySqlServerTests
                     originalHash, session.Id, session.TokenFamilyId, account.Id, now, now.AddDays(30));
 
                 return await new StudentSessionRepository(context)
-                    .RotateWithHistoryAndAuditAsync(
-                        tracked,
-                        consumed,
-                        SecurityAuditEvent.Create(now, "session.refresh", account.Id, session.Id, "success", "student"),
-                        CancellationToken.None);
+                    .RotateWithHistoryAsync(tracked, consumed, CancellationToken.None);
             }
         }
         finally

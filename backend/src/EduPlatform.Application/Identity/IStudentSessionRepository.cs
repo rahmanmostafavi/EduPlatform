@@ -9,7 +9,7 @@ public interface IStudentSessionRepository
     Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken);
     Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken);
     Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken);
-    Task<bool> RotateWithHistoryAndAuditAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, SecurityAuditEvent auditEvent, CancellationToken cancellationToken);
+    Task<bool> RotateWithHistoryAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, CancellationToken cancellationToken);
     Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken);
     Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken);
     Task<bool> IsActiveAsync(Guid studentAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken);

@@ -68,7 +68,6 @@ public sealed class StudentSignInServiceTests
         Assert.NotNull(result);
         Assert.Single(sessions.ConsumedTokens);
         Assert.Equal(hash, sessions.ConsumedTokens[0].TokenHash);
-        Assert.Equal("session.refresh", Assert.Single(sessions.AtomicRotationAuditEvents).EventType);
     }
 
     [Fact]
@@ -211,7 +210,6 @@ public sealed class StudentSignInServiceTests
         public bool UpdateResult { get; init; } = true;
         public int UpdateCalls { get; private set; }
         public int RotateWithHistoryCalls { get; private set; }
-        public List<SecurityAuditEvent> AtomicRotationAuditEvents { get; } = [];
 
         public Task<bool> AddWithinDeviceLimitAsync(StudentSession session, int maximumActiveSessions,
             DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
@@ -235,10 +233,10 @@ public sealed class StudentSignInServiceTests
             return Task.FromResult(UpdateResult);
         }
 
-        public Task<bool> RotateWithHistoryAndAuditAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
+        public Task<bool> RotateWithHistoryAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, CancellationToken cancellationToken)
         {
             RotateWithHistoryCalls++;
-            if (UpdateResult) { ConsumedTokens.Add(consumedToken); AtomicRotationAuditEvents.Add(auditEvent); }
+            if (UpdateResult) ConsumedTokens.Add(consumedToken);
             return Task.FromResult(UpdateResult);
         }
 

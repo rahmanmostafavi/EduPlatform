@@ -57,7 +57,11 @@ public sealed class StudentRefreshTokenRotationSqlServerTests
                     oldHash, session.Id, session.TokenFamilyId, account.Id, now, now.AddDays(30));
 
                 var repository = new StudentSessionRepository(rotationContext);
-                Assert.True(await repository.RotateWithHistoryAsync(trackedSession, consumed, CancellationToken.None));
+                Assert.True(await repository.RotateWithHistoryAndAuditAsync(
+                    trackedSession,
+                    consumed,
+                    SecurityAuditEvent.Create(now, "session.refresh", account.Id, session.Id, "success", "student"),
+                    CancellationToken.None));
             }
 
             await using (var verification = new EduPlatformDbContext(options))
@@ -70,6 +74,9 @@ public sealed class StudentRefreshTokenRotationSqlServerTests
                 Assert.Equal(now.AddDays(30), persisted.RefreshTokenExpiresAt);
                 Assert.Equal(oldHash, history.TokenHash);
                 Assert.Equal(session.TokenFamilyId, history.TokenFamilyId);
+                var audit = await verification.SecurityAuditEvents.AsNoTracking()
+                    .SingleAsync(x => x.EventType == "session.refresh" && x.SessionId == session.Id);
+                Assert.Equal("success", audit.Outcome);
             }
 
             // A duplicate consumed-token record must reject a second rotation without
@@ -83,7 +90,11 @@ public sealed class StudentRefreshTokenRotationSqlServerTests
                     oldHash, session.Id, session.TokenFamilyId, account.Id, now.AddMinutes(1), now.AddDays(30));
 
                 var repository = new StudentSessionRepository(duplicateContext);
-                Assert.False(await repository.RotateWithHistoryAsync(trackedSession, duplicateHistory, CancellationToken.None));
+                Assert.False(await repository.RotateWithHistoryAndAuditAsync(
+                    trackedSession,
+                    duplicateHistory,
+                    SecurityAuditEvent.Create(now.AddMinutes(1), "session.refresh", account.Id, session.Id, "success", "student"),
+                    CancellationToken.None));
             }
 
             await using (var verification = new EduPlatformDbContext(options))

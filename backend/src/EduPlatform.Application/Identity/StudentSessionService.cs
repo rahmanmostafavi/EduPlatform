@@ -66,8 +66,7 @@ public sealed class StudentSessionService(
         var consumedToken = new ConsumedStudentRefreshToken(
             currentHash, session.Id, session.TokenFamilyId, session.StudentAccountId, now, session.RefreshTokenExpiresAt);
         session.RotateRefreshToken(currentHash, HashToken(replacementToken), now, InactivityLimit, RefreshTokenLifetime);
-        var refreshAudit = SecurityAuditEvent.Create(now, "session.refresh", session.StudentAccountId, session.Id, "success", "student");
-        if (!await sessionRepository.RotateWithHistoryAndAuditAsync(session, consumedToken, refreshAudit, cancellationToken))
+        if (!await sessionRepository.RotateWithHistoryAsync(session, consumedToken, cancellationToken))
         {
             // A concurrent request already consumed this one-time token. Revoke the family
             // so a race cannot leave a potentially compromised session active.
@@ -78,6 +77,7 @@ public sealed class StudentSessionService(
             return null;
         }
 
+        await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.refresh", session.StudentAccountId, session.Id, "success", "student"), cancellationToken);
         return new RotatedStudentSession(session.Id, session.StudentAccountId, replacementToken, session.RefreshTokenExpiresAt);
     }
 
