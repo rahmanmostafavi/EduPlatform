@@ -56,6 +56,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         modelBuilder.ApplyConfiguration(new CourseSectionConfiguration());
         modelBuilder.ApplyConfiguration(new CourseLessonConfiguration());
         modelBuilder.ApplyConfiguration(new StudentSessionConfiguration());
+        modelBuilder.ApplyConfiguration(new ConsumedStudentRefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new SecurityAuditEventConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedStudentRefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new AdminAccountConfiguration());
