@@ -119,12 +119,12 @@ public sealed class StudentSignInServiceTests
 
         Assert.Null(result);
         Assert.NotNull(session.RevokedAt);
-        var denial = Assert.Single(audit.Events);
+        var denial = Assert.Single(sessions.AtomicRevocationAuditEvents);
         Assert.Equal("session.refresh_denied", denial.EventType);
         Assert.Equal("account_inactive", denial.Outcome);
         Assert.Equal(account.Id, denial.AccountId);
         Assert.Equal(session.Id, denial.SessionId);
-        Assert.Equal("session.refresh_denied", Assert.Single(sessions.AtomicRevocationAuditEvents).EventType);
+        Assert.Empty(audit.Events);
     }
 
     [Fact]
