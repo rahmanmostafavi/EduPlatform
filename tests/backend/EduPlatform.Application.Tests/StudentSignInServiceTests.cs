@@ -95,6 +95,33 @@ public sealed class StudentSignInServiceTests
     }
 
     [Fact]
+    public async Task RefreshRejectsSuspendedStudentAndRevokesItsTokenFamily()
+    {
+        const string oldToken = "refresh-token-for-suspended-account";
+        var now = new DateTimeOffset(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        var account = StudentAccount.Create("+989123456789", now.AddDays(-10));
+        account.VerifyPhone();
+        var sessions = new FakeSessionRepository();
+        var audit = new FakeAuditRepository();
+        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldToken)));
+        var session = StudentSession.Create(account.Id, tokenHash, now, now.AddDays(30));
+        sessions.AddedSessions.Add(session);
+        var service = new StudentSessionService(
+            new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now));
+
+        account.Suspend();
+        var result = await service.RotateAsync(oldToken, CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.NotNull(session.RevokedAt);
+        var denial = Assert.Single(audit.Events);
+        Assert.Equal("session.refresh_denied", denial.EventType);
+        Assert.Equal("account_inactive", denial.Outcome);
+        Assert.Equal(account.Id, denial.AccountId);
+        Assert.Equal(session.Id, denial.SessionId);
+    }
+
+    [Fact]
     public async Task SignInRejectsMalformedPhoneOrCodeBeforeOtpVerification()
     {
         var accounts = new FakeAccountRepository();
