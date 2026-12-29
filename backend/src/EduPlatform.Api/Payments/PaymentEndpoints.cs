@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Application.Commerce;
+using EduPlatform.Application.Identity;
 
 namespace EduPlatform.Api.Payments;
 
