@@ -1,4 +1,5 @@
 using EduPlatform.Api.Auth;
+using EduPlatform.Application.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -60,6 +61,41 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             IssuerSigningKey = key,
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        // Student JWTs are only accepted while their account and server-side
+        // session remain active. This applies consistently before endpoint
+        // authorization, rather than relying on each API handler to remember it.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                if (!string.Equals(
+                    principal?.FindFirst("account_type")?.Value,
+                    "student",
+                    StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                var subject = principal?.FindFirst("sub")?.Value
+                    ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty ||
+                    !Guid.TryParse(principal?.FindFirst("sid")?.Value, out var sessionId) || sessionId == Guid.Empty)
+                {
+                    context.Fail("Student access token is missing a valid account or session binding.");
+                    return;
+                }
+
+                var authorization = context.HttpContext.RequestServices
+                    .GetService<StudentSessionAuthorizationService>();
+                if (authorization is null ||
+                    !await authorization.IsSessionActiveAsync(studentAccountId, sessionId, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("Student account or server-side session is inactive.");
+                }
+            }
         };
     });
 
