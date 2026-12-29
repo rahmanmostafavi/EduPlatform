@@ -9,28 +9,27 @@ public interface IOneTimePasswordService
     Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, CancellationToken cancellationToken);
 
     /// <summary>Issues a code isolated to a specific security purpose.</summary>
+    /// <remarks>Legacy implementations fail closed rather than silently issuing an unscoped code.</remarks>
     Task RequestCodeAsync(string phoneNumberE164, string purpose, CancellationToken cancellationToken) =>
-        RequestCodeAsync(phoneNumberE164, cancellationToken);
+        Task.FromException(new NotSupportedException("Purpose-bound OTP issuance is not supported by this implementation."));
 
     /// <summary>Verifies a code only when it was issued for the same security purpose.</summary>
+    /// <remarks>Legacy implementations fail closed rather than accepting an unscoped code.</remarks>
     Task<bool> VerifyCodeAsync(
         string phoneNumberE164,
         string code,
         string purpose,
         CancellationToken cancellationToken) =>
-        VerifyCodeAsync(phoneNumberE164, code, cancellationToken);
+        Task.FromResult(false);
 
-    /// <summary>Verifies two phone-bound codes as one challenge; implementations should consume both atomically.</summary>
-    async Task<bool> VerifyCodesAsync(
+    /// <summary>Verifies and consumes two phone-bound codes as one indivisible challenge.</summary>
+    /// <remarks>Implementations that cannot guarantee atomic pair verification must fail closed.</remarks>
+    Task<bool> VerifyCodesAsync(
         string firstPhoneNumberE164,
         string firstCode,
         string secondPhoneNumberE164,
         string secondCode,
         string purpose,
-        CancellationToken cancellationToken)
-    {
-        if (!await VerifyCodeAsync(firstPhoneNumberE164, firstCode, purpose, cancellationToken))
-            return false;
-        return await VerifyCodeAsync(secondPhoneNumberE164, secondCode, purpose, cancellationToken);
-    }
+        CancellationToken cancellationToken) =>
+        Task.FromResult(false);
 }
