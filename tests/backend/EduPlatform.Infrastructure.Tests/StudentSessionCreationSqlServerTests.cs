@@ -1,5 +1,6 @@
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
+using EduPlatform.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
