@@ -27,10 +27,11 @@ public sealed class StudentSessionTests
     {
         var session = StudentSession.Create(Guid.NewGuid(), FirstHash, Now, Now.AddDays(30));
 
-        session.RotateRefreshToken(FirstHash, SecondHash, Now.AddDays(2), TimeSpan.FromDays(30));
+        session.RotateRefreshToken(FirstHash, SecondHash, Now.AddDays(2), TimeSpan.FromDays(30), TimeSpan.FromDays(30));
 
         Assert.Equal(SecondHash, session.RefreshTokenHash);
         Assert.Equal(Now.AddDays(2), session.LastActivityAt);
+        Assert.Equal(Now.AddDays(32), session.RefreshTokenExpiresAt);
     }
 
     [Fact]
@@ -39,7 +40,7 @@ public sealed class StudentSessionTests
         var session = StudentSession.Create(Guid.NewGuid(), FirstHash, Now, Now.AddDays(30));
 
         Assert.Throws<InvalidOperationException>(() =>
-            session.RotateRefreshToken(SecondHash, FirstHash, Now.AddDays(1), TimeSpan.FromDays(30)));
+            session.RotateRefreshToken(SecondHash, FirstHash, Now.AddDays(1), TimeSpan.FromDays(30), TimeSpan.FromDays(30)));
     }
 
     [Fact]

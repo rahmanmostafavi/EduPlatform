@@ -65,7 +65,7 @@ public sealed class StudentSessionService(
         var replacementToken = CreateOpaqueToken();
         var consumedToken = new ConsumedStudentRefreshToken(
             currentHash, session.Id, session.TokenFamilyId, session.StudentAccountId, now, session.RefreshTokenExpiresAt);
-        session.RotateRefreshToken(currentHash, HashToken(replacementToken), now, InactivityLimit);
+        session.RotateRefreshToken(currentHash, HashToken(replacementToken), now, InactivityLimit, RefreshTokenLifetime);
         if (!await sessionRepository.RotateWithHistoryAsync(session, consumedToken, cancellationToken))
         {
             // A concurrent request already consumed this one-time token. Revoke the family
