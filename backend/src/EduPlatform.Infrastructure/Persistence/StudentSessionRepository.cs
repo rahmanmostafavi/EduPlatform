@@ -81,6 +81,14 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
             DetachFailedRotation(session, consumedToken);
             return false;
         }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is SqlException sqlException && sqlException.Number == 1205)
+        {
+            // SQL Server selected this concurrent refresh as the deadlock victim.
+            // Treat it as a failed one-time rotation so the caller revokes the token family.
+            DetachFailedRotation(session, consumedToken);
+            return false;
+        }
         catch (DbUpdateException)
         {
             DetachFailedRotation(session, consumedToken);
