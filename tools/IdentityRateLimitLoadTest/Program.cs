@@ -35,8 +35,20 @@ if (string.IsNullOrWhiteSpace(baseConnectionString) || string.IsNullOrWhiteSpace
     return 2;
 }
 
-var workers = ReadBoundedInt(args, "--workers", 16, 1, 128);
-var requestsPerWorker = ReadBoundedInt(args, "--requests-per-worker", 100, 1, 5000);
+int workers;
+int requestsPerWorker;
+try
+{
+    ValidateArguments(args);
+    workers = ReadBoundedInt(args, "--workers", 16, 1, 128);
+    requestsPerWorker = ReadBoundedInt(args, "--requests-per-worker", 100, 1, 5000);
+}
+catch (ArgumentException exception)
+{
+    Console.Error.WriteLine($"Invalid arguments: {exception.Message}");
+    Console.Error.WriteLine("Usage: --confirm-isolated-test-database [--workers 1..128] [--requests-per-worker 1..5000]");
+    return 2;
+}
 var warmupPerWorker = Math.Min(10, requestsPerWorker);
 var databaseName = $"EduPlatformRateLimitLoad_{Guid.NewGuid():N}";
 var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString)
@@ -181,6 +193,29 @@ finally
             Console.Error.WriteLine(
                 $"Could not remove isolated database {databaseName}. " +
                 $"Manual cleanup is required. Error type: {exception.GetType().Name}.");
+        }
+    }
+}
+
+static void ValidateArguments(string[] arguments)
+{
+    var allowed = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "--confirm-isolated-test-database", "--workers", "--requests-per-worker"
+    };
+    var seen = new HashSet<string>(StringComparer.Ordinal);
+    for (var index = 0; index < arguments.Length; index++)
+    {
+        var argument = arguments[index];
+        if (!allowed.Contains(argument))
+            throw new ArgumentException($"Unknown argument: {argument}.");
+        if (!seen.Add(argument))
+            throw new ArgumentException($"Argument supplied more than once: {argument}.");
+        if (argument is "--workers" or "--requests-per-worker")
+        {
+            if (index + 1 >= arguments.Length || arguments[index + 1].StartsWith("--", StringComparison.Ordinal))
+                throw new ArgumentException($"Missing value for {argument}.");
+            index++;
         }
     }
 }
