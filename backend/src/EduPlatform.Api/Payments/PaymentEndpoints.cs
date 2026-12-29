@@ -103,7 +103,9 @@ public static class PaymentEndpoints
                     title: "Payment initiation could not be completed.",
                     statusCode: StatusCodes.Status500InternalServerError);
             }
-        }).AllowAnonymous();
+        }).RequireAuthorization(policy => policy
+            .RequireAuthenticatedUser()
+            .RequireClaim("account_type", "student"));
 
         group.MapPost("/attempts/{attemptId:guid}/confirm", async Task<IResult> (
             Guid attemptId,
