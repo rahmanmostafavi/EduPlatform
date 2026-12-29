@@ -68,7 +68,7 @@ public sealed class StudentSessionCreationSqlServerTests
 
             await using (var context = new EduPlatformDbContext(failingOptions))
             {
-                var session = StudentSession.Create(account.Id, "refresh-hash", now, now.AddDays(30));
+                var session = StudentSession.Create(account.Id, new string('A', 64), now, now.AddDays(30));
                 var audit = SecurityAuditEvent.Create(now, "session.created", account.Id, session.Id, "success", "student");
                 var repository = new StudentSessionRepository(context);
 
