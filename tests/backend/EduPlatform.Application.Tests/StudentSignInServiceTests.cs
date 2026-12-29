@@ -207,6 +207,9 @@ public sealed class StudentSignInServiceTests
         public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
             Task.FromResult(ConsumedTokens.SingleOrDefault(x => x.TokenHash == tokenHash));
 
+        public Task<bool> IsActiveAsync(Guid studentAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult(AddedSessions.Any(x => x.Id == sessionId && x.StudentAccountId == studentAccountId && x.RevokedAt is null));
+
         public Task RevokeTokenFamilyAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, CancellationToken cancellationToken)
         {
             foreach (var session in AddedSessions.Where(x => x.TokenFamilyId == tokenFamilyId && x.RevokedAt == null))
