@@ -103,13 +103,13 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
-    public async Task PaymentStartFailsClosedWhenProviderAndPersistenceAreNotConfigured()
+    public async Task PaymentStartRequiresStudentAuthentication()
     {
         var response = await _client.PostAsJsonAsync(
             "/api/v1/payments/attempts",
             new { purchaseId = Guid.NewGuid(), providerCode = "not-configured", idempotencyKey = "test-key" });
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
