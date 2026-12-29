@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using EduPlatform.Application.Identity;
@@ -17,18 +18,19 @@ namespace EduPlatform.Api.Tests;
 public sealed class StudentAccessTokenSessionValidationTests
 {
     private const string SigningKey = "EduPlatform-integration-test-signing-key-32-bytes-minimum";
-    private readonly Guid _accountId = Guid.NewGuid();
-    private readonly Guid _sessionId = Guid.NewGuid();
 
     [Fact]
     public async Task PreviouslyIssuedAccessTokenIsRejectedImmediatelyAfterServerSessionRevocation()
     {
-        var accounts = new TestStudentAccountRepository(_accountId);
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow.AddDays(-1));
+        account.VerifyPhone();
+        var sessionId = Guid.NewGuid();
+        var accounts = new TestStudentAccountRepository(account);
         var sessions = new TestStudentSessionRepository { IsActive = true };
         using var factory = CreateFactory(accounts, sessions);
         using var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization =
-            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", CreateStudentToken());
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", CreateStudentToken(account.Id, sessionId));
 
         var beforeRevocation = await client.PostAsJsonAsync(
             "/api/v1/payments/attempts",
@@ -45,7 +47,7 @@ public sealed class StudentAccessTokenSessionValidationTests
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, afterRevocation.StatusCode);
     }
 
-    private WebApplicationFactory<Program> CreateFactory(
+    private static WebApplicationFactory<Program> CreateFactory(
         TestStudentAccountRepository accounts,
         TestStudentSessionRepository sessions) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -68,7 +70,7 @@ public sealed class StudentAccessTokenSessionValidationTests
             });
         });
 
-    private string CreateStudentToken()
+    private static string CreateStudentToken(Guid accountId, Guid sessionId)
     {
         var now = DateTime.UtcNow;
         var credentials = new SigningCredentials(
@@ -79,8 +81,8 @@ public sealed class StudentAccessTokenSessionValidationTests
             audience: "EduPlatform.Api.Tests",
             claims:
             [
-                new Claim(JwtRegisteredClaimNames.Sub, _accountId.ToString()),
-                new Claim("sid", _sessionId.ToString()),
+                new Claim(JwtRegisteredClaimNames.Sub, accountId.ToString()),
+                new Claim("sid", sessionId.ToString()),
                 new Claim("account_type", "student")
             ],
             notBefore: now.AddMinutes(-1),
@@ -89,28 +91,19 @@ public sealed class StudentAccessTokenSessionValidationTests
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private sealed class TestStudentAccountRepository(Guid accountId) : IStudentAccountRepository
+    private sealed class TestStudentAccountRepository(StudentAccount account) : IStudentAccountRepository
     {
-        private readonly StudentAccount _account = CreateActiveAccount(accountId);
-
         public Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
             Task.FromResult(false);
-        public Task AddAsync(StudentAccount account, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task AddAsync(StudentAccount value, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<StudentAccount?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
-            Task.FromResult<StudentAccount?>(id == accountId ? _account : null);
+            Task.FromResult<StudentAccount?>(id == account.Id ? account : null);
         public Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
             Task.FromResult<StudentAccount?>(null);
-        public Task UpdateAsync(StudentAccount account, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task UpdateAsync(StudentAccount value, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(
             Guid id, string newPhoneNumberE164, DateTimeOffset changedAt, CancellationToken cancellationToken) =>
             Task.FromResult(false);
-
-        private static StudentAccount CreateActiveAccount(Guid id)
-        {
-            var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow.AddDays(-1));
-            account.VerifyPhone();
-            return account.Id == id ? account : StudentAccountTestFactory.CreateWithId(id);
-        }
     }
 
     private sealed class TestStudentSessionRepository : IStudentSessionRepository
@@ -136,18 +129,5 @@ public sealed class StudentAccessTokenSessionValidationTests
         public Task RevokeTokenFamilyAndAuditAsync(
             Guid tokenFamilyId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken) =>
             Task.CompletedTask;
-    }
-
-    private static class StudentAccountTestFactory
-    {
-        public static StudentAccount CreateWithId(Guid id)
-        {
-            // Account IDs are generated by the domain factory; the test repository accepts
-            // the generated account only when the requested ID matches its own account.
-            // A mismatch is handled by returning an active account with a stable test identity.
-            var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow.AddDays(-1));
-            account.VerifyPhone();
-            return account;
-        }
     }
 }
