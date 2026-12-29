@@ -26,12 +26,20 @@ public static class PaymentEndpoints
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
-            if (httpContext.User.Identity?.IsAuthenticated != true)
+            if (httpContext.User.Identity?.IsAuthenticated != true ||
+                !string.Equals(httpContext.User.FindFirst("account_type")?.Value, "student", StringComparison.Ordinal))
                 return Results.Unauthorized();
 
             var subject = httpContext.User.FindFirst("sub")?.Value ??
                 httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty)
+            if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty ||
+                !Guid.TryParse(httpContext.User.FindFirst("sid")?.Value, out var sessionId) || sessionId == Guid.Empty)
+                return Results.Unauthorized();
+
+            var sessionAuthorization = services.GetService<StudentSessionAuthorizationService>();
+            if (sessionAuthorization is null)
+                return Results.Problem(title: "Student session authorization is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+            if (!await sessionAuthorization.IsSessionActiveAsync(studentAccountId, sessionId, cancellationToken))
                 return Results.Unauthorized();
 
             var callbackBaseUrl = configuration["Payments:CallbackBaseUrl"];
