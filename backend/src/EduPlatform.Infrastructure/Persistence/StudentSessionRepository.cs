@@ -9,8 +9,9 @@ namespace EduPlatform.Infrastructure.Persistence;
 /// <summary>SQL-backed session repository with serializable device-limit enforcement.</summary>
 public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : IStudentSessionRepository
 {
-    public async Task<bool> AddWithinDeviceLimitAsync(
+    public async Task<bool> AddWithinDeviceLimitAndAuditAsync(
         StudentSession session,
+        SecurityAuditEvent auditEvent,
         int maximumActiveSessions,
         DateTimeOffset now,
         TimeSpan inactivityLimit,
@@ -39,9 +40,20 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         }
 
         dbContext.StudentSessions.Add(session);
-        await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
-        return true;
+        dbContext.SecurityAuditEvents.Add(auditEvent);
+        try
+        {
+            // Session creation and its security audit record commit as one unit.
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return true;
+        }
+        catch
+        {
+            dbContext.Entry(session).State = EntityState.Detached;
+            dbContext.Entry(auditEvent).State = EntityState.Detached;
+            throw;
+        }
     }
 
     public Task<StudentSession?> GetByRefreshTokenHashAsync(

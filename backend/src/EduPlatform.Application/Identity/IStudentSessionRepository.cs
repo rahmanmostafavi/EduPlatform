@@ -5,7 +5,7 @@ namespace EduPlatform.Application.Identity;
 /// <summary>Persistence port for server-side student sessions.</summary>
 public interface IStudentSessionRepository
 {
-    Task<bool> AddWithinDeviceLimitAsync(StudentSession session, int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken);
+    Task<bool> AddWithinDeviceLimitAndAuditAsync(StudentSession session, SecurityAuditEvent auditEvent, int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken);
     Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken);
     Task RevokeAsync(Guid sessionId, DateTimeOffset revokedAt, CancellationToken cancellationToken);
     Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken);

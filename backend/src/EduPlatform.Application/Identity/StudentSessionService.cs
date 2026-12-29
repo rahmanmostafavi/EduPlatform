@@ -22,10 +22,11 @@ public sealed class StudentSessionService(
         var now = timeProvider.GetUtcNow();
         var rawToken = CreateOpaqueToken();
         var session = StudentSession.Create(studentAccountId, HashToken(rawToken), now, now + RefreshTokenLifetime, deviceLabel);
-        var added = await sessionRepository.AddWithinDeviceLimitAsync(session, MaximumActiveSessions, now, InactivityLimit, cancellationToken);
+        var auditEvent = SecurityAuditEvent.Create(now, "session.created", studentAccountId, session.Id, "success", "student");
+        var added = await sessionRepository.AddWithinDeviceLimitAndAuditAsync(
+            session, auditEvent, MaximumActiveSessions, now, InactivityLimit, cancellationToken);
         if (!added) return null;
 
-        await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.created", studentAccountId, session.Id, "success", "student"), cancellationToken);
         return new CreatedStudentSession(session.Id, studentAccountId, rawToken, session.RefreshTokenExpiresAt);
     }
 

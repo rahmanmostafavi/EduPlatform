@@ -27,6 +27,8 @@ public sealed class StudentSignInServiceTests
         Assert.NotEmpty(result.RefreshToken);
         Assert.Equal(clock.GetUtcNow().AddDays(30), result.ExpiresAt);
         Assert.Single(sessions.AddedSessions);
+        Assert.Equal("session.created", Assert.Single(sessions.AtomicCreateAuditEvents).EventType);
+        Assert.Empty(new FakeAuditRepository().Events);
         Assert.Equal(1, otp.VerifyCalls);
     }
 
@@ -212,11 +214,13 @@ public sealed class StudentSignInServiceTests
         public int UpdateCalls { get; private set; }
         public int RotateWithHistoryCalls { get; private set; }
         public List<SecurityAuditEvent> AtomicRotationAuditEvents { get; } = [];
+        public List<SecurityAuditEvent> AtomicCreateAuditEvents { get; } = [];
 
-        public Task<bool> AddWithinDeviceLimitAsync(StudentSession session, int maximumActiveSessions,
-            DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
+        public Task<bool> AddWithinDeviceLimitAndAuditAsync(StudentSession session, SecurityAuditEvent auditEvent,
+            int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken)
         {
             AddedSessions.Add(session);
+            AtomicCreateAuditEvents.Add(auditEvent);
             return Task.FromResult(true);
         }
 
