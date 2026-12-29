@@ -66,27 +66,6 @@ public sealed class StudentAccessTokenSessionValidationTests
             });
         });
 
-    private static string CreateStudentToken(Guid accountId, Guid sessionId)
-    {
-        var now = DateTime.UtcNow;
-        var credentials = new SigningCredentials(
-            new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey)),
-            SecurityAlgorithms.HmacSha256);
-        var token = new JwtSecurityToken(
-            issuer: "EduPlatform.Api.Tests",
-            audience: "EduPlatform.Api.Tests",
-            claims:
-            [
-                new Claim(JwtRegisteredClaimNames.Sub, accountId.ToString()),
-                new Claim("sid", sessionId.ToString()),
-                new Claim("account_type", "student")
-            ],
-            notBefore: now.AddMinutes(-1),
-            expires: now.AddMinutes(10),
-            signingCredentials: credentials);
-        return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
     private sealed class TestStudentAccountRepository(StudentAccount account) : IStudentAccountRepository
     {
         public Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
