@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using EduPlatform.Application.Commerce;
-using EduPlatform.Application.Identity;
 
 namespace EduPlatform.Api.Payments;
 
@@ -37,11 +36,8 @@ public static class PaymentEndpoints
                 !Guid.TryParse(httpContext.User.FindFirst("sid")?.Value, out var sessionId) || sessionId == Guid.Empty)
                 return Results.Unauthorized();
 
-            var sessionAuthorization = services.GetService<StudentSessionAuthorizationService>();
-            if (sessionAuthorization is null)
-                return Results.Problem(title: "Student session authorization is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
-            if (!await sessionAuthorization.IsSessionActiveAsync(studentAccountId, sessionId, cancellationToken))
-                return Results.Unauthorized();
+            // JwtBearer OnTokenValidated performs the DB-backed student account/session
+            // validation centrally for every request carrying a student access token.
 
             var callbackBaseUrl = configuration["Payments:CallbackBaseUrl"];
             if (!Uri.TryCreate(callbackBaseUrl, UriKind.Absolute, out var callbackBaseUri) ||
