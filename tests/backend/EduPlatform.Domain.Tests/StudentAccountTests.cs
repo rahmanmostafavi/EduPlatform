@@ -39,6 +39,38 @@ public sealed class StudentAccountTests
     }
 
     [Fact]
+    public void ChangePhoneNumberPreservesAccountIdentityAndActiveStatus()
+    {
+        var account = StudentAccount.Create("+989123456789", CreatedAt);
+        account.VerifyPhone();
+        var accountId = account.Id;
+
+        account.ChangePhoneNumber("+989123456780");
+
+        Assert.Equal(accountId, account.Id);
+        Assert.Equal("+989123456780", account.PhoneNumberE164);
+        Assert.Equal(StudentAccountStatus.Active, account.Status);
+    }
+
+    [Fact]
+    public void ChangePhoneNumberRejectsSameOrInvalidNumber()
+    {
+        var account = StudentAccount.Create("+989123456789", CreatedAt);
+        account.VerifyPhone();
+
+        Assert.Throws<ArgumentException>(() => account.ChangePhoneNumber("+989123456789"));
+        Assert.Throws<ArgumentException>(() => account.ChangePhoneNumber("09123456789"));
+    }
+
+    [Fact]
+    public void ChangePhoneNumberRequiresActiveAccount()
+    {
+        var account = StudentAccount.Create("+989123456789", CreatedAt);
+
+        Assert.Throws<InvalidOperationException>(() => account.ChangePhoneNumber("+989123456780"));
+    }
+
+    [Fact]
     public void VerifyPhoneCannotActivateSuspendedAccount()
     {
         var account = StudentAccount.Create("+989123456789", CreatedAt);
