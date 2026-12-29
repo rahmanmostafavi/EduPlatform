@@ -106,6 +106,20 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         if (sessions.Count > 0) await dbContext.SaveChangesAsync(cancellationToken);
     }
 
+    public Task<bool> IsActiveAsync(
+        Guid studentAccountId,
+        Guid sessionId,
+        DateTimeOffset now,
+        TimeSpan inactivityLimit,
+        CancellationToken cancellationToken) =>
+        dbContext.StudentSessions.AnyAsync(
+            x => x.Id == sessionId &&
+                 x.StudentAccountId == studentAccountId &&
+                 x.RevokedAt == null &&
+                 x.RefreshTokenExpiresAt > now &&
+                 x.LastActivityAt + inactivityLimit > now,
+            cancellationToken);
+
     public async Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken)
     {
         try
