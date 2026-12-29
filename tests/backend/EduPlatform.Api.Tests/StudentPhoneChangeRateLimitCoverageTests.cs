@@ -25,6 +25,7 @@ public sealed class StudentPhoneChangeRateLimitCoverageTests
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<IIdentityRateLimitStore>(store);
+                services.AddSingleton<IStartupFilter, LoopbackAddressStartupFilter>();
                 services.AddAuthentication(options =>
                 {
                     options.DefaultAuthenticateScheme = StudentAuthenticationHandler.SchemeName;
@@ -84,6 +85,19 @@ public sealed class StudentPhoneChangeRateLimitCoverageTests
             return Task.FromResult(AuthenticateResult.Success(
                 new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
         }
+    }
+
+    private sealed class LoopbackAddressStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress = IPAddress.Loopback;
+                await nextMiddleware();
+            });
+            next(app);
+        };
     }
 
     private sealed class RecordingRateLimitStore : IIdentityRateLimitStore
