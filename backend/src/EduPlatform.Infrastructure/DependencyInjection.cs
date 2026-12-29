@@ -63,6 +63,7 @@ public static class DependencyInjection
         services.AddScoped<RegisterStudentAccountService>();
         services.AddScoped<VerifyStudentPhoneService>();
         services.AddScoped<StudentSessionService>();
+        services.AddScoped<StudentSessionAuthorizationService>();
         services.AddScoped<TeacherSessionService>();
         services.AddScoped<TeacherSignInService>();
         services.AddScoped<StudentSignInService>();
