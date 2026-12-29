@@ -1,31 +1,20 @@
-using System.Data.Common;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 
 namespace EduPlatform.Infrastructure.Tests;
 
 public sealed class StudentSessionRevocationSqlServerTests
 {
-    private sealed class RejectTransactionCommitInterceptor : DbTransactionInterceptor
-    {
-        public override Task TransactionCommittingAsync(
-            DbTransaction transaction,
-            TransactionEventData eventData,
-            CancellationToken cancellationToken = default) =>
-            throw new InvalidOperationException("Simulated failure immediately before transaction commit.");
-    }
-
     [Fact]
-    public Task SingleSessionRevocationRollsBackWhenAuditTransactionCannotCommit() =>
+    public Task SingleSessionRevocationRollsBackWhenAuditInsertFails() =>
         AssertRevocationRollsBackAsync(revokeFamily: false);
 
     [Fact]
-    public Task TokenFamilyRevocationRollsBackWhenAuditTransactionCannotCommit() =>
+    public Task TokenFamilyRevocationRollsBackWhenAuditInsertFails() =>
         AssertRevocationRollsBackAsync(revokeFamily: true);
 
     private static async Task AssertRevocationRollsBackAsync(bool revokeFamily)
@@ -44,7 +33,7 @@ public sealed class StudentSessionRevocationSqlServerTests
         }
 
         var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
-        var plainOptions = new DbContextOptionsBuilder<EduPlatformDbContext>()
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
             .UseSqlServer(databaseBuilder.ConnectionString)
             .Options;
 
@@ -59,50 +48,56 @@ public sealed class StudentSessionRevocationSqlServerTests
                 now.AddMinutes(-1),
                 now.AddDays(30));
 
-            await using (var setup = new EduPlatformDbContext(plainOptions))
+            await using (var setup = new EduPlatformDbContext(options))
             {
                 await setup.Database.MigrateAsync();
                 setup.StudentAccounts.Add(account);
                 setup.StudentSessions.Add(session);
                 await setup.SaveChangesAsync();
+
+                // Force the audit INSERT to fail inside SaveChanges' SQL transaction.
+                await setup.Database.ExecuteSqlRawAsync("""
+                    CREATE TRIGGER [identity].[TR_SecurityAuditEvents_RejectInsert]
+                    ON [identity].[SecurityAuditEvents]
+                    AFTER INSERT
+                    AS
+                    BEGIN
+                        THROW 51000, 'Simulated security-audit persistence failure.', 1;
+                    END;
+                    """);
             }
 
-            var failingOptions = new DbContextOptionsBuilder<EduPlatformDbContext>()
-                .UseSqlServer(databaseBuilder.ConnectionString)
-                .AddInterceptors(new RejectTransactionCommitInterceptor())
-                .Options;
-
-            await using (var context = new EduPlatformDbContext(failingOptions))
+            await using (var context = new EduPlatformDbContext(options))
             {
+                var eventType = revokeFamily ? "session.family.revoked.test" : "session.revoked.test";
                 var audit = SecurityAuditEvent.Create(
-                    now,
-                    revokeFamily ? "session.family.revoked.test" : "session.revoked.test",
-                    account.Id,
-                    session.Id,
-                    "success",
-                    "student");
+                    now, eventType, account.Id, session.Id, "success", "student");
                 var repository = new StudentSessionRepository(context);
 
                 if (revokeFamily)
                 {
-                    await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    await Assert.ThrowsAsync<DbUpdateException>(() =>
                         repository.RevokeTokenFamilyAndAuditAsync(
                             session.TokenFamilyId, now, audit, CancellationToken.None));
                 }
                 else
                 {
-                    await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    await Assert.ThrowsAsync<DbUpdateException>(() =>
                         repository.RevokeAndAuditAsync(session.Id, now, audit, CancellationToken.None));
                 }
             }
 
-            await using (var verification = new EduPlatformDbContext(plainOptions))
+            await using (var verification = new EduPlatformDbContext(options))
             {
                 var persisted = await verification.StudentSessions.AsNoTracking()
                     .SingleAsync(x => x.Id == session.Id);
                 Assert.Null(persisted.RevokedAt);
+
+                var expectedEventType = revokeFamily
+                    ? "session.family.revoked.test"
+                    : "session.revoked.test";
                 Assert.Equal(0, await verification.SecurityAuditEvents.AsNoTracking()
-                    .CountAsync(x => x.EventType == auditEventType(revokeFamily)));
+                    .CountAsync(x => x.EventType == expectedEventType));
             }
         }
         finally
@@ -115,8 +110,5 @@ public sealed class StudentSessionRevocationSqlServerTests
                 $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
             await drop.ExecuteNonQueryAsync();
         }
-
-        static string auditEventType(bool family) =>
-            family ? "session.family.revoked.test" : "session.revoked.test";
     }
 }
