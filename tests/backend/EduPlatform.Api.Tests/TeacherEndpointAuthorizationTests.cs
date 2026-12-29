@@ -32,7 +32,7 @@ public sealed class TeacherEndpointAuthorizationTests
             isPubliclyVisible = true
         });
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("Initial Teacher", factory.Profile.DisplayName);
         Assert.False(factory.Profile.IsPubliclyVisible);
     }
