@@ -177,11 +177,15 @@ public static class IdentityEndpoints
         phoneChange.MapPost("/request-code", async Task<IResult> (
             ChangeStudentPhoneRequestCode request,
             HttpContext httpContext,
-            ChangeStudentPhoneNumberService service,
+            IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetStudentAccountId(httpContext.User, out var accountId))
                 return Results.Unauthorized();
+
+            var service = services.GetService<ChangeStudentPhoneNumberService>();
+            if (service is null)
+                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
             try
             {
@@ -204,11 +208,15 @@ public static class IdentityEndpoints
         phoneChange.MapPost("/confirm", async Task<IResult> (
             ConfirmStudentPhoneChangeRequest request,
             HttpContext httpContext,
-            ChangeStudentPhoneNumberService service,
+            IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
             if (!TryGetStudentAccountId(httpContext.User, out var accountId))
                 return Results.Unauthorized();
+
+            var service = services.GetService<ChangeStudentPhoneNumberService>();
+            if (service is null)
+                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
             var changed = await service.ConfirmAsync(
                 accountId,
