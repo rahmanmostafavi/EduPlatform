@@ -181,6 +181,8 @@ finally
     {
         try
         {
+            // Release pooled sessions targeting the temporary database before forcing it offline.
+            SqlConnection.ClearAllPools();
             await using var master = new SqlConnection(masterBuilder.ConnectionString);
             await master.OpenAsync();
             await using var drop = master.CreateCommand();
