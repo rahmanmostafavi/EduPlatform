@@ -17,7 +17,8 @@ public sealed class StudentSignInServiceTests
         var otp = new FakeOtpService { VerificationResult = true };
         var sessions = new FakeSessionRepository();
         var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
-        var sessionService = new StudentSessionService(accounts, sessions, new FakeAuditRepository(), clock);
+        var audit = new FakeAuditRepository();
+        var sessionService = new StudentSessionService(accounts, sessions, audit, clock);
         var signIn = new StudentSignInService(accounts, otp, sessionService);
 
         var result = await signIn.SignInAsync(account.PhoneNumberE164, "123456", "Android", CancellationToken.None);
@@ -28,7 +29,7 @@ public sealed class StudentSignInServiceTests
         Assert.Equal(clock.GetUtcNow().AddDays(30), result.ExpiresAt);
         Assert.Single(sessions.AddedSessions);
         Assert.Equal("session.created", Assert.Single(sessions.AtomicCreateAuditEvents).EventType);
-        Assert.Empty(new FakeAuditRepository().Events);
+        Assert.Empty(audit.Events);
         Assert.Equal(1, otp.VerifyCalls);
     }
 
