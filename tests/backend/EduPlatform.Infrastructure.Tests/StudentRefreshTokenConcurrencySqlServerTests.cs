@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
@@ -89,7 +90,17 @@ public sealed class StudentRefreshTokenConcurrencySqlServerTests
             await using (var revoke = new EduPlatformDbContext(options))
             {
                 await new StudentSessionRepository(revoke)
-                    .RevokeTokenFamilyAsync(session.TokenFamilyId, now.AddSeconds(1), CancellationToken.None);
+                    .RevokeTokenFamilyAndAuditAsync(
+                        session.TokenFamilyId,
+                        now.AddSeconds(1),
+                        SecurityAuditEvent.Create(
+                            now.AddSeconds(1),
+                            "session.refresh.reuse",
+                            account.Id,
+                            session.Id,
+                            "denied",
+                            "student"),
+                        CancellationToken.None);
             }
 
             await using (var verify = new EduPlatformDbContext(options))
