@@ -203,7 +203,7 @@ public static class IdentityEndpoints
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             }
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
-            IdentityRateLimitDescriptors.StudentPhone("student.phone-change.request-code")));
+            IdentityRateLimitDescriptors.StudentSubject("student.phone-change.request-code")));
 
         phoneChange.MapPost("/confirm", async Task<IResult> (
             ConfirmStudentPhoneChangeRequest request,
@@ -229,7 +229,7 @@ public static class IdentityEndpoints
                 ? Results.Ok(new { changed = true, message = "Phone number changed. Sign in again with the new number." })
                 : Results.BadRequest(new { changed = false, message = "The verification codes, account, or new phone number are invalid." });
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
-            IdentityRateLimitDescriptors.StudentPhone("student.phone-change.confirm")));
+            IdentityRateLimitDescriptors.StudentSubject("student.phone-change.confirm")));
 
         return endpoints;
     }

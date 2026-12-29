@@ -168,6 +168,28 @@ public sealed class DistributedIdentityRateLimitFilterTests
         Assert.Null(descriptor.IdentifierExtractor(context));
     }
 
+    [Fact]
+    public void StudentSubjectBucketRequiresStudentAccountAndCanonicalGuid()
+    {
+        var subject = Guid.NewGuid();
+        var context = CreateContext(new RecordingRateLimitStore(true), IPAddress.Loopback, new object());
+        context.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("account_type", "student"),
+            new Claim(ClaimTypes.NameIdentifier, subject.ToString())
+        ], "test"));
+
+        var descriptor = IdentityRateLimitDescriptors.StudentSubject("student.phone-change.confirm");
+        Assert.Equal(subject.ToString("N"), descriptor.IdentifierExtractor(context));
+
+        context.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [
+            new Claim("account_type", "teacher"),
+            new Claim(ClaimTypes.NameIdentifier, subject.ToString())
+        ], "test"));
+        Assert.Null(descriptor.IdentifierExtractor(context));
+    }
+
     private static DefaultHttpContext CreateResultContext() => new()
     {
         RequestServices = new ServiceCollection().AddLogging().BuildServiceProvider()

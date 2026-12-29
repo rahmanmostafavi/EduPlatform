@@ -43,6 +43,17 @@ public static class IdentityRateLimitDescriptors
             ?? FindRequest<AdminIdentityEndpoints.AdminRefreshSessionRequest>(context)?.RefreshToken
             ?? FindRequest<AdminIdentityEndpoints.AdminLogoutSessionRequest>(context)?.RefreshToken);
 
+    public static IdentityRateLimitDescriptor StudentSubject(string actionId) =>
+        new(actionId, context =>
+        {
+            var user = context.HttpContext.User;
+            if (!string.Equals(user.FindFirstValue("account_type"), "student", StringComparison.Ordinal))
+                return null;
+
+            var subject = user.FindFirstValue(ClaimTypes.NameIdentifier) ?? user.FindFirstValue("sub");
+            return Guid.TryParse(subject, out var id) && id != Guid.Empty ? id.ToString("N") : null;
+        });
+
     public static IdentityRateLimitDescriptor AdminSubject(string actionId) =>
         new(actionId, context =>
         {
