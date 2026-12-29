@@ -1,0 +1,102 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using EduPlatform.Infrastructure.Identity;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Xunit;
+
+namespace EduPlatform.Api.Tests;
+
+public sealed class StudentPhoneChangeRateLimitCoverageTests
+{
+    [Fact]
+    public async Task BothAuthenticatedPhoneChangeRoutesUseDistributedRateLimitStore()
+    {
+        var store = new RecordingRateLimitStore();
+        using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IIdentityRateLimitStore>(store);
+                services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = StudentAuthenticationHandler.SchemeName;
+                    options.DefaultChallengeScheme = StudentAuthenticationHandler.SchemeName;
+                }).AddScheme<AuthenticationSchemeOptions, StudentAuthenticationHandler>(
+                    StudentAuthenticationHandler.SchemeName, _ => { });
+            }));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(StudentAuthenticationHandler.SchemeName, "test");
+
+        using var requestCode = await client.PostAsJsonAsync(
+            "/api/v1/identity/phone/change/request-code",
+            new { newPhoneNumberE164 = "+989123456780" });
+        using var confirm = await client.PostAsJsonAsync(
+            "/api/v1/identity/phone/change/confirm",
+            new
+            {
+                newPhoneNumberE164 = "+989123456780",
+                currentPhoneCode = "123456",
+                newPhoneCode = "654321"
+            });
+
+        // The application service is intentionally absent in this test host.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, requestCode.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, confirm.StatusCode);
+        Assert.Equal(2, store.Batches.Count);
+        Assert.All(store.Batches, buckets =>
+        {
+            Assert.Equal(4, buckets.Length);
+            Assert.Equal("identity.network.v1", buckets[0].PolicyId);
+            Assert.Equal("identity.identifier.v1", buckets[1].PolicyId);
+            Assert.Equal(StudentAuthenticationHandler.StudentId.ToString("N"), buckets[1].PartitionKey);
+            Assert.StartsWith("identity.action.student.phone-change.", buckets[2].PolicyId);
+            Assert.Equal("identity.global.v1", buckets[3].PolicyId);
+        });
+    }
+
+    private sealed class StudentAuthenticationHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        public const string SchemeName = "StudentPhoneChangeRateLimitTest";
+        public static readonly Guid StudentId = Guid.Parse("3f4e8a2c-9a7b-4d51-8f31-1d6c9e2b7a40");
+
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var claims = new[]
+            {
+                new Claim("account_type", "student"),
+                new Claim(ClaimTypes.NameIdentifier, StudentId.ToString()),
+                new Claim("sid", Guid.NewGuid().ToString())
+            };
+            var identity = new ClaimsIdentity(claims, Scheme.Name);
+            return Task.FromResult(AuthenticateResult.Success(
+                new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name)));
+        }
+    }
+
+    private sealed class RecordingRateLimitStore : IIdentityRateLimitStore
+    {
+        private readonly List<IdentityRateLimitBucket[]> _batches = [];
+        public IReadOnlyList<IdentityRateLimitBucket[]> Batches => _batches;
+
+        public Task<bool> TryConsumeAsync(
+            IReadOnlyCollection<IdentityRateLimitBucket> buckets,
+            CancellationToken cancellationToken)
+        {
+            _batches.Add(buckets.ToArray());
+            return Task.FromResult(true);
+        }
+    }
+}
