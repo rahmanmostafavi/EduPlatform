@@ -26,7 +26,8 @@ Scope: API identity registration, phone verification, sign-in, refresh rotation,
 - **DEV-AC-006**: Concurrent refresh race does not produce multiple successful rotations; losing requests are rejected.
 - **DEV-AC-007**: Token families are scoped per session/device, so replay revocation does not implicitly revoke unrelated device sessions.
 - **DEV-AC-008**: Logout revokes corresponding active session and returns HTTP 204; invalid/inactive refresh token returns HTTP 401.
-- **DEV-AC-009**: Course payment initiation accepts only a student access token with valid account and session identifiers and verifies the account is active and the bound server-side session is not revoked, expired, or inactive; otherwise return HTTP 401.
+- **DEV-AC-009**: Every request authenticated with a student access token verifies the account is active and the bound server-side session is not revoked, expired, or inactive; a revoked session or missing/inactive account is rejected before the endpoint handler runs. Course payment initiation is included in this central validation.
+- **DEV-AC-010**: Phone-number change revokes all active sessions in the same database transaction as the phone update; subsequent requests using access tokens bound to those sessions are rejected immediately by central JWT validation.
 
 ## Audit and verification
 - **SEC-AC-001**: Session creation, successful refresh, logout, replay detection, and relevant race outcomes are audit-recorded.

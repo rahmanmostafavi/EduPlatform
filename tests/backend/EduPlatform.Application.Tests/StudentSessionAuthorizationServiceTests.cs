@@ -52,6 +52,19 @@ public sealed class StudentSessionAuthorizationServiceTests
     }
 
     [Fact]
+    public async Task UnknownAccountIsRejectedBeforeSessionLookup()
+    {
+        var sessions = new FakeSessions { IsActiveResult = true };
+        var service = new StudentSessionAuthorizationService(
+            new MissingAccounts(), sessions, new FixedTimeProvider(Now));
+
+        var result = await service.IsSessionActiveAsync(Guid.NewGuid(), Guid.NewGuid(), CancellationToken.None);
+
+        Assert.False(result);
+        Assert.Equal(0, sessions.CheckCalls);
+    }
+
+    [Fact]
     public async Task EmptyAccountOrSessionIdentifierIsRejected()
     {
         var account = CreateActiveStudent();
@@ -93,6 +106,17 @@ public sealed class StudentSessionAuthorizationServiceTests
             account.ChangePhoneNumber(newPhoneNumberE164);
             return Task.FromResult(true);
         }
+    }
+
+    private sealed class MissingAccounts : IStudentAccountRepository
+    {
+        public Task<bool> ExistsByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task AddAsync(StudentAccount newAccount, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<StudentAccount?> GetByIdAsync(Guid accountId, CancellationToken cancellationToken) => Task.FromResult<StudentAccount?>(null);
+        public Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) => Task.FromResult<StudentAccount?>(null);
+        public Task UpdateAsync(StudentAccount updatedAccount, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId, string newPhoneNumberE164,
+            DateTimeOffset changedAt, CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
     private sealed class FakeSessions : IStudentSessionRepository
