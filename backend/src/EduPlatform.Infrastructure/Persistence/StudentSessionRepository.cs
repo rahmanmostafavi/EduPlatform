@@ -60,9 +60,10 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         await dbContext.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<bool> RotateWithHistoryAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, CancellationToken cancellationToken)
+    public async Task<bool> RotateWithHistoryAndAuditAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
     {
         dbContext.ConsumedStudentRefreshTokens.Add(consumedToken);
+        dbContext.SecurityAuditEvents.Add(auditEvent);
         try
         {
             // EF Core wraps the concurrency-checked session update and history insert in one transaction.
@@ -71,14 +72,14 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         }
         catch (DbUpdateConcurrencyException)
         {
-            DetachFailedRotation(session, consumedToken);
+            DetachFailedRotation(session, consumedToken, auditEvent);
             return false;
         }
         catch (DbUpdateException exception) when (
             exception.InnerException is SqlException sqlException && sqlException.Number is 2601 or 2627)
         {
             // Another request already inserted this one-time refresh-token hash.
-            DetachFailedRotation(session, consumedToken);
+            DetachFailedRotation(session, consumedToken, auditEvent);
             return false;
         }
         catch (DbUpdateException exception) when (
@@ -86,20 +87,21 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         {
             // SQL Server selected this concurrent refresh as the deadlock victim.
             // Treat it as a failed one-time rotation so the caller revokes the token family.
-            DetachFailedRotation(session, consumedToken);
+            DetachFailedRotation(session, consumedToken, auditEvent);
             return false;
         }
         catch (DbUpdateException)
         {
-            DetachFailedRotation(session, consumedToken);
+            DetachFailedRotation(session, consumedToken, auditEvent);
             throw;
         }
     }
 
-    private void DetachFailedRotation(StudentSession session, ConsumedStudentRefreshToken consumedToken)
+    private void DetachFailedRotation(StudentSession session, ConsumedStudentRefreshToken consumedToken, SecurityAuditEvent auditEvent)
     {
         dbContext.Entry(consumedToken).State = EntityState.Detached;
         dbContext.Entry(session).State = EntityState.Detached;
+        dbContext.Entry(auditEvent).State = EntityState.Detached;
     }
 
     public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
