@@ -5,37 +5,29 @@ public sealed class OfflineMediaLicense
 {
     public const int MaximumValidityDays = 180;
     private OfflineMediaLicense() { }
-
     private OfflineMediaLicense(Guid id, Guid courseEntitlementId, Guid studentAccountId,
         string deviceId, string devicePublicKey, string proofNonceHash, string licenseTokenHash,
         DateTimeOffset issuedAt, DateTimeOffset expiresAt)
     {
-        Id = id;
-        CourseEntitlementId = courseEntitlementId;
-        StudentAccountId = studentAccountId;
-        DeviceId = deviceId;
-        DevicePublicKey = devicePublicKey;
-        ProofNonceHash = proofNonceHash;
-        LicenseTokenHash = licenseTokenHash;
-        IssuedAt = issuedAt;
-        ExpiresAt = expiresAt;
+        Id = id; CourseEntitlementId = courseEntitlementId; StudentAccountId = studentAccountId;
+        DeviceId = deviceId; DevicePublicKey = devicePublicKey; ProofNonceHash = proofNonceHash;
+        LicenseTokenHash = licenseTokenHash; IssuedAt = issuedAt; ExpiresAt = expiresAt;
     }
 
     public Guid Id { get; private set; }
     public Guid CourseEntitlementId { get; private set; }
     public Guid StudentAccountId { get; private set; }
-    /// <summary>SHA-256 fingerprint of the Android Keystore P-256 public key.</summary>
     public string DeviceId { get; private set; } = string.Empty;
-    /// <summary>Base64 SubjectPublicKeyInfo; contains public material only.</summary>
-    public string DevicePublicKey { get; private set; } = string.Empty;
-    public string ProofNonceHash { get; private set; } = string.Empty;
+    public string? DevicePublicKey { get; private set; }
+    public string? ProofNonceHash { get; private set; }
     public string LicenseTokenHash { get; private set; } = string.Empty;
     public DateTimeOffset IssuedAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
     public DateTimeOffset? RevokedAt { get; private set; }
 
     public bool IsUsableAt(DateTimeOffset now) =>
-        RevokedAt is null && now >= IssuedAt && now < ExpiresAt;
+        RevokedAt is null && DevicePublicKey is not null && ProofNonceHash is not null &&
+        now >= IssuedAt && now < ExpiresAt;
 
     public static OfflineMediaLicense Issue(Guid courseEntitlementId, Guid studentAccountId,
         string deviceId, string devicePublicKey, string proofNonceHash, string licenseTokenHash,
@@ -51,7 +43,6 @@ public sealed class OfflineMediaLicense
         if (!IsSha256(licenseTokenHash)) throw new ArgumentException("A SHA-256 license-token digest is required.", nameof(licenseTokenHash));
         if (expiresAt <= issuedAt || expiresAt > issuedAt.AddDays(MaximumValidityDays))
             throw new ArgumentOutOfRangeException(nameof(expiresAt), "Offline licenses may not exceed 180 days.");
-
         return new OfflineMediaLicense(Guid.NewGuid(), courseEntitlementId, studentAccountId,
             deviceId.ToLowerInvariant(), devicePublicKey, proofNonceHash.ToLowerInvariant(),
             licenseTokenHash.ToLowerInvariant(), issuedAt, expiresAt);
