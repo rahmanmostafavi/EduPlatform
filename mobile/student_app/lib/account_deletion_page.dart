@@ -58,10 +58,10 @@ class _StudentAccountDeletionPageState
     try {
       await _client.confirmDeletion(_codeController.text);
       if (!mounted) return;
-      Navigator.of(context).pop(true);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('حذف حساب توسط سرور تأیید شد.')),
       );
+      Navigator.of(context).pop(true);
     } on FormatException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } on StudentDeletionAuthenticationException {
