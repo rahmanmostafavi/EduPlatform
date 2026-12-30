@@ -50,3 +50,8 @@ Set `Identity:Otp:HmacKey` to a base64-encoded, cryptographically random value c
 
 
 Do not register the in-memory implementation as a production service. Do not remove the production startup block until the SQL-backed service, production delivery adapter, key configuration validation, and all required SQL Server tests are implemented and passing.
+
+
+### Atomic student phone change
+
+The phone-change flow runs inside one SQL Server serializable transaction. The account repository starts the transaction, verifies that the account still has the expected current phone and that the new phone is unused, then invokes the OTP service using the same scoped DbContext. The SQL OTP service detects the ambient EF transaction and does not commit it independently. On successful verification, both OTP challenges are consumed in the same commit as the phone update, session revocation, and security audit event. If account/session/audit persistence fails, the transaction rolls back and both OTP challenges remain active. If a code is incorrect, the failed-attempt counter is committed while the phone and sessions remain unchanged.
