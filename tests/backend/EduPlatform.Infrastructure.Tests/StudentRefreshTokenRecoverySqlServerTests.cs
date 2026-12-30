@@ -108,6 +108,32 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
                     x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
             }
 
+            await using (var cleanup = new EduPlatformDbContext(options))
+            {
+                var scrubbed = await cleanup.ConsumedStudentRefreshTokens
+                    .Where(x => x.RecoveryExpiresAt <= now.AddMinutes(3))
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(x => x.RefreshRequestId, (Guid?)null)
+                        .SetProperty(x => x.RecoveryCiphertext, (byte[]?)null)
+                        .SetProperty(x => x.RecoveryNonce, (byte[]?)null)
+                        .SetProperty(x => x.RecoveryTag, (byte[]?)null)
+                        .SetProperty(x => x.RecoveryKeyId, (string?)null)
+                        .SetProperty(x => x.RecoveryExpiresAt, (DateTimeOffset?)null));
+                Assert.Equal(1, scrubbed);
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var history = await verification.ConsumedStudentRefreshTokens.AsNoTracking()
+                    .SingleAsync(x => x.TokenHash == originalHash);
+                Assert.Null(history.RefreshRequestId);
+                Assert.Null(history.RecoveryCiphertext);
+                Assert.Null(history.RecoveryNonce);
+                Assert.Null(history.RecoveryTag);
+                Assert.Null(history.RecoveryKeyId);
+                Assert.Null(history.RecoveryExpiresAt);
+            }
+
             async Task<RotatedStudentSession?> RotateAtAsync(DateTimeOffset callTime)
             {
                 await using var context = new EduPlatformDbContext(options);
