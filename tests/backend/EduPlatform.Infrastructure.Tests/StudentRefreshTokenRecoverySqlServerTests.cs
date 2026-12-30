@@ -113,7 +113,6 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
                 var scrubbed = await cleanup.ConsumedStudentRefreshTokens
                     .Where(x => x.RecoveryExpiresAt <= now.AddMinutes(3))
                     .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(x => x.RefreshRequestId, (Guid?)null)
                         .SetProperty(x => x.RecoveryCiphertext, (byte[]?)null)
                         .SetProperty(x => x.RecoveryNonce, (byte[]?)null)
                         .SetProperty(x => x.RecoveryTag, (byte[]?)null)
@@ -126,7 +125,7 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
             {
                 var history = await verification.ConsumedStudentRefreshTokens.AsNoTracking()
                     .SingleAsync(x => x.TokenHash == originalHash);
-                Assert.Null(history.RefreshRequestId);
+                Assert.Equal(requestId, history.RefreshRequestId);
                 Assert.Null(history.RecoveryCiphertext);
                 Assert.Null(history.RecoveryNonce);
                 Assert.Null(history.RecoveryTag);

@@ -27,7 +27,6 @@ public sealed class StudentRefreshRecoveryCleanupWorker(
                 var scrubbed = await db.ConsumedStudentRefreshTokens
                     .Where(x => x.RecoveryExpiresAt != null && x.RecoveryExpiresAt <= now)
                     .ExecuteUpdateAsync(setters => setters
-                        .SetProperty(x => x.RefreshRequestId, (Guid?)null)
                         .SetProperty(x => x.RecoveryCiphertext, (byte[]?)null)
                         .SetProperty(x => x.RecoveryNonce, (byte[]?)null)
                         .SetProperty(x => x.RecoveryTag, (byte[]?)null)
