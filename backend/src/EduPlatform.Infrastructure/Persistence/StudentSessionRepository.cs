@@ -56,7 +56,7 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         }
     }
 
-    public Task<StudentSession?> GetByRefreshTokenHashAsync(
+    public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>\n        dbContext.StudentSessions.SingleOrDefaultAsync(x => x.Id == sessionId, cancellationToken);\n\n    public Task<StudentSession?> GetByRefreshTokenHashAsync(
         string refreshTokenHash,
         CancellationToken cancellationToken) =>
         dbContext.StudentSessions.SingleOrDefaultAsync(

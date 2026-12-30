@@ -18,5 +18,12 @@ public sealed class ConsumedStudentRefreshTokenConfiguration : IEntityTypeConfig
         token.Property(x => x.ExpiresAt).IsRequired();
         token.HasIndex(x => x.TokenFamilyId);
         token.HasIndex(x => x.ExpiresAt);
+        token.Property(x => x.RefreshRequestId).IsRequired(false);
+        token.HasIndex(x => x.RefreshRequestId).IsUnique().HasFilter("[RefreshRequestId] IS NOT NULL");
+        token.Property(x => x.RecoveryCiphertext).HasColumnType("varbinary(max)").IsRequired(false);
+        token.Property(x => x.RecoveryNonce).HasColumnType("varbinary(12)").HasMaxLength(12).IsRequired(false);
+        token.Property(x => x.RecoveryTag).HasColumnType("varbinary(16)").HasMaxLength(16).IsRequired(false);
+        token.Property(x => x.RecoveryKeyId).HasMaxLength(100).IsRequired(false);
+        token.Property(x => x.RecoveryExpiresAt).IsRequired(false);
     }
 }

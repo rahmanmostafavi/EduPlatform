@@ -125,6 +125,8 @@ public static class IdentityEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
+            if (request.RefreshRequestId == Guid.Empty)
+                return Results.BadRequest(new { error = "A valid refreshRequestId is required." });
             if (services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Access-token signing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
@@ -132,29 +134,21 @@ public static class IdentityEndpoints
             try
             {
                 rotated = await services.GetRequiredService<StudentSessionService>()
-                    .RotateAsync(request.RefreshToken, cancellationToken);
+                    .RotateAsync(request.RefreshToken, request.RefreshRequestId, cancellationToken);
             }
             catch (Exception exception) when (IsSqlServerDeadlock(exception))
             {
-                return Results.Conflict(new
-                {
-                    error = "The student session was refreshed concurrently. Use the credentials returned by the successful request, or sign in again."
-                });
+                return Results.Conflict(new { error = "Retry this refresh using the same refreshRequestId." });
             }
 
-            if (rotated is null)
-                return Results.Unauthorized();
-
+            if (rotated is null) return Results.Unauthorized();
             var accessToken = services.GetRequiredService<AccessTokenIssuer>()
                 .Issue(rotated.StudentAccountId, rotated.SessionId);
             return Results.Ok(new
             {
-                rotated.SessionId,
-                rotated.StudentAccountId,
-                rotated.RefreshToken,
+                rotated.SessionId, rotated.StudentAccountId, rotated.RefreshToken,
                 refreshTokenExpiresAt = rotated.ExpiresAt,
-                accessToken = accessToken.Token,
-                accessTokenExpiresAt = accessToken.ExpiresAt
+                accessToken = accessToken.Token, accessTokenExpiresAt = accessToken.ExpiresAt
             });
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("student.session.refresh")));
 
@@ -248,7 +242,7 @@ public static class IdentityEndpoints
     public sealed record VerifyStudentPhoneRequest(string PhoneNumberE164, string Code);
     public sealed record SignInRequestCode(string PhoneNumberE164);
     public sealed record SignInVerifyCode(string PhoneNumberE164, string Code, string? DeviceLabel);
-    public sealed record RefreshSessionRequest(string RefreshToken);
+    public sealed record RefreshSessionRequest(string RefreshToken, Guid RefreshRequestId);
     public sealed record LogoutSessionRequest(string RefreshToken);
     public sealed record ChangeStudentPhoneRequestCode(string NewPhoneNumberE164);
     public sealed record ConfirmStudentPhoneChangeRequest(
