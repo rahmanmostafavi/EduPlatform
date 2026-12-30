@@ -58,6 +58,8 @@ public sealed class StudentPhoneChangeSqlServerTests
             account.VerifyPhone();
             var session = StudentSession.Create(
                 account.Id, new string('b', 64), now.AddMinutes(-1), now.AddDays(30));
+            var delivery = new CapturingOtpDelivery();
+            var hmacKey = Enumerable.Range(1, 32).Select(value => (byte)value).ToArray();
 
             await using (var setup = new EduPlatformDbContext(plainOptions))
             {
@@ -65,6 +67,9 @@ public sealed class StudentPhoneChangeSqlServerTests
                 setup.StudentAccounts.Add(account);
                 setup.StudentSessions.Add(session);
                 await setup.SaveChangesAsync();
+                var otp = new SqlOneTimePasswordService(setup, delivery, TimeProvider.System, hmacKey);
+                await otp.RequestCodeAsync(currentPhone, ChangeStudentPhoneNumberServicePurpose, CancellationToken.None);
+                await otp.RequestCodeAsync(newPhone, ChangeStudentPhoneNumberServicePurpose, CancellationToken.None);
             }
 
             var failingOptions = new DbContextOptionsBuilder<EduPlatformDbContext>()
@@ -78,7 +83,12 @@ public sealed class StudentPhoneChangeSqlServerTests
                 await Assert.ThrowsAsync<InvalidOperationException>(() =>
                     repository.ChangePhoneNumberAndRevokeSessionsAsync(
                         account.Id, currentPhone, newPhone, now,
-                        _ => Task.FromResult(true), CancellationToken.None));
+                        token => new SqlOneTimePasswordService(
+                            context, delivery, TimeProvider.System, hmacKey).VerifyCodesAsync(
+                                currentPhone, delivery.Codes[currentPhone],
+                                newPhone, delivery.Codes[newPhone],
+                                ChangeStudentPhoneNumberServicePurpose, token),
+                        CancellationToken.None));
             }
 
             await using (var verification = new EduPlatformDbContext(plainOptions))
@@ -92,6 +102,10 @@ public sealed class StudentPhoneChangeSqlServerTests
                 Assert.Null(persistedSession.RevokedAt);
                 Assert.Equal(0, await verification.SecurityAuditEvents.AsNoTracking()
                     .CountAsync(x => x.EventType == "student.phone.changed"));
+                var otpChallenges = await verification.OtpChallenges.AsNoTracking().ToListAsync();
+                Assert.Equal(2, otpChallenges.Count);
+                Assert.All(otpChallenges, challenge => Assert.Equal(OtpChallengeStatus.Active, challenge.Status));
+                Assert.All(otpChallenges, challenge => Assert.Equal(0, challenge.Attempts));
             }
         }
         finally
@@ -234,14 +248,24 @@ public sealed class StudentPhoneChangeSqlServerTests
                 setup.StudentAccounts.Add(account);
                 setup.StudentSessions.AddRange(firstSession, secondSession);
                 await setup.SaveChangesAsync();
-            }
+                var delivery = new CapturingOtpDelivery();
+                var hmacKey = Enumerable.Range(1, 32).Select(value => (byte)value).ToArray();
+                var otp = new SqlOneTimePasswordService(setup, delivery, TimeProvider.System, hmacKey);
+                await otp.RequestCodeAsync(currentPhone, ChangeStudentPhoneNumberServicePurpose, CancellationToken.None);
+                await otp.RequestCodeAsync(newPhone, ChangeStudentPhoneNumberServicePurpose, CancellationToken.None);
 
-            await using (var context = new EduPlatformDbContext(options))
-            {
-                var repository = new StudentAccountRepository(context);
-                Assert.True(await repository.ChangePhoneNumberAndRevokeSessionsAsync(
-                    account.Id, currentPhone, newPhone, now,
-                    _ => Task.FromResult(true), CancellationToken.None));
+                await using (var context = new EduPlatformDbContext(options))
+                {
+                    var repository = new StudentAccountRepository(context);
+                    var verifier = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, hmacKey);
+                    Assert.True(await repository.ChangePhoneNumberAndRevokeSessionsAsync(
+                        account.Id, currentPhone, newPhone, now,
+                        token => verifier.VerifyCodesAsync(
+                            currentPhone, delivery.Codes[currentPhone],
+                            newPhone, delivery.Codes[newPhone],
+                            ChangeStudentPhoneNumberServicePurpose, token),
+                        CancellationToken.None));
+                }
             }
 
             await using (var verification = new EduPlatformDbContext(options))
@@ -260,6 +284,10 @@ public sealed class StudentPhoneChangeSqlServerTests
                 Assert.All(persistedSessions, session => Assert.Equal(now, session.RevokedAt));
                 Assert.Equal("success", audit.Outcome);
                 Assert.Equal("student", audit.Source);
+                var otpChallenges = await verification.OtpChallenges.AsNoTracking().ToListAsync();
+                Assert.Equal(2, otpChallenges.Count);
+                Assert.All(otpChallenges, challenge => Assert.Equal(OtpChallengeStatus.Consumed, challenge.Status));
+                Assert.All(otpChallenges, challenge => Assert.All(challenge.CodeHash, value => Assert.Equal(0, value)));
             }
         }
         finally
