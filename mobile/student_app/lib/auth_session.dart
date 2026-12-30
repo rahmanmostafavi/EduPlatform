@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -62,6 +63,20 @@ class StudentAuthSession {
   static const _accessExpiresAtKey = 'student.access_expires_at';
 
   Future<String?>? _refreshInFlight;
+  Future<void> _storageLock = Future<void>.value();
+  int _credentialGeneration = 0;
+
+  Future<T> _withStorageLock<T>(Future<T> Function() action) async {
+    final previous = _storageLock;
+    final release = Completer<void>();
+    _storageLock = release.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      release.complete();
+    }
+  }
 
   Future<void> saveFromSignIn(Map<String, dynamic> response) async {
     final sessionId = response['sessionId'] as String?;
@@ -80,11 +95,15 @@ class StudentAuthSession {
       throw const FormatException('پاسخ نشست سرور ناقص یا نامعتبر است.');
     }
 
-    await _storage.write(key: _sessionIdKey, value: sessionId);
-    await _storage.write(key: _refreshTokenKey, value: refreshToken);
-    await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiresAt!);
-    await _storage.write(key: _accessTokenKey, value: accessToken);
-    await _storage.write(key: _accessExpiresAtKey, value: accessExpiresAt!);
+    final generation = ++_credentialGeneration;
+    await _withStorageLock(() async {
+      if (generation != _credentialGeneration) return;
+      await _storage.write(key: _sessionIdKey, value: sessionId);
+      await _storage.write(key: _refreshTokenKey, value: refreshToken);
+      await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiresAt!);
+      await _storage.write(key: _accessTokenKey, value: accessToken);
+      await _storage.write(key: _accessExpiresAtKey, value: accessExpiresAt!);
+    });
   }
 
   Future<bool> hasSession() async {
@@ -117,6 +136,7 @@ class StudentAuthSession {
   }
 
   Future<String?> _performRefresh() async {
+    final generation = _credentialGeneration;
     final refreshToken = await _storage.read(key: _refreshTokenKey);
     if (refreshToken == null || refreshToken.isEmpty) return null;
     try {
@@ -150,12 +170,16 @@ class StudentAuthSession {
         return null;
       }
 
-      await _storage.write(key: _sessionIdKey, value: sessionId);
-      await _storage.write(key: _refreshTokenKey, value: rotated);
-      await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiry!);
-      await _storage.write(key: _accessTokenKey, value: access);
-      await _storage.write(key: _accessExpiresAtKey, value: accessExpiry!);
-      return access;
+      final persisted = await _withStorageLock(() async {
+        if (generation != _credentialGeneration) return false;
+        await _storage.write(key: _sessionIdKey, value: sessionId);
+        await _storage.write(key: _refreshTokenKey, value: rotated);
+        await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiry!);
+        await _storage.write(key: _accessTokenKey, value: access);
+        await _storage.write(key: _accessExpiresAtKey, value: accessExpiry!);
+        return true;
+      });
+      return persisted ? access : null;
     } catch (_) {
       // Preserve credentials after transient network failures for a later retry.
       return null;
@@ -163,6 +187,8 @@ class StudentAuthSession {
   }
 
   Future<void> logout() async {
+    // Invalidate in-flight refresh/sign-in writes before contacting the server.
+    _credentialGeneration++;
     final token = await _storage.read(key: _refreshTokenKey);
     if (token != null && token.isNotEmpty) {
       try {
@@ -181,13 +207,16 @@ class StudentAuthSession {
   }
 
   Future<void> clear() async {
-    await Future.wait([
-      _storage.delete(key: _sessionIdKey),
-      _storage.delete(key: _refreshTokenKey),
-      _storage.delete(key: _refreshExpiresAtKey),
-      _storage.delete(key: _accessTokenKey),
-      _storage.delete(key: _accessExpiresAtKey),
-    ]);
+    _credentialGeneration++;
+    await _withStorageLock(() async {
+      await Future.wait([
+        _storage.delete(key: _sessionIdKey),
+        _storage.delete(key: _refreshTokenKey),
+        _storage.delete(key: _refreshExpiresAtKey),
+        _storage.delete(key: _accessTokenKey),
+        _storage.delete(key: _accessExpiresAtKey),
+      ]);
+    });
   }
 
   static bool _isValidFutureTimestamp(String? value) {

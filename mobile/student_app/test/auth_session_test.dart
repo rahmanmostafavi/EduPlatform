@@ -124,6 +124,42 @@ void main() {
     expect(storage.values['student.refresh_token'], 'refresh-token-1');
   });
 
+
+  test('logout prevents a late refresh response from restoring credentials', () async {
+    await sessionSeed(storage);
+    final refreshResponse = Completer<http.Response>();
+    final session = createSession(MockClient((request) async {
+      if (request.url.path.endsWith('/session/refresh')) {
+        return refreshResponse.future;
+      }
+      if (request.url.path.endsWith('/session/logout')) {
+        return http.Response('', 204);
+      }
+      return http.Response('', 404);
+    }));
+
+    final pendingRefresh = session.refresh();
+    await Future<void>.delayed(Duration.zero);
+    await session.logout();
+    refreshResponse.complete(_refreshResponse());
+
+    expect(await pendingRefresh, isNull);
+    expect(storage.values, isEmpty);
+  });
+
+  test('malformed successful refresh response does not overwrite stored credentials', () async {
+    await storage.write(key: 'student.refresh_token', value: 'refresh-token-1');
+    final session = createSession(MockClient((_) async => http.Response(
+          jsonEncode({'sessionId': _sessionId, 'refreshToken': 'rotated'}),
+          200,
+          headers: {'content-type': 'application/json'},
+        )));
+
+    expect(await session.refresh(), isNull);
+    expect(storage.values['student.refresh_token'], 'refresh-token-1');
+    expect(storage.values.containsKey('student.access_token'), isFalse);
+  });
+
   test('logout clears local credentials even when server is unreachable', () async {
     await sessionSeed(storage);
     final session = createSession(MockClient((_) async {
