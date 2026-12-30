@@ -92,22 +92,6 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
                 Assert.NotEqual(first.RefreshToken, Encoding.UTF8.GetString(history.RecoveryCiphertext!));
             }
 
-            await using (var replayContext = new EduPlatformDbContext(options))
-            {
-                var service = CreateService(replayContext, configuration, now.AddSeconds(45));
-                Assert.Null(await service.RotateAsync(originalToken, Guid.NewGuid(), CancellationToken.None));
-            }
-
-            await using (var verification = new EduPlatformDbContext(options))
-            {
-                var persisted = await verification.StudentSessions.AsNoTracking().SingleAsync(x => x.Id == session.Id);
-                Assert.NotNull(persisted.RevokedAt);
-                Assert.Equal(2, await verification.SecurityAuditEvents.CountAsync(
-                    x => x.EventType == "session.refresh_recovered" && x.SessionId == session.Id));
-                Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
-                    x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
-            }
-
             await using (var cleanup = new EduPlatformDbContext(options))
             {
                 var scrubbed = await cleanup.ConsumedStudentRefreshTokens
@@ -131,6 +115,38 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
                 Assert.Null(history.RecoveryTag);
                 Assert.Null(history.RecoveryKeyId);
                 Assert.Null(history.RecoveryExpiresAt);
+                var persisted = await verification.StudentSessions.AsNoTracking().SingleAsync(x => x.Id == session.Id);
+                Assert.Null(persisted.RevokedAt);
+            }
+
+            await using (var expiredRetryContext = new EduPlatformDbContext(options))
+            {
+                var service = CreateService(expiredRetryContext, configuration, now.AddMinutes(3).AddSeconds(10));
+                Assert.Null(await service.RotateAsync(originalToken, requestId, CancellationToken.None));
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persisted = await verification.StudentSessions.AsNoTracking().SingleAsync(x => x.Id == session.Id);
+                Assert.Null(persisted.RevokedAt);
+                Assert.Equal(0, await verification.SecurityAuditEvents.CountAsync(
+                    x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
+            }
+
+            await using (var replayContext = new EduPlatformDbContext(options))
+            {
+                var service = CreateService(replayContext, configuration, now.AddMinutes(3).AddSeconds(20));
+                Assert.Null(await service.RotateAsync(originalToken, Guid.NewGuid(), CancellationToken.None));
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persisted = await verification.StudentSessions.AsNoTracking().SingleAsync(x => x.Id == session.Id);
+                Assert.NotNull(persisted.RevokedAt);
+                Assert.Equal(2, await verification.SecurityAuditEvents.CountAsync(
+                    x => x.EventType == "session.refresh_recovered" && x.SessionId == session.Id));
+                Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
+                    x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
             }
 
             async Task<RotatedStudentSession?> RotateAtAsync(DateTimeOffset callTime)
