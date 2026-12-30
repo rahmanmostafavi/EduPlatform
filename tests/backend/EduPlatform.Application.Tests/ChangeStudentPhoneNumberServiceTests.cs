@@ -126,7 +126,7 @@ public sealed class ChangeStudentPhoneNumberServiceTests
 
         Assert.False(result);
         Assert.Equal(CurrentPhone, account.PhoneNumberE164);
-        Assert.Equal(0, otp.RequestedPhones.Count);
+        Assert.Empty(otp.RequestedPhones);
         Assert.Null(otp.Pair);
         Assert.Equal(0, repository.ChangeCalls);
     }
