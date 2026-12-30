@@ -14,4 +14,6 @@ public interface IStudentSessionRepository
     Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken);
     Task RevokeTokenFamilyAndAuditAsync(Guid tokenFamilyId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken);
     Task<bool> IsActiveAsync(Guid studentAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StudentSession>> ListActiveForAccountAsync(Guid studentAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken);
+    Task<int> RevokeAllForAccountAndAuditAsync(Guid studentAccountId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken);
 }

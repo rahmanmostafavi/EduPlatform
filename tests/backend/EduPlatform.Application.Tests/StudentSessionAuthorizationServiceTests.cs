@@ -127,6 +127,13 @@ public sealed class StudentSessionAuthorizationServiceTests
         public DateTimeOffset LastNow { get; private set; }
         public TimeSpan LastInactivityLimit { get; private set; }
 
+        public Task<IReadOnlyList<StudentSession>> ListActiveForAccountAsync(Guid studentAccountId, DateTimeOffset now,
+            TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<StudentSession>>([]);
+
+        public Task<int> RevokeAllForAccountAndAuditAsync(Guid studentAccountId, DateTimeOffset revokedAt,
+            SecurityAuditEvent auditEvent, CancellationToken cancellationToken) => Task.FromResult(0);
+
         public Task<bool> IsActiveAsync(Guid studentAccountId, Guid sessionId, DateTimeOffset now,
             TimeSpan inactivityLimit, CancellationToken cancellationToken)
         {

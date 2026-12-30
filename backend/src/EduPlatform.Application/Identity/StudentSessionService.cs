@@ -147,6 +147,36 @@ public sealed class StudentSessionService(
         return true;
     }
 
+    public async Task<IReadOnlyList<ActiveStudentSession>> ListActiveSessionsAsync(Guid studentAccountId, Guid currentSessionId, CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.GetByIdAsync(studentAccountId, cancellationToken);
+        if (account is null || account.Status != StudentAccountStatus.Active)
+            return [];
+
+        var now = timeProvider.GetUtcNow();
+        var sessions = await sessionRepository.ListActiveForAccountAsync(
+            studentAccountId, now, InactivityLimit, cancellationToken);
+        return sessions
+            .OrderByDescending(x => x.LastActivityAt)
+            .Select(x => new ActiveStudentSession(
+                x.Id, x.DeviceLabel, x.CreatedAt, x.LastActivityAt,
+                x.RefreshTokenExpiresAt, x.Id == currentSessionId))
+            .ToArray();
+    }
+
+    public async Task<int> RevokeAllSessionsAsync(Guid studentAccountId, CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.GetByIdAsync(studentAccountId, cancellationToken);
+        if (account is null || account.Status != StudentAccountStatus.Active)
+            return 0;
+
+        var now = timeProvider.GetUtcNow();
+        return await sessionRepository.RevokeAllForAccountAndAuditAsync(
+            studentAccountId, now,
+            SecurityAuditEvent.Create(now, "session.logout_all", studentAccountId, null, "success", "student"),
+            cancellationToken);
+    }
+
     public async Task RevokeAsync(Guid sessionId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
@@ -161,3 +191,4 @@ public sealed class StudentSessionService(
 
 public sealed record CreatedStudentSession(Guid SessionId, Guid AccountId, string RefreshToken, DateTimeOffset ExpiresAt);
 public sealed record RotatedStudentSession(Guid SessionId, Guid StudentAccountId, string RefreshToken, DateTimeOffset ExpiresAt);
+public sealed record ActiveStudentSession(Guid SessionId, string? DeviceLabel, DateTimeOffset CreatedAt, DateTimeOffset LastActivityAt, DateTimeOffset RefreshTokenExpiresAt, bool IsCurrent);

@@ -165,6 +165,38 @@ public static class IdentityEndpoints
             return revoked ? Results.NoContent() : Results.Unauthorized();
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.RefreshCredential("student.session.logout")));
 
+        var studentSessions = group.MapGroup("/session")
+            .RequireAuthorization(policy => policy.RequireClaim("account_type", "student"));
+
+        studentSessions.MapGet("/active", async Task<IResult> (
+            HttpContext httpContext,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId) ||
+                !Guid.TryParse(httpContext.User.FindFirstValue("sid"), out var currentSessionId))
+                return Results.Unauthorized();
+
+            var active = await services.GetRequiredService<StudentSessionService>()
+                .ListActiveSessionsAsync(accountId, currentSessionId, cancellationToken);
+            return Results.Ok(new { sessions = active });
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("student.session.list-active")));
+
+        studentSessions.MapPost("/logout-all", async Task<IResult> (
+            HttpContext httpContext,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId))
+                return Results.Unauthorized();
+
+            var revokedCount = await services.GetRequiredService<StudentSessionService>()
+                .RevokeAllSessionsAsync(accountId, cancellationToken);
+            return Results.Ok(new { revokedSessions = revokedCount });
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("student.session.logout-all")));
+
         var phoneChange = group.MapGroup("/phone/change")
             .RequireAuthorization(policy => policy.RequireClaim("account_type", "student"));
 

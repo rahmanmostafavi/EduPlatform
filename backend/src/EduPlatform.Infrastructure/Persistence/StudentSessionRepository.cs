@@ -56,6 +56,33 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         }
     }
 
+    public async Task<IReadOnlyList<StudentSession>> ListActiveForAccountAsync(
+        Guid studentAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+        await dbContext.StudentSessions.AsNoTracking()
+            .Where(x => x.StudentAccountId == studentAccountId)
+            .Where(x => x.RevokedAt == null)
+            .Where(x => x.RefreshTokenExpiresAt > now)
+            .Where(x => x.LastActivityAt > now - inactivityLimit)
+            .OrderByDescending(x => x.LastActivityAt)
+            .ToListAsync(cancellationToken);
+
+    public async Task<int> RevokeAllForAccountAndAuditAsync(
+        Guid studentAccountId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        var sessions = await dbContext.StudentSessions
+            .Where(x => x.StudentAccountId == studentAccountId && x.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var session in sessions)
+            session.Revoke(revokedAt);
+
+        dbContext.SecurityAuditEvents.Add(auditEvent);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return sessions.Count;
+    }
+
     public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
         dbContext.StudentSessions.SingleOrDefaultAsync(x => x.Id == sessionId, cancellationToken);
 
