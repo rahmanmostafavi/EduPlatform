@@ -12,33 +12,24 @@ public static class OfflineMediaLicenseEndpoints
             .WithTags("Offline media licenses")
             .RequireAuthorization(policy => policy.RequireClaim("account_type", "student"));
 
-        group.MapPost("/", async Task<IResult> (
-            IssueOfflineLicenseRequest request,
-            HttpContext context,
-            IssueOfflineMediaLicenseService service,
-            CancellationToken cancellationToken) =>
+        group.MapPost("/", async Task<IResult> (IssueOfflineLicenseRequest request,
+            HttpContext context, IssueOfflineMediaLicenseService service, CancellationToken cancellationToken) =>
         {
-            var subject = context.User.FindFirstValue("sub") ??
-                context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!Guid.TryParse(subject, out var studentId) || studentId == Guid.Empty)
-                return Results.Unauthorized();
-
-            if (request.EntitlementId == Guid.Empty ||
-                string.IsNullOrWhiteSpace(request.DeviceId) ||
-                request.DeviceId.Length > 128)
-                return Results.BadRequest(new { message = "A valid entitlement and device identifier are required." });
+            var subject = context.User.FindFirstValue("sub") ?? context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!Guid.TryParse(subject, out var studentId) || studentId == Guid.Empty) return Results.Unauthorized();
 
             try
             {
-                var grant = await service.IssueOrRenewAsync(
-                    studentId, request.EntitlementId, request.DeviceId, cancellationToken);
+                var grant = await service.IssueOrRenewAsync(studentId, request.EntitlementId,
+                    request.DevicePublicKey, request.Nonce, request.TimestampUnixMs,
+                    request.Signature, cancellationToken);
                 return grant is null
-                    ? Results.Conflict(new { message = "The account, course entitlement, or active-device limit does not allow this license." })
+                    ? Results.Conflict(new { message = "Account, entitlement, replay protection, or two-device policy rejected this request." })
                     : Results.Ok(grant);
             }
             catch (ArgumentException)
             {
-                return Results.BadRequest(new { message = "Invalid offline license request." });
+                return Results.BadRequest(new { message = "Invalid or expired device proof." });
             }
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
             IdentityRateLimitDescriptors.StudentSubject("student.offline-license.issue")));
@@ -46,5 +37,6 @@ public static class OfflineMediaLicenseEndpoints
         return endpoints;
     }
 
-    public sealed record IssueOfflineLicenseRequest(Guid EntitlementId, string DeviceId);
+    public sealed record IssueOfflineLicenseRequest(Guid EntitlementId, string DevicePublicKey,
+        string Nonce, long TimestampUnixMs, string Signature);
 }
