@@ -38,17 +38,25 @@ public static class TrustedProxyConfiguration
         var proxySection = configuration.GetSection("Network:TrustedProxies");
         foreach (var entry in proxySection.GetChildren())
         {
-            if (!IPAddress.TryParse(entry.Value, out var address))
+            if (IPAddress.TryParse(entry.Value, out var address))
             {
-                throw new InvalidOperationException(
-                    "Network:TrustedProxies must contain only valid IP addresses.");
+                if (!options.KnownProxies.Contains(address))
+                    options.KnownProxies.Add(address);
+                continue;
             }
 
-            if (!options.KnownProxies.Contains(address))
-                options.KnownProxies.Add(address);
+            if (System.Net.IPNetwork.TryParse(entry.Value, out var network))
+            {
+                if (!options.KnownIPNetworks.Contains(network))
+                    options.KnownIPNetworks.Add(network);
+                continue;
+            }
+
+            throw new InvalidOperationException(
+                "Network:TrustedProxies must contain valid IP addresses or CIDR networks.");
         }
 
-        if (options.KnownProxies.Count == 0)
+        if (options.KnownProxies.Count == 0 && options.KnownIPNetworks.Count == 0)
             return false;
 
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor;
