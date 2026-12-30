@@ -98,6 +98,14 @@ public sealed class OtpChallenge
         }
     }
 
+    public void Expire(DateTimeOffset now)
+    {
+        if (Status != OtpChallengeStatus.Active || now < ExpiresAt)
+            throw new InvalidOperationException("Only an expired active OTP challenge can be expired.");
+        Status = OtpChallengeStatus.Failed;
+        CryptographicOperations.ZeroMemory(CodeHash);
+    }
+
     public void Consume(DateTimeOffset now)
     {
         if (Status != OtpChallengeStatus.Active || now >= ExpiresAt)

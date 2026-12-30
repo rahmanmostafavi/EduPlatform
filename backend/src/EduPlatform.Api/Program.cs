@@ -109,7 +109,9 @@ if (hasSigningConfiguration)
 var sqlServerConnectionString = builder.Configuration.GetConnectionString("EduPlatform");
 if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
 {
-    builder.Services.AddEduPlatformInfrastructure(sqlServerConnectionString);
+    builder.Services.AddEduPlatformInfrastructure(
+        sqlServerConnectionString,
+        builder.Configuration["Identity:Otp:HmacKey"]);
     builder.Services.AddScoped<IAuthorizationHandler, AdminPermissionAuthorizationHandler>();
 }
 

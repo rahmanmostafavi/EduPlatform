@@ -49,6 +49,19 @@ public sealed class OtpChallengeTests
     }
 
     [Fact]
+    public void ExpiredActiveChallengeCannotBeConsumedOrReactivated()
+    {
+        var challenge = CreateChallenge();
+        challenge.ActivateAfterSuccessfulDelivery(CreatedAt.AddSeconds(1));
+        challenge.Expire(CreatedAt.AddMinutes(4));
+
+        Assert.Equal(OtpChallengeStatus.Failed, challenge.Status);
+        Assert.All(challenge.CodeHash, value => Assert.Equal(0, value));
+        Assert.Throws<InvalidOperationException>(() => challenge.Consume(CreatedAt.AddMinutes(4)));
+        Assert.Throws<InvalidOperationException>(() => challenge.ActivateAfterSuccessfulDelivery(CreatedAt.AddMinutes(4)));
+    }
+
+    [Fact]
     public void FactoryRejectsInvalidDigestAndPurpose()
     {
         Assert.Throws<ArgumentException>(() => OtpChallenge.CreatePendingDelivery(

@@ -75,7 +75,7 @@ public sealed class SqlOneTimePasswordService(
         var now = timeProvider.GetUtcNow();
         if (now >= challenge.ExpiresAt)
         {
-            challenge.MarkDeliveryFailed();
+            challenge.Expire(now);
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return false;
@@ -119,8 +119,8 @@ public sealed class SqlOneTimePasswordService(
         var now = timeProvider.GetUtcNow();
         if (now >= first.ExpiresAt || now >= second.ExpiresAt)
         {
-            if (now >= first.ExpiresAt) first.MarkDeliveryFailed();
-            if (now >= second.ExpiresAt) second.MarkDeliveryFailed();
+            if (now >= first.ExpiresAt) first.Expire(now);
+            if (now >= second.ExpiresAt) second.Expire(now);
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return false;
