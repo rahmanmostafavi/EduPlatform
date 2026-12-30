@@ -191,10 +191,12 @@ public sealed class StudentSignInServiceTests
         public Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) =>
             Task.FromResult(account?.PhoneNumberE164 == phoneNumberE164 ? account : null);
         public Task UpdateAsync(StudentAccount updatedAccount, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId, string newPhoneNumberE164,
-            DateTimeOffset changedAt, CancellationToken cancellationToken)
+        public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId,
+            string expectedCurrentPhoneNumberE164, string newPhoneNumberE164, DateTimeOffset changedAt,
+            Func<CancellationToken, Task<bool>> verifyOwnershipCodes, CancellationToken cancellationToken)
         {
             if (account?.Id != accountId || account.Status != StudentAccountStatus.Active ||
+                account.PhoneNumberE164 != expectedCurrentPhoneNumberE164 ||
                 account.PhoneNumberE164 == newPhoneNumberE164)
                 return Task.FromResult(false);
             account.ChangePhoneNumber(newPhoneNumberE164);
@@ -268,6 +270,21 @@ public sealed class StudentSignInServiceTests
 
         public Task<ConsumedStudentRefreshToken?> GetConsumedTokenByHashAsync(string tokenHash, CancellationToken cancellationToken) =>
             Task.FromResult(ConsumedTokens.SingleOrDefault(x => x.TokenHash == tokenHash));
+
+        public Task<IReadOnlyList<StudentSession>> ListActiveForAccountAsync(Guid studentAccountId, DateTimeOffset now,
+            TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<StudentSession>>(AddedSessions
+                .Where(x => x.StudentAccountId == studentAccountId && x.IsUsable(now, inactivityLimit))
+                .ToArray());
+
+        public Task<int> RevokeAllForAccountAndAuditAsync(Guid studentAccountId, DateTimeOffset revokedAt,
+            SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
+        {
+            var active = AddedSessions.Where(x => x.StudentAccountId == studentAccountId && x.RevokedAt is null).ToArray();
+            foreach (var session in active) session.Revoke(revokedAt);
+            AtomicRevocationAuditEvents.Add(auditEvent);
+            return Task.FromResult(active.Length);
+        }
 
         public Task<bool> IsActiveAsync(Guid studentAccountId, Guid sessionId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
             Task.FromResult(AddedSessions.Any(x => x.Id == sessionId && x.StudentAccountId == studentAccountId && x.RevokedAt is null));
