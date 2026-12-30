@@ -33,9 +33,9 @@ An offline device cannot receive a revocation while disconnected. Local encrypte
 - Local cleanup must be idempotent and safe to retry after process termination. Persist only a minimal non-secret cleanup marker if needed; never persist OTPs or session tokens in that marker.
 
 ### Acceptance criteria for Android integration
-- [ ] Warning and OTP request/confirmation are available only to an authenticated student account.
+- [x] Warning and OTP request/confirmation are available only to an authenticated student account (Android UI + authenticated API client).
 - [ ] Server HTTP 204 causes token, account cache, offline license, and decryption-key cleanup.
-- [ ] Invalid OTP, rate limit, timeout, and server errors do not falsely report deletion success.
+- [x] Invalid OTP, rate limit, timeout, and server errors do not falsely report deletion success (API client/UI handling; automated tests added).
 - [ ] Protected playback is blocked after terminal revocation; no cached key can restore it.
 - [ ] Cleanup is idempotent and survives app restart.
 - [ ] Tests cover successful deletion, interrupted cleanup, offline-to-online revocation, and account switching.
@@ -49,3 +49,11 @@ The SQL Server integration tests for atomic success and audit-trigger rollback h
 - The client validates the six-digit OTP locally, maps non-202/non-204 responses to explicit failures, and clears locally stored session credentials only after HTTP 204.
 - Added Flutter tests for authenticated request headers, successful credential cleanup, invalid/rate-limited/unavailable responses, and malformed OTP rejection.
 - This is the API/session portion only. The app does not yet have a deletion settings screen, protected-media license store, or platform decryption-key erasure integration. Those remain release blockers; this client must not be represented as complete offline-content deletion.
+
+
+### Android deletion screen progress (2026-12-30)
+- Added a student-facing account deletion screen, reachable only from the signed-in home screen.
+- The screen explains irreversible account/course access consequences and the offline-device limitation; the student must acknowledge the warning before an OTP can be requested.
+- The UI distinguishes invalid code, unauthorized session, rate limiting, unavailable service, and network failure. It reports deletion as confirmed only after the API client receives HTTP 204 and clears local session credentials.
+- Added widget tests for warning acknowledgement, OTP request progression, and confirmed deletion.
+- Remaining release blockers: protected-media license storage/revocation, secure decryption-key erasure and playback blocking, local profile/cache cleanup beyond session credentials, interruption/restart recovery, and successful Flutter/Backend CI runs.
