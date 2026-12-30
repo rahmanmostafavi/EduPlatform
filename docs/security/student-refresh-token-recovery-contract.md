@@ -112,5 +112,6 @@ Use a cryptographically random 96-bit nonce for every encryption. Keep old decry
 - The recovery window is currently fixed at 120 seconds.
 - Verified by SQL Server integration: a committed rotation can be retried with the same request ID and returns the identical replacement refresh token; using a different request ID revokes the token family.
 - Verified by Android tests: a request ID is persisted before dispatch, retained after a lost response, reused on retry, and cleared after the rotated credentials are saved.
-- Still required before production: SQL Server coverage for simultaneous duplicate requests using the same request ID, expiry and revocation boundary cases, and recovery-metadata cleanup after expiry; deployment monitoring and load testing also remain release gates.
-- Expired recovery ciphertext is currently retained in the consumed-token history table. The service refuses to decrypt it after the expiry timestamp, but scheduled scrubbing of expired ciphertext and request-ID metadata is not yet implemented.
+- SQL Server coverage now exercises simultaneous duplicate requests using the same request ID, a later retry after a lost response, different-ID replay revocation, and scrubbing expired recovery metadata while preserving the consumed-token hash.
+- A hosted cleanup worker scrubs request ID, ciphertext, nonce, tag, key ID, and recovery expiry one minute after each polling cycle finds them expired. It retains consumed-token hashes for replay detection.
+- Still required before production: broader expiry/session-revocation boundary coverage, deployment monitoring/alerting validation, production load testing, and deployment-specific key/proxy verification.
