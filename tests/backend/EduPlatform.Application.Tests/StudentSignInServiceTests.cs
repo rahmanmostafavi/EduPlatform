@@ -18,7 +18,7 @@ public sealed class StudentSignInServiceTests
         var sessions = new FakeSessionRepository();
         var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero));
         var audit = new FakeAuditRepository();
-        var sessionService = new StudentSessionService(accounts, sessions, audit, clock);
+        var sessionService = new StudentSessionService(accounts, sessions, audit, new FakeRefreshTokenRecoveryProtector(), clock);
         var signIn = new StudentSignInService(accounts, otp, sessionService);
 
         var result = await signIn.SignInAsync(account.PhoneNumberE164, "123456", "Android", CancellationToken.None);
@@ -44,13 +44,13 @@ public sealed class StudentSignInServiceTests
         var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
         var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldRefreshToken)));
         sessions.AddedSessions.Add(StudentSession.Create(account.Id, tokenHash, now, now.AddDays(30)));
-        var service = new StudentSessionService(accounts, sessions, new FakeAuditRepository(), new FixedTimeProvider(now));
+        var service = new StudentSessionService(accounts, sessions, new FakeAuditRepository(), new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now));
 
-        var result = await service.RotateAsync(oldRefreshToken, CancellationToken.None);
+        var result = await service.RotateAsync(oldRefreshToken, Guid.NewGuid(), CancellationToken.None);
 
         Assert.Null(result);
         Assert.Equal(1, sessions.RotateWithHistoryCalls);
-        Assert.Contains(sessions.AddedSessions, session => session.RevokedAt is not null);
+        Assert.All(sessions.AddedSessions, session => Assert.Null(session.RevokedAt));
     }
 
     [Fact]
@@ -64,9 +64,9 @@ public sealed class StudentSignInServiceTests
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(oldToken)));
         sessions.AddedSessions.Add(StudentSession.Create(account.Id, hash, now, now.AddDays(30)));
         var audit = new FakeAuditRepository();
-        var service = new StudentSessionService(new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now));
+        var service = new StudentSessionService(new FakeAccountRepository(account), sessions, audit, new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now));
 
-        var result = await service.RotateAsync(oldToken, CancellationToken.None);
+        var result = await service.RotateAsync(oldToken, Guid.NewGuid(), CancellationToken.None);
 
         Assert.NotNull(result);
         Assert.Single(sessions.ConsumedTokens);
@@ -90,7 +90,7 @@ public sealed class StudentSignInServiceTests
         var audit = new FakeAuditRepository();
         var service = new StudentSessionService(new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now.AddMinutes(1)));
 
-        var result = await service.RotateAsync(oldToken, CancellationToken.None);
+        var result = await service.RotateAsync(oldToken, Guid.NewGuid(), CancellationToken.None);
 
         Assert.Null(result);
         Assert.NotNull(session.RevokedAt);
@@ -116,7 +116,7 @@ public sealed class StudentSignInServiceTests
             new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now));
 
         account.Suspend();
-        var result = await service.RotateAsync(oldToken, CancellationToken.None);
+        var result = await service.RotateAsync(oldToken, Guid.NewGuid(), CancellationToken.None);
 
         Assert.Null(result);
         Assert.NotNull(session.RevokedAt);
@@ -135,7 +135,7 @@ public sealed class StudentSignInServiceTests
         var otp = new FakeOtpService { VerificationResult = true };
         var sessions = new FakeSessionRepository();
         var clock = new FixedTimeProvider(DateTimeOffset.UtcNow);
-        var signIn = new StudentSignInService(accounts, otp, new StudentSessionService(accounts, sessions, new FakeAuditRepository(), clock));
+        var signIn = new StudentSignInService(accounts, otp, new StudentSessionService(accounts, sessions, new FakeAuditRepository(), new FakeRefreshTokenRecoveryProtector(), clock));
 
         var result = await signIn.SignInAsync("09123456789", "12345", null, CancellationToken.None);
 
@@ -152,11 +152,22 @@ public sealed class StudentSignInServiceTests
         var otp = new FakeOtpService();
         var sessions = new FakeSessionRepository();
         var signIn = new StudentSignInService(accounts, otp,
-            new StudentSessionService(accounts, sessions, new FakeAuditRepository(), new FixedTimeProvider(DateTimeOffset.UtcNow)));
+            new StudentSessionService(accounts, sessions, new FakeAuditRepository(), new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(DateTimeOffset.UtcNow)));
 
         await signIn.RequestCodeAsync(account.PhoneNumberE164, CancellationToken.None);
 
         Assert.Equal(0, otp.RequestCalls);
+    }
+
+    private sealed class FakeRefreshTokenRecoveryProtector : IStudentRefreshTokenRecoveryProtector
+    {
+        public ProtectedStudentRefreshToken Protect(string tokenHash, Guid sessionId, Guid tokenFamilyId,
+            Guid studentAccountId, Guid requestId, DateTimeOffset expiresAt, string rawRefreshToken) =>
+            new("test-key", [1, 2, 3], new byte[12], new byte[16]);
+
+        public string Unprotect(string keyId, string tokenHash, Guid sessionId, Guid tokenFamilyId,
+            Guid studentAccountId, Guid requestId, DateTimeOffset expiresAt,
+            byte[] ciphertext, byte[] nonce, byte[] tag) => "recovered-refresh-token";
     }
 
     private sealed class FakeAuditRepository : ISecurityAuditRepository
@@ -229,7 +240,7 @@ public sealed class StudentSignInServiceTests
             return Task.FromResult(true);
         }
 
-        public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
+        public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>\n            Task.FromResult(AddedSessions.SingleOrDefault(x => x.Id == sessionId));\n\n        public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
             Task.FromResult(AddedSessions.SingleOrDefault(x => x.RefreshTokenHash == refreshTokenHash));
 
         public Task RevokeAndAuditAsync(Guid sessionId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
