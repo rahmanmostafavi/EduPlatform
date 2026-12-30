@@ -43,7 +43,7 @@ class StudentAccountDeletionClient {
 
   Future<void> confirmDeletion(String code) async {
     final normalized = code.trim();
-    if (!RegExp(r'^\\d{6}$').hasMatch(normalized)) {
+    if (!RegExp(r'^\d{6}$').hasMatch(normalized)) {
       throw const FormatException('کد تأیید باید شش رقم باشد.');
     }
     final token = await _session.validAccessToken();
