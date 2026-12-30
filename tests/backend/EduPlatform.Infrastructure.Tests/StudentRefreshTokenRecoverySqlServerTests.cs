@@ -58,13 +58,13 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
                 await setup.SaveChangesAsync();
             }
 
-            RotatedStudentSession first;
-            await using (var context = new EduPlatformDbContext(options))
-            {
-                var service = CreateService(context, configuration, now);
-                first = Assert.IsType<RotatedStudentSession>(
-                    await service.RotateAsync(originalToken, requestId, CancellationToken.None));
-            }
+            var simultaneous = await Task.WhenAll(
+                RotateAtAsync(now),
+                RotateAtAsync(now));
+            var first = Assert.IsType<RotatedStudentSession>(simultaneous[0]);
+            var concurrentRetry = Assert.IsType<RotatedStudentSession>(simultaneous[1]);
+            Assert.Equal(first.RefreshToken, concurrentRetry.RefreshToken);
+            Assert.Equal(first.ExpiresAt, concurrentRetry.ExpiresAt);
 
             RotatedStudentSession retry;
             await using (var context = new EduPlatformDbContext(options))
@@ -106,6 +106,13 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
                     x => x.EventType == "session.refresh_recovered" && x.SessionId == session.Id));
                 Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
                     x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
+            }
+
+            async Task<RotatedStudentSession?> RotateAtAsync(DateTimeOffset callTime)
+            {
+                await using var context = new EduPlatformDbContext(options);
+                var service = CreateService(context, configuration, callTime);
+                return await service.RotateAsync(originalToken, requestId, CancellationToken.None);
             }
         }
         finally
