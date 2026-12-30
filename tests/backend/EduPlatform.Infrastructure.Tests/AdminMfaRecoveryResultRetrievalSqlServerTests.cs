@@ -19,8 +19,12 @@ public sealed class AdminMfaRecoveryResultRetrievalSqlServerTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    [Fact]
-    public async Task RepeatedRetrievalReturnsTheSameCredentialsWithoutMutatingTheStoredResult()
+    [Theory]
+    [InlineData("valid")]
+    [InlineData("expired")]
+    [InlineData("revoked-session")]
+    [InlineData("suspended-account")]
+    public async Task RetrievalEnforcesExpiryAndCurrentAccountAndSessionState(string scenario)
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
         if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
@@ -46,15 +50,22 @@ public sealed class AdminMfaRecoveryResultRetrievalSqlServerTests
                 await migrate.Database.MigrateAsync();
 
             var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+            var createdAt = now.AddMinutes(-2);
             const string handle = "sqlserver-recovery-handle-for-repeat-retrieval";
             const string refreshToken = "sqlserver-recovery-refresh-token";
-            var expiresAt = now.AddMinutes(5);
+            var expiresAt = scenario == "expired" ? now.AddMinutes(-1) : now.AddMinutes(5);
             var account = AdminAccount.Create(
-                $"mfaretrieve-{Guid.NewGuid():N}", new AdminPasswordHasher().Hash("retrieval-test-password"), now);
-            account.SetPendingTotpSecret("encrypted-totp-secret", now);
-            account.EnableTotp(now, 100);
+                $"mfaretrieve-{Guid.NewGuid():N}", new AdminPasswordHasher().Hash("retrieval-test-password"), createdAt);
+            account.SetPendingTotpSecret("encrypted-totp-secret", createdAt);
+            account.EnableTotp(createdAt, 100);
+            if (scenario == "suspended-account")
+                account.Suspend(now.AddMinutes(-1));
+
             var refreshHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
-            var session = AdminSession.Create(account.Id, refreshHash, now, now.AddDays(30), "recovery-test-device");
+            var session = AdminSession.Create(account.Id, refreshHash, createdAt, now.AddDays(30), "recovery-test-device");
+            if (scenario == "revoked-session")
+                session.Revoke(now.AddMinutes(-1));
+
             var resultId = Guid.NewGuid();
             var recoveryCodes = Enumerable.Range(1, 10).Select(index => $"RECOVERY-CODE-{index:000}").ToArray();
             var payload = JsonSerializer.SerializeToUtf8Bytes(new AdminMfaRecoveryResultPayload(
@@ -70,7 +81,7 @@ public sealed class AdminMfaRecoveryResultRetrievalSqlServerTests
             var handleHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(handle)));
             var storedResult = AdminMfaRecoveryResult.Create(
                 resultId, account.Id, handleHash, encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag,
-                protector.KeyId, now, expiresAt);
+                protector.KeyId, createdAt, expiresAt);
 
             await using (var seed = new EduPlatformDbContext(options))
             {
@@ -103,17 +114,25 @@ public sealed class AdminMfaRecoveryResultRetrievalSqlServerTests
                 var first = await service.RetrieveRecoveryResultAsync(handle, CancellationToken.None);
                 var second = await service.RetrieveRecoveryResultAsync(handle, CancellationToken.None);
 
-                Assert.NotNull(first);
-                Assert.NotNull(second);
-                Assert.Equal(first.SessionId, second.SessionId);
-                Assert.Equal(first.AdminAccountId, second.AdminAccountId);
-                Assert.Equal(first.RefreshToken, second.RefreshToken);
-                Assert.Equal(first.RefreshTokenExpiresAt, second.RefreshTokenExpiresAt);
-                Assert.Equal(first.RecoveryCodes, second.RecoveryCodes);
-                Assert.Equal(session.Id, first.SessionId);
-                Assert.Equal(account.Id, first.AdminAccountId);
-                Assert.Equal(refreshToken, first.RefreshToken);
-                Assert.Equal(recoveryCodes, first.RecoveryCodes);
+                if (scenario == "valid")
+                {
+                    Assert.NotNull(first);
+                    Assert.NotNull(second);
+                    Assert.Equal(first.SessionId, second.SessionId);
+                    Assert.Equal(first.AdminAccountId, second.AdminAccountId);
+                    Assert.Equal(first.RefreshToken, second.RefreshToken);
+                    Assert.Equal(first.RefreshTokenExpiresAt, second.RefreshTokenExpiresAt);
+                    Assert.Equal(first.RecoveryCodes, second.RecoveryCodes);
+                    Assert.Equal(session.Id, first.SessionId);
+                    Assert.Equal(account.Id, first.AdminAccountId);
+                    Assert.Equal(refreshToken, first.RefreshToken);
+                    Assert.Equal(recoveryCodes, first.RecoveryCodes);
+                }
+                else
+                {
+                    Assert.Null(first);
+                    Assert.Null(second);
+                }
             }
 
             await using (var verify = new EduPlatformDbContext(options))
@@ -124,8 +143,13 @@ public sealed class AdminMfaRecoveryResultRetrievalSqlServerTests
                 Assert.Equal(before.Nonce, after.Nonce);
                 Assert.Equal(before.Tag, after.Tag);
                 Assert.Equal(before.ExpiresAt, after.ExpiresAt);
-                Assert.Equal(2, await verify.SecurityAuditEvents.CountAsync(x =>
-                    x.AccountId == account.Id && x.EventType == "admin.mfa.recovery_result.retrieved"));
+
+                var successCount = await verify.SecurityAuditEvents.CountAsync(x =>
+                    x.AccountId == account.Id && x.EventType == "admin.mfa.recovery_result.retrieved");
+                var deniedCount = await verify.SecurityAuditEvents.CountAsync(x =>
+                    x.AccountId == account.Id && x.EventType == "admin.mfa.recovery_result.retrieval.denied");
+                Assert.Equal(scenario == "valid" ? 2 : 0, successCount);
+                Assert.Equal(scenario == "valid" ? 0 : 2, deniedCount);
             }
         }
         finally
