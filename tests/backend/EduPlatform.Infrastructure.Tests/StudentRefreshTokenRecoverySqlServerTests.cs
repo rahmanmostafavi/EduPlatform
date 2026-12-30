@@ -170,6 +170,103 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
         }
     }
 
+
+    [Theory]
+    [InlineData("revoked-session", "session_unusable")]
+    [InlineData("suspended-account", "account_inactive")]
+    public async Task RecoveryIsDeniedWhenSessionOrAccountBecomesUnusable(string scenario, string expectedOutcome)
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformRecoveryDenied_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString).Options;
+
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero);
+            const string originalToken = "student-refresh-token-denied-recovery";
+            var account = StudentAccount.Create("+989123456789", now.AddDays(-1));
+            account.VerifyPhone();
+            var session = StudentSession.Create(account.Id, Hash(originalToken), now.AddMinutes(-1), now.AddDays(30));
+            var requestId = Guid.NewGuid();
+            const string keyId = "student-test-v1";
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["StudentSecurity:RefreshRecovery:ActiveKeyId"] = keyId,
+                [$"StudentSecurity:RefreshRecovery:Keys:{keyId}"] =
+                    Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            }).Build();
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.StudentAccounts.Add(account);
+                setup.StudentSessions.Add(session);
+                await setup.SaveChangesAsync();
+            }
+
+            await using (var rotateContext = new EduPlatformDbContext(options))
+            {
+                var service = CreateService(rotateContext, configuration, now);
+                Assert.NotNull(await service.RotateAsync(originalToken, requestId, CancellationToken.None));
+            }
+
+            await using (var invalidateContext = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await invalidateContext.StudentAccounts.SingleAsync(x => x.Id == account.Id);
+                var persistedSession = await invalidateContext.StudentSessions.SingleAsync(x => x.Id == session.Id);
+                if (scenario == "revoked-session")
+                    persistedSession.Revoke(now.AddSeconds(10));
+                else
+                    persistedAccount.Suspend();
+                await invalidateContext.SaveChangesAsync();
+            }
+
+            await using (var retryContext = new EduPlatformDbContext(options))
+            {
+                var service = CreateService(retryContext, configuration, now.AddSeconds(30));
+                Assert.Null(await service.RotateAsync(originalToken, requestId, CancellationToken.None));
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                Assert.Equal(1, await verification.SecurityAuditEvents.AsNoTracking().CountAsync(x =>
+                    x.EventType == "session.refresh_recovery_denied" &&
+                    x.Outcome == expectedOutcome && x.SessionId == session.Id));
+                Assert.Equal(0, await verification.SecurityAuditEvents.AsNoTracking().CountAsync(x =>
+                    x.EventType == "session.refresh_recovered" && x.SessionId == session.Id));
+                var persistedSession = await verification.StudentSessions.AsNoTracking()
+                    .SingleAsync(x => x.Id == session.Id);
+                if (scenario == "revoked-session")
+                    Assert.NotNull(persistedSession.RevokedAt);
+                else
+                    Assert.Null(persistedSession.RevokedAt);
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+
     private static StudentSessionService CreateService(
         EduPlatformDbContext context, IConfiguration configuration, DateTimeOffset now) =>
         new(new StudentAccountRepository(context), new StudentSessionRepository(context),
