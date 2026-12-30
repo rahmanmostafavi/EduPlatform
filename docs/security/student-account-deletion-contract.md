@@ -42,3 +42,10 @@ An offline device cannot receive a revocation while disconnected. Local encrypte
 
 ## Verification status
 The SQL Server integration tests for atomic success and audit-trigger rollback have been added. They still require a successful CI execution against SQL Server; source presence alone is not proof of passing tests.
+
+## Android client progress (2026-12-30)
+
+- Added `StudentAccountDeletionClient` for the authenticated request-code and confirmation endpoints.
+- The client validates the six-digit OTP locally, maps non-202/non-204 responses to explicit failures, and clears locally stored session credentials only after HTTP 204.
+- Added Flutter tests for authenticated request headers, successful credential cleanup, invalid/rate-limited/unavailable responses, and malformed OTP rejection.
+- This is the API/session portion only. The app does not yet have a deletion settings screen, protected-media license store, or platform decryption-key erasure integration. Those remain release blockers; this client must not be represented as complete offline-content deletion.
