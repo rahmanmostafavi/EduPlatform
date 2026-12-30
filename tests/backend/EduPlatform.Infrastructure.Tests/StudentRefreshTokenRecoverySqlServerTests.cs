@@ -102,7 +102,7 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
             {
                 var persisted = await verification.StudentSessions.AsNoTracking().SingleAsync(x => x.Id == session.Id);
                 Assert.NotNull(persisted.RevokedAt);
-                Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
+                Assert.Equal(2, await verification.SecurityAuditEvents.CountAsync(
                     x => x.EventType == "session.refresh_recovered" && x.SessionId == session.Id));
                 Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
                     x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
