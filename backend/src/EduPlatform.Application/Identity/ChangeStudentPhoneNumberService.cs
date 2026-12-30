@@ -74,9 +74,9 @@ public sealed class ChangeStudentPhoneNumberService(
             throw new ArgumentException("Enter a valid Iranian mobile number in E.164 format.", nameof(phoneNumberE164));
     }
 
-    private static bool IsValidPhone(string value) =>
-        IranianMobilePattern.IsMatch(value);
+    private static bool IsValidPhone(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && IranianMobilePattern.IsMatch(value);
 
-    private static bool IsValidCode(string value) =>
+    private static bool IsValidCode(string? value) =>
         !string.IsNullOrWhiteSpace(value) && OtpPattern.IsMatch(value);
 }
