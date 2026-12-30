@@ -9,6 +9,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
 {
     public DbSet<CoursePurchase> CoursePurchases => Set<CoursePurchase>();
     public DbSet<CourseEntitlement> CourseEntitlements => Set<CourseEntitlement>();
+    public DbSet<OfflineMediaLicense> OfflineMediaLicenses => Set<OfflineMediaLicense>();
     public DbSet<PaymentAttempt> PaymentAttempts => Set<PaymentAttempt>();
     public DbSet<Course> Courses => Set<Course>();
     public DbSet<CourseVersion> CourseVersions => Set<CourseVersion>();
@@ -53,6 +54,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         modelBuilder.ApplyConfiguration(new ConsumedTeacherRefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new CoursePurchaseConfiguration());
         modelBuilder.ApplyConfiguration(new CourseEntitlementConfiguration());
+        modelBuilder.ApplyConfiguration(new OfflineMediaLicenseConfiguration());
         modelBuilder.ApplyConfiguration(new PaymentAttemptConfiguration());
         modelBuilder.ApplyConfiguration(new CourseConfiguration());
         modelBuilder.ApplyConfiguration(new CourseVersionConfiguration());
