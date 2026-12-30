@@ -53,18 +53,21 @@ public sealed class ChangeStudentPhoneNumberService(
         if (await accountRepository.ExistsByPhoneNumberAsync(newPhoneNumberE164, cancellationToken))
             return false;
 
-        // The infrastructure implementation validates and consumes both codes atomically.
-        if (!await oneTimePasswordService.VerifyCodesAsync(
+        // The repository opens one SQL transaction for OTP consumption, phone update,
+        // session revocation, and audit persistence. A failure rolls back all four.
+        return await accountRepository.ChangePhoneNumberAndRevokeSessionsAsync(
+            accountId,
+            account.PhoneNumberE164,
+            newPhoneNumberE164,
+            timeProvider.GetUtcNow(),
+            token => oneTimePasswordService.VerifyCodesAsync(
                 account.PhoneNumberE164,
                 currentPhoneCode,
                 newPhoneNumberE164,
                 newPhoneCode,
                 OtpPurpose,
-                cancellationToken))
-            return false;
-
-        return await accountRepository.ChangePhoneNumberAndRevokeSessionsAsync(
-            accountId, newPhoneNumberE164, timeProvider.GetUtcNow(), cancellationToken);
+                token),
+            cancellationToken);
     }
 
     private static void ValidateNewPhone(string phoneNumberE164)

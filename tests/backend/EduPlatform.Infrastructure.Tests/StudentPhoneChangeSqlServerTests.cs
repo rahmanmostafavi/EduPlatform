@@ -76,7 +76,8 @@ public sealed class StudentPhoneChangeSqlServerTests
                 var repository = new StudentAccountRepository(context);
                 await Assert.ThrowsAsync<InvalidOperationException>(() =>
                     repository.ChangePhoneNumberAndRevokeSessionsAsync(
-                        account.Id, newPhone, now, CancellationToken.None));
+                        account.Id, currentPhone, newPhone, now,
+                        _ => Task.FromResult(true), CancellationToken.None));
             }
 
             await using (var verification = new EduPlatformDbContext(plainOptions))
@@ -148,7 +149,8 @@ public sealed class StudentPhoneChangeSqlServerTests
             {
                 var repository = new StudentAccountRepository(context);
                 Assert.True(await repository.ChangePhoneNumberAndRevokeSessionsAsync(
-                    account.Id, newPhone, now, CancellationToken.None));
+                    account.Id, currentPhone, newPhone, now,
+                    _ => Task.FromResult(true), CancellationToken.None));
             }
 
             await using (var verification = new EduPlatformDbContext(options))

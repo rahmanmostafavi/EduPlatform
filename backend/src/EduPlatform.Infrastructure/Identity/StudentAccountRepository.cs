@@ -40,16 +40,20 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
 
     public async Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(
         Guid accountId,
+        string expectedCurrentPhoneNumberE164,
         string newPhoneNumberE164,
         DateTimeOffset changedAt,
+        Func<CancellationToken, Task<bool>> verifyOwnershipCodes,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(verifyOwnershipCodes);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, cancellationToken);
 
         var account = await dbContext.StudentAccounts
             .SingleOrDefaultAsync(x => x.Id == accountId, cancellationToken);
-        if (account is null || account.Status != StudentAccountStatus.Active)
+        if (account is null || account.Status != StudentAccountStatus.Active ||
+            !string.Equals(account.PhoneNumberE164, expectedCurrentPhoneNumberE164, StringComparison.Ordinal))
         {
             await transaction.RollbackAsync(cancellationToken);
             return false;
@@ -58,6 +62,12 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
         var phoneInUse = await dbContext.StudentAccounts
             .AnyAsync(x => x.Id != accountId && x.PhoneNumberE164 == newPhoneNumberE164, cancellationToken);
         if (phoneInUse)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        if (!await verifyOwnershipCodes(cancellationToken))
         {
             await transaction.RollbackAsync(cancellationToken);
             return false;

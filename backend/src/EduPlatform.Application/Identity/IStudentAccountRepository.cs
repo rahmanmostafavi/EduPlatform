@@ -15,10 +15,15 @@ public interface IStudentAccountRepository
 
     Task UpdateAsync(StudentAccount account, CancellationToken cancellationToken);
 
-    /// <summary>Atomically changes an active account's phone and revokes all its active sessions.</summary>
+    /// <summary>
+    /// Atomically verifies ownership codes, changes an active account's phone,
+    /// revokes all active sessions, and writes the security audit event.
+    /// </summary>
     Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(
         Guid accountId,
+        string expectedCurrentPhoneNumberE164,
         string newPhoneNumberE164,
         DateTimeOffset changedAt,
+        Func<CancellationToken, Task<bool>> verifyOwnershipCodes,
         CancellationToken cancellationToken);
 }

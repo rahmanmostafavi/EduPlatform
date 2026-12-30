@@ -110,7 +110,9 @@ public sealed class SqlOneTimePasswordService(
             string.Equals(firstPhoneNumberE164, secondPhoneNumberE164, StringComparison.Ordinal) ||
             !IsValidCode(firstCode) || !IsValidCode(secondCode)) return false;
         ValidateKey(hmacKey);
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await using var ownedTransaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
 
         var firstIsEarlier = string.CompareOrdinal(firstPhoneNumberE164, secondPhoneNumberE164) < 0;
         var earlier = await GetLatestActiveLockedAsync(firstIsEarlier ? firstPhoneNumberE164 : secondPhoneNumberE164, purpose, cancellationToken);
@@ -119,7 +121,7 @@ public sealed class SqlOneTimePasswordService(
         var second = firstIsEarlier ? later : earlier;
         if (first is null || second is null)
         {
-            await transaction.CommitAsync(cancellationToken);
+            if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken);
             return false;
         }
 
@@ -129,7 +131,7 @@ public sealed class SqlOneTimePasswordService(
             if (now >= first.ExpiresAt) first.Expire(now);
             if (now >= second.ExpiresAt) second.Expire(now);
             await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken);
             return false;
         }
 
@@ -140,14 +142,14 @@ public sealed class SqlOneTimePasswordService(
             first.Consume(now);
             second.Consume(now);
             await dbContext.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken);
             return true;
         }
 
         if (!firstMatches) first.RegisterFailedAttempt();
         if (!secondMatches) second.RegisterFailedAttempt();
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken);
         return false;
     }
 
