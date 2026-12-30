@@ -14,17 +14,18 @@ public sealed class OfflineMediaLicenseConfiguration : IEntityTypeConfiguration<
         entity.Property(x => x.Id).ValueGeneratedNever();
         entity.Property(x => x.CourseEntitlementId).IsRequired();
         entity.Property(x => x.StudentAccountId).IsRequired();
-        entity.Property(x => x.DeviceId).HasMaxLength(128).IsRequired();
+        entity.Property(x => x.DeviceId).HasMaxLength(64).IsUnicode(false).IsRequired();
+        entity.Property(x => x.DevicePublicKey).HasMaxLength(1024).IsUnicode(false).IsRequired();
+        entity.Property(x => x.ProofNonceHash).HasMaxLength(64).IsUnicode(false).IsRequired();
         entity.Property(x => x.LicenseTokenHash).HasMaxLength(64).IsUnicode(false).IsRequired();
         entity.Property(x => x.IssuedAt).IsRequired();
         entity.Property(x => x.ExpiresAt).IsRequired();
         entity.Property(x => x.RevokedAt);
         entity.HasIndex(x => x.LicenseTokenHash).IsUnique();
+        entity.HasIndex(x => x.ProofNonceHash).IsUnique();
         entity.HasIndex(x => new { x.StudentAccountId, x.DeviceId, x.RevokedAt });
         entity.HasIndex(x => new { x.CourseEntitlementId, x.DeviceId });
-        entity.HasOne<CourseEntitlement>().WithMany()
-            .HasForeignKey(x => x.CourseEntitlementId).OnDelete(DeleteBehavior.Restrict);
-        entity.HasOne<StudentAccount>().WithMany()
-            .HasForeignKey(x => x.StudentAccountId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<CourseEntitlement>().WithMany().HasForeignKey(x => x.CourseEntitlementId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<StudentAccount>().WithMany().HasForeignKey(x => x.StudentAccountId).OnDelete(DeleteBehavior.Restrict);
     }
 }
