@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:convert';\nimport 'dart:math' as math;
+import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -60,7 +61,8 @@ class StudentAuthSession {
   static const _refreshTokenKey = 'student.refresh_token';
   static const _refreshExpiresAtKey = 'student.refresh_expires_at';
   static const _accessTokenKey = 'student.access_token';
-  static const _accessExpiresAtKey = 'student.access_expires_at';\n  static const _refreshRequestIdKey = 'student.refresh_request_id';
+  static const _accessExpiresAtKey = 'student.access_expires_at';
+  static const _refreshRequestIdKey = 'student.refresh_request_id';
 
   Future<String?>? _refreshInFlight;
   Future<void> _storageLock = Future<void>.value();
@@ -102,7 +104,8 @@ class StudentAuthSession {
       await _storage.write(key: _refreshTokenKey, value: refreshToken);
       await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiresAt!);
       await _storage.write(key: _accessTokenKey, value: accessToken);
-      await _storage.write(key: _accessExpiresAtKey, value: accessExpiresAt!);\n      await _storage.delete(key: _refreshRequestIdKey);
+      await _storage.write(key: _accessExpiresAtKey, value: accessExpiresAt!);
+      await _storage.delete(key: _refreshRequestIdKey);
     });
   }
 
@@ -222,12 +225,22 @@ class StudentAuthSession {
         _storage.delete(key: _refreshTokenKey),
         _storage.delete(key: _refreshExpiresAtKey),
         _storage.delete(key: _accessTokenKey),
-        _storage.delete(key: _accessExpiresAtKey),\n        _storage.delete(key: _refreshRequestIdKey),
+        _storage.delete(key: _accessExpiresAtKey),
+        _storage.delete(key: _refreshRequestIdKey),
       ]);
     });
   }
 
-  static String _newRequestId() {\n    final random = math.Random.secure();\n    final bytes = List<int>.generate(16, (_) => random.nextInt(256));\n    bytes[6] = (bytes[6] & 0x0f) | 0x40;\n    bytes[8] = (bytes[8] & 0x3f) | 0x80;\n    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();\n    return '\${hex.substring(0, 8)}-\${hex.substring(8, 12)}-\${hex.substring(12, 16)}-\${hex.substring(16, 20)}-\${hex.substring(20)}';\n  }\n\n  static bool _isValidFutureTimestamp(String? value) {
+  static String _newRequestId() {
+    final random = math.Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  static bool _isValidFutureTimestamp(String? value) {
     if (value == null || value.isEmpty) return false;
     final parsed = DateTime.tryParse(value);
     return parsed != null && parsed.isAfter(DateTime.now());
