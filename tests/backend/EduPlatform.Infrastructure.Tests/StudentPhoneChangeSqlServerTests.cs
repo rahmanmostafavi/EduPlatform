@@ -1,3 +1,4 @@
+using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Infrastructure.Persistence;
@@ -104,6 +105,96 @@ public sealed class StudentPhoneChangeSqlServerTests
             await drop.ExecuteNonQueryAsync();
         }
     }
+    [Fact]
+    public async Task InvalidPhoneChangeCodePersistsFailedAttemptWithoutChangingAccount()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformPhoneChangeOtp_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString)
+            .Options;
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 30, 10, 0, 0, TimeSpan.Zero);
+            const string currentPhone = "+989123456789";
+            const string newPhone = "+989123456780";
+            var account = StudentAccount.Create(currentPhone, now.AddDays(-1));
+            account.VerifyPhone();
+            var delivery = new CapturingOtpDelivery();
+            var hmacKey = Enumerable.Range(1, 32).Select(value => (byte)value).ToArray();
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.StudentAccounts.Add(account);
+                await setup.SaveChangesAsync();
+
+                var otp = new SqlOneTimePasswordService(setup, delivery, TimeProvider.System, hmacKey);
+                await otp.RequestCodeAsync(currentPhone, ChangeStudentPhoneNumberServicePurpose, CancellationToken.None);
+                await otp.RequestCodeAsync(newPhone, ChangeStudentPhoneNumberServicePurpose, CancellationToken.None);
+            }
+
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentAccountRepository(context);
+                var otp = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, hmacKey);
+                var changed = await repository.ChangePhoneNumberAndRevokeSessionsAsync(
+                    account.Id, currentPhone, newPhone, now,
+                    token => otp.VerifyCodesAsync(
+                        currentPhone, DifferentCode(delivery.Codes[currentPhone]),
+                        newPhone, delivery.Codes[newPhone],
+                        ChangeStudentPhoneNumberServicePurpose, token),
+                    CancellationToken.None);
+                Assert.False(changed);
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verification.StudentAccounts.AsNoTracking().SingleAsync(x => x.Id == account.Id);
+                var challenges = await verification.OtpChallenges.AsNoTracking().OrderBy(x => x.PhoneNumberE164).ToListAsync();
+                Assert.Equal(currentPhone, persistedAccount.PhoneNumberE164);
+                Assert.Equal(1, challenges.Single(x => x.PhoneNumberE164 == currentPhone).Attempts);
+                Assert.Equal(0, challenges.Single(x => x.PhoneNumberE164 == newPhone).Attempts);
+                Assert.All(challenges, challenge => Assert.Equal(OtpChallengeStatus.Active, challenge.Status));
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private const string ChangeStudentPhoneNumberServicePurpose = "student-phone-change";
+
+    private sealed class CapturingOtpDelivery : IOneTimePasswordDelivery
+    {
+        public Dictionary<string, string> Codes { get; } = new(StringComparer.Ordinal);
+        public Task SendAsync(string phoneNumberE164, string code, CancellationToken cancellationToken)
+        {
+            Codes[phoneNumberE164] = code;
+            return Task.CompletedTask;
+        }
+    }
+
+    private static string DifferentCode(string code) => code == "999999" ? "000000" : "999999";
+
     [Fact]
     public async Task SuccessfulPhoneChangeAtomicallyUpdatesAccountRevokesEverySessionAndAudits()
     {

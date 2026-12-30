@@ -69,7 +69,8 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
 
         if (!await verifyOwnershipCodes(cancellationToken))
         {
-            await transaction.RollbackAsync(cancellationToken);
+            // Persist failed-attempt counters/expiry transitions, but do not change the account.
+            await transaction.CommitAsync(cancellationToken);
             return false;
         }
 
