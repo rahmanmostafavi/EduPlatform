@@ -166,7 +166,7 @@ public sealed class StudentPhoneChangeSqlServerTests
                 Assert.Equal(2, persistedSessions.Count);
                 Assert.All(persistedSessions, session => Assert.Equal(now, session.RevokedAt));
                 Assert.Equal("success", audit.Outcome);
-                Assert.Equal("student", audit.ActorType);
+                Assert.Equal("student", audit.Source);
             }
         }
         finally
