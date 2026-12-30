@@ -168,7 +168,7 @@ public sealed class SqlOneTimePasswordService(
         HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"edup:otp:v1\n{phone}\n{purpose}\n{code}"));
 
     private static bool IsValidCode(string code) =>
-        code.Length == 6 && code.All(character => character is >= '0' and <= '9');
+        !string.IsNullOrEmpty(code) && code.Length == 6 && code.All(character => character is >= '0' and <= '9');
 
     private static bool IsValidInput(string phone, string purpose) =>
         !string.IsNullOrWhiteSpace(phone) && phone.Length <= 13 &&
