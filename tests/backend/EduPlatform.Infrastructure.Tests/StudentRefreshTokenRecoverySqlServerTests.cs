@@ -1,0 +1,135 @@
+using System.Security.Cryptography;
+using System.Text;
+using EduPlatform.Application.Identity;
+using EduPlatform.Domain.Identity;
+using EduPlatform.Infrastructure.Identity;
+using EduPlatform.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Xunit;
+
+namespace EduPlatform.Infrastructure.Tests;
+
+public sealed class StudentRefreshTokenRecoverySqlServerTests
+{
+    [Fact]
+    public async Task LostResponseRetryReturnsSameReplacementAndDifferentRequestIdRevokesFamily()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformStudentRefreshRecovery_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString).Options;
+
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 30, 9, 0, 0, TimeSpan.Zero);
+            const string originalToken = "student-refresh-token-lost-response";
+            var originalHash = Hash(originalToken);
+            var account = StudentAccount.Create("+989123456789", now.AddDays(-1));
+            account.VerifyPhone();
+            var session = StudentSession.Create(account.Id, originalHash, now.AddMinutes(-1), now.AddDays(30));
+            var requestId = Guid.NewGuid();
+            var keyId = "student-test-v1";
+            var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["StudentSecurity:RefreshRecovery:ActiveKeyId"] = keyId,
+                [$"StudentSecurity:RefreshRecovery:Keys:{keyId}"] = key
+            }).Build();
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.StudentAccounts.Add(account);
+                setup.StudentSessions.Add(session);
+                await setup.SaveChangesAsync();
+            }
+
+            RotatedStudentSession first;
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var service = CreateService(context, configuration, now);
+                first = Assert.IsType<RotatedStudentSession>(
+                    await service.RotateAsync(originalToken, requestId, CancellationToken.None));
+            }
+
+            RotatedStudentSession retry;
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var service = CreateService(context, configuration, now.AddSeconds(30));
+                retry = Assert.IsType<RotatedStudentSession>(
+                    await service.RotateAsync(originalToken, requestId, CancellationToken.None));
+            }
+
+            Assert.Equal(first.RefreshToken, retry.RefreshToken);
+            Assert.Equal(first.ExpiresAt, retry.ExpiresAt);
+            Assert.Equal(first.SessionId, retry.SessionId);
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var history = await verification.ConsumedStudentRefreshTokens.AsNoTracking()
+                    .SingleAsync(x => x.TokenHash == originalHash);
+                Assert.Equal(requestId, history.RefreshRequestId);
+                Assert.NotNull(history.RecoveryCiphertext);
+                Assert.NotEmpty(history.RecoveryCiphertext!);
+                Assert.Equal(12, history.RecoveryNonce!.Length);
+                Assert.Equal(16, history.RecoveryTag!.Length);
+                Assert.Equal(keyId, history.RecoveryKeyId);
+                Assert.True(history.RecoveryExpiresAt > now);
+                Assert.NotEqual(first.RefreshToken, Encoding.UTF8.GetString(history.RecoveryCiphertext!));
+            }
+
+            await using (var replayContext = new EduPlatformDbContext(options))
+            {
+                var service = CreateService(replayContext, configuration, now.AddSeconds(45));
+                Assert.Null(await service.RotateAsync(originalToken, Guid.NewGuid(), CancellationToken.None));
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persisted = await verification.StudentSessions.AsNoTracking().SingleAsync(x => x.Id == session.Id);
+                Assert.NotNull(persisted.RevokedAt);
+                Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
+                    x => x.EventType == "session.refresh_recovered" && x.SessionId == session.Id));
+                Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
+                    x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static StudentSessionService CreateService(
+        EduPlatformDbContext context, IConfiguration configuration, DateTimeOffset now) =>
+        new(new StudentAccountRepository(context), new StudentSessionRepository(context),
+            new SecurityAuditRepository(context), new StudentRefreshTokenRecoveryProtector(configuration),
+            new FixedTimeProvider(now));
+
+    private static string Hash(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+}
