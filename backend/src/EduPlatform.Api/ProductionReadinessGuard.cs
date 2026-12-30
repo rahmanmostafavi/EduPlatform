@@ -20,8 +20,18 @@ public static class ProductionReadinessGuard
             failures.Add("Authentication:Issuer must be configured.");
         if (string.IsNullOrWhiteSpace(configuration["Authentication:Audience"]))
             failures.Add("Authentication:Audience must be configured.");
-        // A configuration flag is not proof of readiness: current DI still uses process-local OTP state.
-        failures.Add("Distributed SQL-backed OTP persistence and a production OTP delivery provider are not implemented or registered.");
+        var otpKey = configuration["Identity:Otp:HmacKey"];
+        try
+        {
+            if (string.IsNullOrWhiteSpace(otpKey) || Convert.FromBase64String(otpKey).Length < 32)
+                failures.Add("Identity:Otp:HmacKey must be base64-encoded and contain at least 32 random bytes.");
+        }
+        catch (FormatException)
+        {
+            failures.Add("Identity:Otp:HmacKey must be valid base64.");
+        }
+        // A configuration flag is not proof of readiness: the production SMS provider is still missing.
+        failures.Add("A production OTP delivery provider is not implemented or registered.");
         if (failures.Count > 0)
             throw new InvalidOperationException("EduPlatform production startup is blocked: " + string.Join(" ", failures));
     }

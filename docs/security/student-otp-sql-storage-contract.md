@@ -2,7 +2,7 @@
 
 ## Status
 
-The SQL Server challenge table and domain state model are present. The SQL-backed application service, atomic multi-instance operations, and production delivery adapter are **not implemented yet**. Production startup must remain blocked until those pieces and their integration tests are complete.
+The SQL Server challenge table, domain state model, SQL-backed application service, transaction/locking behavior, and cleanup worker are implemented. SQL Server integration tests have been added but their execution is **not yet verified**. A production SMS delivery adapter is **not implemented**. Production startup must remain blocked until that adapter and all required CI/integration tests are passing.
 
 ## Persistence model
 
@@ -18,7 +18,7 @@ Table: `identity.OtpChallenges`
 
 The model has indexes for phone/purpose chronology, phone/purpose cooldown lookup, and expiry cleanup. SQL constraints reject invalid status, attempt, and timestamp ranges.
 
-## Required service semantics
+## Implemented service semantics
 
 1. Generate cryptographically random six-digit codes.
 2. Compute HMAC-SHA-256 with a dedicated server-side pepper/key from secret configuration or a managed key store. Do not reuse the JWT signing key or database credentials.
@@ -30,7 +30,7 @@ The model has indexes for phone/purpose chronology, phone/purpose cooldown looku
 8. Verify two phone challenges in one SQL transaction. If either code is wrong, consume neither; increment attempts only for the challenge with the wrong code.
 9. Cleanup expired challenges without deleting audit-relevant data prematurely. Never log the OTP or its HMAC key.
 
-## Required SQL Server integration tests
+## SQL Server integration tests added (execution pending)
 
 - request and verification across separate service scopes/instances;
 - concurrent requests enforce one cooldown window;
@@ -41,6 +41,10 @@ The model has indexes for phone/purpose chronology, phone/purpose cooldown looku
 - delivery failure and process interruption leave no verifiable challenge;
 - cleanup and key rotation behavior.
 
-## Deployment gate
+## Key configuration and deployment gate
+
+Set `Identity:Otp:HmacKey` to a base64-encoded, cryptographically random value containing at least 32 bytes. Keep it in a secret manager/environment secret; never commit it, log it, or reuse the JWT signing key. DI selects the SQL-backed service only when this key is configured; otherwise development/test uses the in-memory fallback. The API passes this setting to infrastructure registration. Expired challenge rows are deleted after 24 hours beyond their expiry by a hosted cleanup worker.
+
+
 
 Do not register the in-memory implementation as a production service. Do not remove the production startup block until the SQL-backed service, production delivery adapter, key configuration validation, and all required SQL Server tests are implemented and passing.
