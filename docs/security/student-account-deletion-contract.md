@@ -14,3 +14,31 @@ Implemented on the feature branch:
 Not yet implemented: Android deletion UI and credential/local-data cleanup; offline-license persistence and renewal/revocation API; Android decryption-key erasure/playback block; approved legal/accounting retention and phone-reuse policy; SQL Server integration tests for transaction rollback/concurrency/retained purchases; successful CI execution.
 
 An offline device cannot receive a revocation while disconnected. Local encrypted media may remain present until reconnection; the client must then receive terminal revocation, erase local decryption material and block playback. Remote erasure of offline ciphertext is not claimed.
+
+
+## Android client contract (required before release)
+
+### Confirmation flow
+1. The student must be authenticated as the same student account that owns the local course entitlements.
+2. Display a clear, irreversible warning before requesting the OTP. Explain that the account becomes unusable, course access and active sessions are revoked, and protected offline content will stop playing after the client receives the revocation. Explain that encrypted files may remain on disk while the device is offline.
+3. Request the confirmation code using POST /api/v1/identity/account/deletion/request-code. Do not expose whether a phone number or account exists in the user-facing message.
+4. Submit the OTP to POST /api/v1/identity/account/deletion/confirm. Treat HTTP 204 as server-confirmed deletion only. A 400 means the code is invalid or deletion is not currently possible; 429 means rate limited; 503 means the service is unavailable. Do not locally mark deletion complete on network errors or non-204 responses.
+5. After HTTP 204, immediately clear locally cached access/refresh tokens, account-specific preferences, cached profile and API data, and any locally stored credentials. Remove the account from the signed-in UI and require a fresh sign-in for any other account.
+
+### Protected offline media and keys
+- Keep content encryption keys in platform-protected storage; do not store plaintext keys alongside media.
+- On successful deletion response, erase all locally held decryption keys, offline licenses, and key-bearing caches; block playback of all protected course media.
+- On app startup/resume and before protected playback, reconcile account/license state with the server whenever connectivity is available. A terminal account-deletion/revocation response must trigger key erasure and permanent playback blocking for that account.
+- While offline, the app cannot learn about a remote deletion. Do not claim immediate remote revocation or remote ciphertext deletion. Encrypted media may remain on device until cleanup is possible; its decryption material must be removed once revocation is learned.
+- Local cleanup must be idempotent and safe to retry after process termination. Persist only a minimal non-secret cleanup marker if needed; never persist OTPs or session tokens in that marker.
+
+### Acceptance criteria for Android integration
+- [ ] Warning and OTP request/confirmation are available only to an authenticated student account.
+- [ ] Server HTTP 204 causes token, account cache, offline license, and decryption-key cleanup.
+- [ ] Invalid OTP, rate limit, timeout, and server errors do not falsely report deletion success.
+- [ ] Protected playback is blocked after terminal revocation; no cached key can restore it.
+- [ ] Cleanup is idempotent and survives app restart.
+- [ ] Tests cover successful deletion, interrupted cleanup, offline-to-online revocation, and account switching.
+
+## Verification status
+The SQL Server integration tests for atomic success and audit-trigger rollback have been added. They still require a successful CI execution against SQL Server; source presence alone is not proof of passing tests.
