@@ -88,7 +88,7 @@ public sealed class StudentSignInServiceTests
         sessions.AddedSessions.Add(session);
         sessions.ConsumedTokens.Add(new ConsumedStudentRefreshToken(hash, session.Id, session.TokenFamilyId, account.Id, now, now.AddDays(30)));
         var audit = new FakeAuditRepository();
-        var service = new StudentSessionService(new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now.AddMinutes(1)));
+        var service = new StudentSessionService(new FakeAccountRepository(account), sessions, audit, new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now.AddMinutes(1)));
 
         var result = await service.RotateAsync(oldToken, Guid.NewGuid(), CancellationToken.None);
 
@@ -113,7 +113,7 @@ public sealed class StudentSignInServiceTests
         var session = StudentSession.Create(account.Id, tokenHash, now, now.AddDays(30));
         sessions.AddedSessions.Add(session);
         var service = new StudentSessionService(
-            new FakeAccountRepository(account), sessions, audit, new FixedTimeProvider(now));
+            new FakeAccountRepository(account), sessions, audit, new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now));
 
         account.Suspend();
         var result = await service.RotateAsync(oldToken, Guid.NewGuid(), CancellationToken.None);
