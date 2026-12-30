@@ -52,6 +52,18 @@ public sealed class AdminMfaRecoveryResultProtectorTests
         tampered[0] ^= 0x40;
         Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
             protector.KeyId, resultId, adminId, expiresAt, tampered, encrypted.Nonce, encrypted.Tag));
+
+        Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
+            protector.KeyId, resultId, adminId, expiresAt.AddMilliseconds(1),
+            encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag));
+
+        Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
+            protector.KeyId, resultId, adminId, expiresAt,
+            encrypted.Ciphertext, encrypted.Nonce[..^1], encrypted.Tag));
+
+        Assert.ThrowsAny<CryptographicException>(() => protector.Decrypt(
+            protector.KeyId, resultId, adminId, expiresAt,
+            encrypted.Ciphertext, encrypted.Nonce, encrypted.Tag[..^1]));
     }
 
     [Fact]
