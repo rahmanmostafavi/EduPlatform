@@ -115,15 +115,18 @@ public sealed class RegisterStudentAccountServiceTests
             return Task.CompletedTask;
         }
 
-        public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId, string newPhoneNumberE164,
-            DateTimeOffset changedAt, CancellationToken cancellationToken)
+        public async Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId,
+            string expectedCurrentPhoneNumberE164, string newPhoneNumberE164, DateTimeOffset changedAt,
+            Func<CancellationToken, Task<bool>> verifyOwnershipCodes, CancellationToken cancellationToken)
         {
             var account = Accounts.SingleOrDefault(x => x.Id == accountId);
             if (account is null || account.Status != StudentAccountStatus.Active ||
-                Accounts.Any(x => x.Id != accountId && x.PhoneNumberE164 == newPhoneNumberE164))
-                return Task.FromResult(false);
+                account.PhoneNumberE164 != expectedCurrentPhoneNumberE164 ||
+                Accounts.Any(x => x.Id != accountId && x.PhoneNumberE164 == newPhoneNumberE164) ||
+                !await verifyOwnershipCodes(cancellationToken))
+                return false;
             account.ChangePhoneNumber(newPhoneNumberE164);
-            return Task.FromResult(true);
+            return true;
         }
     }
 
