@@ -31,7 +31,7 @@ public static class ProductionReadinessGuard
             failures.Add("Identity:Otp:HmacKey must be valid base64.");
         }
         // A configuration flag is not proof of readiness: the production SMS provider is still missing.
-        failures.Add("A production OTP delivery provider is not implemented or registered.");
+        failures.Add("Distributed SQL-backed OTP production readiness is blocked until a production delivery provider is implemented and registered.");
         if (failures.Count > 0)
             throw new InvalidOperationException("EduPlatform production startup is blocked: " + string.Join(" ", failures));
     }
