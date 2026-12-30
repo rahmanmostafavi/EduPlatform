@@ -14,7 +14,7 @@ on:
 # Keep the newest pending validation for this workflow/ref without
 # interrupting a runner that has already started.
 concurrency:
-  group: edup-\${{ github.workflow }}-\${{ github.event.pull_request.number || github.ref }}
+  group: edup-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: false
 
 permissions:
