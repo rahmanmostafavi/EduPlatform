@@ -99,24 +99,30 @@ void main() {
   });
 
   test('rejects malformed OTP locally without contacting the server', () async {
-    final storage = _MemoryStorage();
-    await _seed(storage);
-    final session = StudentAuthSession.forTesting(
-      storage: storage,
-      client: MockClient((_) async => http.Response('', 500)),
-    );
-    var requests = 0;
-    final client = StudentAccountDeletionClient(
-      session: session,
-      apiBaseUrl: 'https://api.example.test',
-      client: MockClient((_) async {
-        requests++;
-        return http.Response('', 204);
-      }),
-    );
+    for (final invalidCode in ['12ab', '12345', '1234567', '۱۲۳۴۵۶']) {
+      final storage = _MemoryStorage();
+      await _seed(storage);
+      final session = StudentAuthSession.forTesting(
+        storage: storage,
+        client: MockClient((_) async => http.Response('', 500)),
+      );
+      var requests = 0;
+      final client = StudentAccountDeletionClient(
+        session: session,
+        apiBaseUrl: 'https://api.example.test',
+        client: MockClient((_) async {
+          requests++;
+          return http.Response('', 204);
+        }),
+      );
 
-    await expectLater(client.confirmDeletion('12ab'), throwsFormatException);
-    expect(requests, 0);
-    expect(storage.values['student.refresh_token'], 'refresh-token');
+      await expectLater(
+        client.confirmDeletion(invalidCode),
+        throwsFormatException,
+        reason: 'Invalid OTP should be rejected locally: $invalidCode',
+      );
+      expect(requests, 0);
+      expect(storage.values['student.refresh_token'], 'refresh-token');
+    }
   });
 }
