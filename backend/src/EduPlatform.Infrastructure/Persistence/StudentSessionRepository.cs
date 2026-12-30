@@ -30,7 +30,7 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
             .Where(x => x.StudentAccountId == session.StudentAccountId)
             .Where(x => x.RevokedAt == null)
             .Where(x => x.RefreshTokenExpiresAt > now)
-            .Where(x => x.LastActivityAt + inactivityLimit > now)
+            .Where(x => x.LastActivityAt > now - inactivityLimit)
             .CountAsync(cancellationToken);
 
         if (activeCount >= maximumActiveSessions)
@@ -140,7 +140,7 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
                  x.StudentAccountId == studentAccountId &&
                  x.RevokedAt == null &&
                  x.RefreshTokenExpiresAt > now &&
-                 x.LastActivityAt + inactivityLimit > now,
+                 x.LastActivityAt > now - inactivityLimit,
             cancellationToken);
 
     public async Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken)
