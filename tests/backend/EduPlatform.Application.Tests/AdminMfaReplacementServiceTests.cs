@@ -21,6 +21,7 @@ public sealed class AdminMfaReplacementServiceTests
         Assert.Equal("new-secret", enrollment.Secret);
         Assert.Contains("new-secret", enrollment.ProvisioningUri);
         Assert.NotNull(enrollment.RecoveryHandle);
+        Assert.Equal(Now.AddMinutes(10), enrollment.ExpiresAt);
         var handleBytes = Convert.FromBase64String(enrollment.RecoveryHandle!.Replace('-', '+').Replace('_', '/') + "=");
         Assert.Equal(32, handleBytes.Length);
         Assert.Equal(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(enrollment.RecoveryHandle))),
