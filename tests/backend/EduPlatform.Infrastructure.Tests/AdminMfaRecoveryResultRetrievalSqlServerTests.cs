@@ -105,7 +105,11 @@ public sealed class AdminMfaRecoveryResultRetrievalSqlServerTests
 
                 Assert.NotNull(first);
                 Assert.NotNull(second);
-                Assert.Equal(first, second);
+                Assert.Equal(first.SessionId, second.SessionId);
+                Assert.Equal(first.AdminAccountId, second.AdminAccountId);
+                Assert.Equal(first.RefreshToken, second.RefreshToken);
+                Assert.Equal(first.RefreshTokenExpiresAt, second.RefreshTokenExpiresAt);
+                Assert.Equal(first.RecoveryCodes, second.RecoveryCodes);
                 Assert.Equal(session.Id, first.SessionId);
                 Assert.Equal(account.Id, first.AdminAccountId);
                 Assert.Equal(refreshToken, first.RefreshToken);
