@@ -39,6 +39,101 @@ public sealed class AdminMfaReplacementSqlServerTests
     }
 
     [Fact]
+    public async Task SuccessfulReplacementPersistsEncryptedResultThatCanBeRecoveredOnSqlServer()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformMfaResultSuccess_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString)
+            .Options;
+
+        try
+        {
+            await using (var migrate = new EduPlatformDbContext(options))
+                await migrate.Database.MigrateAsync();
+
+            var now = new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero);
+            const string password = "mfa-success-integration-password";
+            const string oldRecoveryCode = "OLD-RECOVERY-CODE-SUCCESS-001";
+            const string recoveryHandle = "sqlserver-success-recovery-handle";
+            var passwordHasher = new AdminPasswordHasher();
+            var recoveryGenerator = new AdminRecoveryCodeGenerator();
+            var account = AdminAccount.Create($"mfasuccess-{Guid.NewGuid():N}", passwordHasher.Hash(password), now);
+            account.SetPendingTotpSecret("old-encrypted", now);
+            account.EnableTotp(now, 100);
+            account.SetPendingTotpReplacement("protected:new-secret", now.AddMinutes(10), now,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(recoveryHandle))));
+            var oldRecoveryEntity = AdminRecoveryCode.Create(account.Id, recoveryGenerator.Hash(oldRecoveryCode), now);
+
+            await using (var seed = new EduPlatformDbContext(options))
+            {
+                seed.AdminAccounts.Add(account);
+                seed.AdminRecoveryCodes.Add(oldRecoveryEntity);
+                await seed.SaveChangesAsync();
+            }
+
+            var protector = CreateRecoveryResultProtector();
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var accounts = new AdminAccountRepository(context);
+                var sessions = new AdminSessionRepository(context);
+                var audit = new SecurityAuditRepository(context);
+                var transaction = new AdminIdentityTransaction(context);
+                var sessionService = new AdminSessionService(accounts, sessions, audit, transaction, new FixedTimeProvider(now));
+                var replacement = new AdminMfaReplacementService(
+                    accounts, passwordHasher, new TestTotp(), new AdminRecoveryCodeRepository(context),
+                    recoveryGenerator, sessions, sessionService, audit, transaction, new FixedTimeProvider(now),
+                    new AdminMfaRecoveryResultRepository(context), protector);
+
+                var confirmed = await replacement.ConfirmAsync(
+                    account.Id, password, null, oldRecoveryCode, "222222",
+                    "replacement-device", recoveryHandle, CancellationToken.None);
+
+                Assert.NotNull(confirmed);
+                Assert.Equal(10, confirmed.RecoveryCodes.Count);
+                var recovered = await replacement.RetrieveRecoveryResultAsync(recoveryHandle, CancellationToken.None);
+                Assert.NotNull(recovered);
+                Assert.Equal(confirmed.Session.SessionId, recovered.SessionId);
+                Assert.Equal(confirmed.Session.AdminAccountId, recovered.AdminAccountId);
+                Assert.Equal(confirmed.Session.RefreshToken, recovered.RefreshToken);
+                Assert.Equal(confirmed.Session.ExpiresAt, recovered.RefreshTokenExpiresAt);
+                Assert.Equal(confirmed.RecoveryCodes, recovered.RecoveryCodes);
+            }
+
+            await using (var verify = new EduPlatformDbContext(options))
+            {
+                var stored = await verify.Set<AdminMfaRecoveryResult>().SingleAsync(x => x.AdminAccountId == account.Id);
+                Assert.Equal(protector.KeyId, stored.KeyId);
+                Assert.NotEmpty(stored.Ciphertext);
+                Assert.Equal(12, stored.Nonce.Length);
+                Assert.Equal(16, stored.Tag.Length);
+                Assert.Equal(now.AddMinutes(5), stored.ExpiresAt);
+                Assert.Equal(1, await verify.Set<AdminMfaRecoveryResult>().CountAsync(x => x.AdminAccountId == account.Id));
+            }
+        }
+        finally
+        {
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
     public async Task AuditFailureRollsBackMfaReplacementRecoveryRotationAndSessionRevocation()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
