@@ -140,6 +140,8 @@ public sealed class StudentSessionAuthorizationServiceTests
         public Task<bool> AddWithinDeviceLimitAndAuditAsync(StudentSession session, SecurityAuditEvent auditEvent,
             int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
             Task.FromResult(false);
+        public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult<StudentSession?>(null);
         public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
             Task.FromResult<StudentSession?>(null);
         public Task RevokeAndAuditAsync(Guid sessionId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken) => Task.CompletedTask;
