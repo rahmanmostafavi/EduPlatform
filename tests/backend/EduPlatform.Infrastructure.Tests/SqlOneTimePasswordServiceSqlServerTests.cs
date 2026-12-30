@@ -61,7 +61,7 @@ public sealed class SqlOneTimePasswordServiceSqlServerTests
         {
             var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
             Assert.False(await service.VerifyCodesAsync(
-                PhoneOne, DifferentCode(firstCode: delivery.GetCode(PhoneOne)), PhoneTwo, secondCode, "student-phone-change", CancellationToken.None));
+                PhoneOne, DifferentCode(firstCode), PhoneTwo, secondCode, "student-phone-change", CancellationToken.None));
         }
 
         await using (var verification = database.CreateContext())
@@ -116,6 +116,64 @@ public sealed class SqlOneTimePasswordServiceSqlServerTests
         Assert.Single(outcomes.Where(result => !result));
         await using var verification = database.CreateContext();
         Assert.Equal(1, await verification.OtpChallenges.CountAsync());
+    }
+
+    [Fact]
+    public async Task FiveFailedAttemptsLockChallengeAndEraseDigest()
+    {
+        var connection = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connection)) return;
+        await using var database = await TestDatabase.CreateAsync(connection);
+        var delivery = new CapturingDelivery();
+        await using (var context = database.CreateContext())
+        {
+            var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+            await service.RequestCodeAsync(PhoneOne, CancellationToken.None);
+        }
+
+        var validCode = delivery.GetCode(PhoneOne);
+        for (var attempt = 0; attempt < OtpChallenge.MaximumAttempts; attempt++)
+        {
+            await using var context = database.CreateContext();
+            var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+            Assert.False(await service.VerifyCodeAsync(PhoneOne, DifferentCode(validCode), CancellationToken.None));
+        }
+
+        await using (var verification = database.CreateContext())
+        {
+            var challenge = await verification.OtpChallenges.AsNoTracking().SingleAsync();
+            Assert.Equal(OtpChallengeStatus.Locked, challenge.Status);
+            Assert.Equal(OtpChallenge.MaximumAttempts, challenge.Attempts);
+            Assert.All(challenge.CodeHash, value => Assert.Equal(0, value));
+        }
+
+        await using (var context = database.CreateContext())
+        {
+            var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+            Assert.False(await service.VerifyCodeAsync(PhoneOne, validCode, CancellationToken.None));
+        }
+    }
+
+    [Fact]
+    public async Task CodeCannotBeVerifiedForAnotherPurpose()
+    {
+        var connection = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connection)) return;
+        await using var database = await TestDatabase.CreateAsync(connection);
+        var delivery = new CapturingDelivery();
+        await using (var context = database.CreateContext())
+        {
+            var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+            await service.RequestCodeAsync(PhoneOne, "student.signup", CancellationToken.None);
+        }
+
+        var code = delivery.GetCode(PhoneOne);
+        await using (var context = database.CreateContext())
+        {
+            var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+            Assert.False(await service.VerifyCodeAsync(PhoneOne, code, "teacher.signup", CancellationToken.None));
+            Assert.True(await service.VerifyCodeAsync(PhoneOne, code, "student.signup", CancellationToken.None));
+        }
     }
 
     private static string DifferentCode(string firstCode) => firstCode == "999999" ? "000000" : "999999";

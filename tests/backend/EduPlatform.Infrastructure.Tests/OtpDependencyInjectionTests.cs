@@ -60,6 +60,21 @@ public sealed class OtpDependencyInjectionTests
     }
 
     [Fact]
+    public async Task MissingDeliveryProviderFailsClosedInsteadOfFailingDependencyResolution()
+    {
+        var services = new ServiceCollection();
+        services.AddEduPlatformInfrastructure(
+            "Server=localhost;Database=EduPlatformTests;Trusted_Connection=True;TrustServerCertificate=True");
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var otp = scope.ServiceProvider.GetRequiredService<IOneTimePasswordService>();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => otp.RequestCodeAsync(PhoneNumber, CancellationToken.None));
+        Assert.Contains("No OTP delivery provider", exception.Message);
+    }
+
+    [Fact]
     public void SqlOtpImplementationIsSelectedOnlyWhenDedicatedHmacKeyIsConfigured()
     {
         var services = new ServiceCollection();

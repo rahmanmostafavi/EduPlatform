@@ -6,6 +6,7 @@ using EduPlatform.Infrastructure.Persistence;
 using EduPlatform.Infrastructure.Commerce;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace EduPlatform.Infrastructure;
 
@@ -18,6 +19,7 @@ public static class DependencyInjection
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sqlServerConnectionString);
         services.AddDbContext<EduPlatformDbContext>(options => options.UseSqlServer(sqlServerConnectionString));
+        services.TryAddSingleton<IOneTimePasswordDelivery, UnconfiguredOneTimePasswordDelivery>();
         services.AddSingleton<IIdentityRateLimitStore, IdentityRateLimitStore>();
         services.AddHostedService<IdentityRateLimitCounterCleanupWorker>();
         services.AddScoped<ICourseRepository, CourseRepository>();
