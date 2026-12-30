@@ -46,9 +46,16 @@ public sealed class IssueOfflineMediaLicenseService(
         var license = OfflineMediaLicense.Issue(
             entitlementId, studentAccountId, deviceId, hash, now, now.AddDays(LicenseLifetimeDays));
 
-        var issued = await repository.IssueOrRenewAsync(
-            license, MaximumActiveDevices, now, cancellationToken);
-        CryptographicOperations.ZeroMemory(tokenBytes);
+        bool issued;
+        try
+        {
+            issued = await repository.IssueOrRenewAsync(
+                license, MaximumActiveDevices, now, cancellationToken);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(tokenBytes);
+        }
 
         return issued
             ? new OfflineMediaLicenseGrant(license.Id, token, deviceId, now, license.ExpiresAt)
