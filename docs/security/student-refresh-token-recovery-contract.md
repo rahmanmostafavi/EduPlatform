@@ -1,6 +1,6 @@
 # Student Refresh-Token Lost-Response Recovery Contract
 
-Status: Design approved for implementation; endpoint behavior is unchanged until implementation and SQL Server tests are complete.
+Status: Implemented on the feature branch. The refresh API, EF migration, AES-256-GCM protector, replay-safe retry service flow, Android request-ID persistence, protector tests, and a SQL Server lost-response integration test are present. Build/test validation is tracked in the PR.
 
 ## Problem
 
@@ -104,3 +104,13 @@ Use a cryptographically random 96-bit nonce for every encryption. Keep old decry
 - Add cleanup for expired recovery ciphertext while retaining consumed-token hashes for the existing replay-detection retention policy.
 - Monitor recovery success, mismatch/replay, expired recovery, decryption failure, and cleanup counts without logging raw tokens, request IDs, or ciphertext.
 - Keep the endpoint contract and Android behavior unchanged until the full SQL Server integration suite passes in CI.
+
+
+## Implementation notes and remaining gates
+
+- Deployment key provisioning is documented in [student refresh recovery key management](../deployment/student-refresh-recovery-key-management.md). The dedicated key must be configured before production use.
+- The recovery window is currently fixed at 120 seconds.
+- Verified by SQL Server integration: a committed rotation can be retried with the same request ID and returns the identical replacement refresh token; using a different request ID revokes the token family.
+- Verified by Android tests: a request ID is persisted before dispatch, retained after a lost response, reused on retry, and cleared after the rotated credentials are saved.
+- Still required before production: SQL Server coverage for simultaneous duplicate requests using the same request ID, expiry and revocation boundary cases, and recovery-metadata cleanup after expiry; deployment monitoring and load testing also remain release gates.
+- Expired recovery ciphertext is currently retained in the consumed-token history table. The service refuses to decrypt it after the expiry timestamp, but scheduled scrubbing of expired ciphertext and request-ID metadata is not yet implemented.
