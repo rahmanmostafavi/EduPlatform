@@ -65,3 +65,15 @@ The SQL Server integration tests for atomic success and audit-trigger rollback h
 - Domain rules reject validity windows longer than 180 days, enforce a non-empty bounded device identifier and 64-character hexadecimal digest, and make revocation idempotent.
 - Added SQL migration `202612300001_InitialOfflineMediaLicenses.sql`, EF Core configuration, DbContext registration, and domain tests for expiry and revocation.
 - This is persistence/domain groundwork only. License issuance/renewal/revocation APIs, entitlement checks at issuance, transactional deletion-time revocation, two-device enforcement, Android secure key storage, and playback enforcement are not implemented yet. Do not deploy the migration or claim offline DRM is operational until those paths and integration tests are complete.
+
+## Offline media license issuance API (2026-12-30)
+
+- Added authenticated student endpoint `POST /api/v1/media/offline-licenses`.
+- The request identifies a course entitlement and installation/device identifier. The student identity is taken from the validated access-token subject, never from the request body.
+- The application issues a cryptographically random opaque token and returns it once; persistence stores only its SHA-256 digest.
+- The SQL repository checks active account status and ownership of the exact entitlement in a serializable transaction before inserting the license.
+- A maximum of two distinct, unexpired, non-revoked device identifiers is enforced transactionally. Re-issuing on the same device revokes its previous active license before creating the replacement.
+- Requests are subject-rate-limited. Rejected ownership/device-limit requests return conflict without issuing a token.
+- Automated application tests cover opaque token creation, 180-day expiry, the two-device policy passed to persistence, rejection, and invalid identifiers.
+
+**Security limitation / release blocker:** the submitted `DeviceId` is currently a client-provided installation identifier, not a hardware-backed or cryptographically attested device identity. A modified client could attempt to spoof new identifiers. Before production DRM, bind installations to a registered public key held in Android Keystore and require signed challenges for issuance/renewal/revocation. Also pending: SQL Server integration tests for serializable concurrency, deletion-time license revocation, Android encrypted license/key storage, playback enforcement, and key destruction. Do not represent this endpoint as sufficient anti-copy protection on its own.
