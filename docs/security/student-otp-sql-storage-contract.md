@@ -32,15 +32,17 @@ The model has indexes for phone/purpose chronology, phone/purpose cooldown looku
 
 ## SQL Server integration tests added (execution pending)
 
-- request and verification across separate service scopes/instances;
-- concurrent requests enforce one cooldown window;
-- concurrent incorrect attempts cannot exceed the configured limit;
-- expiry and purpose isolation;
-- successful verification is single-use under concurrency;
-- two-phone verification commits both or neither;
-- delivery failure and process interruption leave no verifiable challenge;
-- cleanup and key rotation behavior.
+The SQL Server test suite currently covers:
+- issue in one service instance and verify in another;
+- stored digest is a 32-byte value, not the plaintext OTP;
+- two-phone verification leaves both challenges active when one code is wrong, increments only the incorrect challenge, then consumes both on success;
+- concurrent verification allows exactly one successful consumption;
+- concurrent issuance enforces a single cooldown winner across service instances.
 
+Domain and DI tests additionally cover challenge activation, delivery failure state, expiration, superseded challenge invalidation, five-attempt lockout, purpose separation, and selecting SQL storage only when a valid dedicated HMAC key is configured.
+
+Still required before production: SQL-level concurrent attempt-limit test, delivery failure/crash integration test, cleanup worker integration test, key rotation strategy/tests, and execution of the full SQL Server CI suite.
+ 
 ## Key configuration and deployment gate
 
 Set `Identity:Otp:HmacKey` to a base64-encoded, cryptographically random value containing at least 32 bytes. Keep it in a secret manager/environment secret; never commit it, log it, or reuse the JWT signing key. DI selects the SQL-backed service only when this key is configured; otherwise development/test uses the in-memory fallback. The API passes this setting to infrastructure registration. Expired challenge rows are deleted after 24 hours beyond their expiry by a hosted cleanup worker.

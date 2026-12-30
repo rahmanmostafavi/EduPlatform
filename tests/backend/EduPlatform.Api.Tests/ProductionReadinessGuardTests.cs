@@ -25,9 +25,11 @@ public sealed class ProductionReadinessGuardTests
             ["ConnectionStrings:EduPlatform"] = "Server=localhost;Database=EduPlatform;Integrated Security=true;TrustServerCertificate=true",
             ["Authentication:SigningKey"] = new string('k', 32),
             ["Authentication:Issuer"] = "https://api.eduplatform.example",
-            ["Authentication:Audience"] = "eduplatform-student"
+            ["Authentication:Audience"] = "eduplatform-student",
+            ["Identity:Otp:HmacKey"] = Convert.ToBase64String(Enumerable.Range(1, 32).Select(value => (byte)value).ToArray())
         }).Build();
         var exception = Assert.Throws<InvalidOperationException>(() => ProductionReadinessGuard.Validate(configuration));
         Assert.Contains("Distributed SQL-backed OTP", exception.Message);
+        Assert.Contains("production delivery provider", exception.Message);
     }
 }
