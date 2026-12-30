@@ -1,0 +1,46 @@
+# Student and Teacher OTP SQL Storage Contract
+
+## Status
+
+The SQL Server challenge table and domain state model are present. The SQL-backed application service, atomic multi-instance operations, and production delivery adapter are **not implemented yet**. Production startup must remain blocked until those pieces and their integration tests are complete.
+
+## Persistence model
+
+Table: `identity.OtpChallenges`
+
+- `Id`: challenge identifier.
+- `PhoneNumberE164`: destination in E.164 format.
+- `Purpose`: bounded ASCII purpose identifier; verification must match it exactly.
+- `CodeHash`: 32-byte HMAC-SHA-256 digest. Plaintext OTP values must never be persisted or logged.
+- `CreatedAt`, `ExpiresAt`, `NextRequestAllowedAt`: UTC challenge and cooldown timestamps.
+- `Attempts`: failed verification attempts, constrained to 0..5.
+- `Status`: PendingDelivery, Active, Consumed, Failed, or Locked.
+
+The model has indexes for phone/purpose chronology, phone/purpose cooldown lookup, and expiry cleanup. SQL constraints reject invalid status, attempt, and timestamp ranges.
+
+## Required service semantics
+
+1. Generate cryptographically random six-digit codes.
+2. Compute HMAC-SHA-256 with a dedicated server-side pepper/key from secret configuration or a managed key store. Do not reuse the JWT signing key or database credentials.
+3. Insert a PendingDelivery challenge under a serializable transaction and enforce cooldown across all API instances using SQL locking/conditional writes.
+4. Send the code through the configured delivery adapter. Only transition the challenge to Active after delivery reports success. If delivery fails or the process crashes before activation, the code must remain unverifiable.
+5. Verify only the newest eligible challenge for the exact phone and purpose. Compare hashes in constant time.
+6. Increment failed attempts atomically; lock the challenge at five failures.
+7. Consume a successful challenge atomically so concurrent verifications cannot both succeed.
+8. Verify two phone challenges in one SQL transaction. If either code is wrong, consume neither; increment attempts only for the challenge with the wrong code.
+9. Cleanup expired challenges without deleting audit-relevant data prematurely. Never log the OTP or its HMAC key.
+
+## Required SQL Server integration tests
+
+- request and verification across separate service scopes/instances;
+- concurrent requests enforce one cooldown window;
+- concurrent incorrect attempts cannot exceed the configured limit;
+- expiry and purpose isolation;
+- successful verification is single-use under concurrency;
+- two-phone verification commits both or neither;
+- delivery failure and process interruption leave no verifiable challenge;
+- cleanup and key rotation behavior.
+
+## Deployment gate
+
+Do not register the in-memory implementation as a production service. Do not remove the production startup block until the SQL-backed service, production delivery adapter, key configuration validation, and all required SQL Server tests are implemented and passing.
