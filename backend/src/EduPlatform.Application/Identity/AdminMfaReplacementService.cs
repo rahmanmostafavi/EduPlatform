@@ -187,7 +187,8 @@ public sealed class AdminMfaReplacementService(
         }
 
         return new AdminTotpEnrollment(
-            secret, totpService.CreateProvisioningUri(issuer, account.Username, secret),\n            recoveryHandle, now + ReplacementChallengeLifetime);
+            secret, totpService.CreateProvisioningUri(issuer, account.Username, secret),
+            recoveryHandle, now + ReplacementChallengeLifetime);
     }
 
     private async Task RecordRejectedBeginAsync(Guid adminAccountId, DateTimeOffset now, CancellationToken cancellationToken)
