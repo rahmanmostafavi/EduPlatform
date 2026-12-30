@@ -4,15 +4,15 @@ EduPlatform accepts `X-Forwarded-For` only when the immediate TCP peer is an exp
 
 ## Configuration
 
-Set the exact IP address of each reverse proxy that connects directly to the API:
+Set the IP address or CIDR network for each reverse-proxy peer that connects directly to the API:
 
 ```text
 Network__TrustedProxies__0=10.20.0.10
-Network__TrustedProxies__1=10.20.0.11
+Network__TrustedProxies__1=10.20.1.0/24
 Network__ForwardLimit=1
 ```
 
-- `Network:TrustedProxies` accepts exact IPv4 or IPv6 addresses; CIDR ranges are not accepted.
+- `Network:TrustedProxies` accepts IPv4/IPv6 addresses and CIDR networks. Each entry is validated at startup; invalid entries fail startup.
 - `Network:ForwardLimit` is an integer from 1 through 5. Use the number of trusted forwarding hops that the deployment actually requires.
 - The edge proxy must remove client-supplied forwarding headers and write its own canonical `X-Forwarded-For` value.
 - Never add arbitrary client networks, public internet ranges, or addresses that are not controlled reverse proxies to the allowlist.
@@ -30,7 +30,7 @@ Until the actual production proxy topology and addresses are configured and vali
 Before production rollout:
 
 1. Record the actual proxy-to-API network path and exact proxy addresses.
-2. Configure only those addresses and the required bounded forward limit.
+2. Configure only those proxy addresses/networks and the required bounded forward limit.
 3. Verify that a trusted proxy's forwarded client address is accepted.
 4. Verify that a direct or untrusted peer cannot spoof its address.
 5. Confirm that the edge proxy overwrites, rather than appends to untrusted client-provided forwarding headers.
