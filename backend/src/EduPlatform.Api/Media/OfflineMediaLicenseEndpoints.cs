@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Application.Commerce;
+using EduPlatform.Api.Auth;
 
 namespace EduPlatform.Api.Media;
 
@@ -39,7 +40,8 @@ public static class OfflineMediaLicenseEndpoints
             {
                 return Results.BadRequest(new { message = "Invalid offline license request." });
             }
-        }).RequireAuthorization();
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("student.offline-license.issue")));
 
         return endpoints;
     }
