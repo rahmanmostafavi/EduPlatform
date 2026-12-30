@@ -89,6 +89,48 @@ public sealed class ChangeStudentPhoneNumberServiceTests
             otp.RequestCodeAsync(CurrentPhone, ChangeStudentPhoneNumberService.OtpPurpose, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ConfirmRejectsNullAndMalformedValuesWithoutThrowingOrConsumingCodes()
+    {
+        var account = ActiveAccount();
+        var repository = new FakeAccountRepository(account);
+        var otp = new PurposeBoundOtp { PairVerificationResult = true };
+        var service = new ChangeStudentPhoneNumberService(repository, otp, new FixedTimeProvider(Now));
+
+        Assert.False(await service.ConfirmAsync(
+            account.Id, null!, CurrentCode, NewCode, CancellationToken.None));
+        Assert.False(await service.ConfirmAsync(
+            account.Id, NewPhone, null!, NewCode, CancellationToken.None));
+        Assert.False(await service.ConfirmAsync(
+            account.Id, NewPhone, CurrentCode, null!, CancellationToken.None));
+        Assert.False(await service.ConfirmAsync(
+            account.Id, NewPhone, "12x456", NewCode, CancellationToken.None));
+
+        Assert.Equal(CurrentPhone, account.PhoneNumberE164);
+        Assert.Equal(0, repository.ChangeCalls);
+        Assert.Null(otp.Pair);
+    }
+
+    [Fact]
+    public async Task ConfirmRejectsNewPhoneThatBecameOwnedBeforeConfirmation()
+    {
+        var account = ActiveAccount();
+        var other = StudentAccount.Create(NewPhone, Now);
+        other.VerifyPhone();
+        var repository = new FakeAccountRepository(account, other);
+        var otp = new PurposeBoundOtp { PairVerificationResult = true };
+        var service = new ChangeStudentPhoneNumberService(repository, otp, new FixedTimeProvider(Now));
+
+        var result = await service.ConfirmAsync(
+            account.Id, NewPhone, CurrentCode, NewCode, CancellationToken.None);
+
+        Assert.False(result);
+        Assert.Equal(CurrentPhone, account.PhoneNumberE164);
+        Assert.Equal(0, otp.RequestedPhones.Count);
+        Assert.Null(otp.Pair);
+        Assert.Equal(0, repository.ChangeCalls);
+    }
+
     private static StudentAccount ActiveAccount()
     {
         var account = StudentAccount.Create(CurrentPhone, Now);
