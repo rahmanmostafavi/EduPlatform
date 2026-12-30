@@ -1,0 +1,38 @@
+name: Flutter CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/student_app/**'
+      - '.github/workflows/flutter-ci.yml'
+  pull_request:
+    paths:
+      - 'mobile/student_app/**'
+      - '.github/workflows/flutter-ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  student-app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile/student_app
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Format Dart
+        run: dart format .
+      - name: Analyze
+        run: flutter analyze
+      - name: Test
+        run: flutter test

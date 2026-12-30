@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/.dart_tool/
+**/build/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+.env
+.env.*
+!.env.example
+*.user
+*.suo
+.vs/
+.idea/
+.vscode/
+coverage/

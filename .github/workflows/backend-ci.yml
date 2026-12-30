@@ -1,0 +1,79 @@
+name: Backend CI
+# CI validates the backend and test suites on main updates and pull requests.
+
+on:
+  pull_request:
+    paths:
+      - "backend/**"
+      - "tests/backend/**"
+      - "tools/**"
+      - "EduPlatform.slnx"
+      - ".github/workflows/backend-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "tests/backend/**"
+      - "tools/**"
+      - "EduPlatform.slnx"
+      - ".github/workflows/backend-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore solution
+        run: dotnet restore EduPlatform.slnx
+      - name: Build solution
+        run: dotnet build EduPlatform.slnx --configuration Release --no-restore
+      - name: Verify load test requires explicit opt-in
+        shell: bash
+        run: |
+          set +e
+          dotnet run --configuration Release --project tools/IdentityRateLimitLoadTest/IdentityRateLimitLoadTest.csproj --no-build
+          status=$?
+          set -e
+          if [ "$status" -ne 2 ]; then
+            echo "Load test did not fail closed without explicit opt-in (exit code: $status)."
+            exit 1
+          fi
+      - name: Test solution
+        run: dotnet test EduPlatform.slnx --configuration Release --no-restore
+
+  sqlserver-integration:
+    runs-on: ubuntu-latest
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: "EduPlatform!SqlServer2026"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'EduPlatform!SqlServer2026' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      EDUPLATFORM_SQLSERVER_TEST_CONNECTION: "Server=localhost,1433;User ID=sa;Password=EduPlatform!SqlServer2026;Encrypt=True;TrustServerCertificate=True"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore solution
+        run: dotnet restore EduPlatform.slnx
+      - name: Run SQL Server migration and security integration tests
+        run: dotnet test tests/backend/EduPlatform.Infrastructure.Tests/EduPlatform.Infrastructure.Tests.csproj --configuration Release --no-restore --filter "FullyQualifiedName~SqlServerTests"
