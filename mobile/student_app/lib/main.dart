@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 
+import 'account_deletion_page.dart';
 import 'auth_session.dart';
 import 'catalog_page.dart';
 
@@ -187,6 +188,22 @@ class _StudentHomePageState extends State<StudentHomePage> {
                 subtitle: 'ثبت پرسش و پیگیری پاسخ مدرس',
                 onTap: () => _showComingSoon(context, 'پرسش و پاسخ'),
               ),
+              if (_signedIn && !_checkingSession)
+                _FeatureTile(
+                  icon: Icons.person_remove_outlined,
+                  title: 'حذف حساب کاربری',
+                  subtitle: 'درخواست حذف دائمی حساب دانش‌آموز',
+                  onTap: () async {
+                    final deleted = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => const StudentAccountDeletionPage(),
+                      ),
+                    );
+                    if (deleted == true && mounted) {
+                      setState(() => _signedIn = false);
+                    }
+                  },
+                ),
               const SizedBox(height: 16),
               Card(
                 color: Theme.of(context).colorScheme.surfaceContainerHighest,
