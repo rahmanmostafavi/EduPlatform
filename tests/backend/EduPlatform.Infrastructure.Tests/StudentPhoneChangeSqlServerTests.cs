@@ -195,6 +195,83 @@ public sealed class StudentPhoneChangeSqlServerTests
         }
     }
 
+    [Fact]
+    public async Task ConcurrentAccountPhoneChangeInvalidatesStaleConfirmationBeforeOtpConsumption()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformPhoneChangeRace_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString)
+            .Options;
+        try
+        {
+            var now = new DateTimeOffset(2026, 12, 30, 11, 0, 0, TimeSpan.Zero);
+            const string originalPhone = "+989123456789";
+            const string concurrentPhone = "+989123456781";
+            const string requestedNewPhone = "+989123456780";
+            var account = StudentAccount.Create(originalPhone, now.AddDays(-1));
+            account.VerifyPhone();
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.StudentAccounts.Add(account);
+                await setup.SaveChangesAsync();
+            }
+
+            await using (var staleContext = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentAccountRepository(staleContext);
+                _ = await repository.GetByIdAsync(account.Id, CancellationToken.None);
+
+                await using (var concurrentContext = new EduPlatformDbContext(options))
+                {
+                    var concurrentlyChanged = await concurrentContext.StudentAccounts.SingleAsync(x => x.Id == account.Id);
+                    concurrentlyChanged.ChangePhoneNumber(concurrentPhone);
+                    await concurrentContext.SaveChangesAsync();
+                }
+
+                var otpCallbackInvoked = false;
+                var changed = await repository.ChangePhoneNumberAndRevokeSessionsAsync(
+                    account.Id, originalPhone, requestedNewPhone, now,
+                    _ =>
+                    {
+                        otpCallbackInvoked = true;
+                        return Task.FromResult(true);
+                    },
+                    CancellationToken.None);
+                Assert.False(changed);
+                Assert.False(otpCallbackInvoked);
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persisted = await verification.StudentAccounts.AsNoTracking().SingleAsync(x => x.Id == account.Id);
+                Assert.Equal(concurrentPhone, persisted.PhoneNumberE164);
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
     private const string ChangeStudentPhoneNumberServicePurpose = "student-phone-change";
 
     private sealed class CapturingOtpDelivery : IOneTimePasswordDelivery
