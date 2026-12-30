@@ -39,6 +39,27 @@ public sealed class TrustedProxyConfigurationTests
     }
 
     [Fact]
+    public async Task ConfiguredTrustedProxyNetworkCanSupplyForwardedClientAddress()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Network:TrustedProxies:0"] = "10.0.0.0/24",
+                ["Network:ForwardLimit"] = "1"
+            })
+            .Build();
+        var options = new ForwardedHeadersOptions();
+
+        Assert.True(TrustedProxyConfiguration.Configure(options, configuration));
+        Assert.Single(options.KnownIPNetworks);
+
+        var context = CreateContext("10.0.0.20", "198.51.100.25");
+        await CreateMiddleware(options).Invoke(context);
+
+        Assert.Equal(IPAddress.Parse("198.51.100.25"), context.Connection.RemoteIpAddress);
+    }
+
+    [Fact]
     public async Task UntrustedPeerCannotOverrideItsAddressWithForwardedHeaders()
     {
         var options = CreateOptions("10.0.0.10", forwardLimit: "1");
