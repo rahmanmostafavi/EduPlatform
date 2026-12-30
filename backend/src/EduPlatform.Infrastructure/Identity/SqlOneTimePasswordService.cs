@@ -28,6 +28,7 @@ public sealed class SqlOneTimePasswordService(
         ValidateKey(hmacKey);
         var now = timeProvider.GetUtcNow();
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        OtpChallenge challenge;
         await using (var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken))
         {
             var latest = await GetLatestLockedAsync(phoneNumberE164, purpose, cancellationToken);
@@ -35,26 +36,29 @@ public sealed class SqlOneTimePasswordService(
                 throw new OtpRequestThrottledException();
 
             var digest = ComputeDigest(hmacKey, phoneNumberE164, purpose, code);
-            var pending = OtpChallenge.CreatePendingDelivery(
+            challenge = OtpChallenge.CreatePendingDelivery(
                 phoneNumberE164, purpose, digest, now, now.Add(CodeLifetime), now.Add(RequestCooldown));
-            dbContext.OtpChallenges.Add(pending);
+            dbContext.OtpChallenges.Add(challenge);
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-
-            try
-            {
-                await delivery.SendAsync(phoneNumberE164, code, cancellationToken);
-            }
-            catch
-            {
-                pending.MarkDeliveryFailed();
-                await dbContext.SaveChangesAsync(CancellationToken.None);
-                throw;
-            }
-
-            pending.ActivateAfterSuccessfulDelivery(timeProvider.GetUtcNow());
-            await dbContext.SaveChangesAsync(CancellationToken.None);
         }
+
+        // Do not hold a SQL transaction or connection open while the SMS provider responds.
+        try
+        {
+            await delivery.SendAsync(phoneNumberE164, code, cancellationToken);
+        }
+        catch
+        {
+            challenge.MarkDeliveryFailed();
+            await dbContext.SaveChangesAsync(CancellationToken.None);
+            throw;
+        }
+
+        // Do not allow cancellation after a successful send to strand a delivered code
+        // in a state that can never be verified. A process crash still leaves it pending.
+        challenge.ActivateAfterSuccessfulDelivery(timeProvider.GetUtcNow());
+        await dbContext.SaveChangesAsync(CancellationToken.None);
     }
 
     public Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, CancellationToken cancellationToken) =>

@@ -61,7 +61,7 @@ public sealed class SqlOneTimePasswordServiceSqlServerTests
         {
             var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
             Assert.False(await service.VerifyCodesAsync(
-                PhoneOne, "000000", PhoneTwo, secondCode, "student-phone-change", CancellationToken.None));
+                PhoneOne, DifferentCode(firstCode: delivery.GetCode(PhoneOne)), PhoneTwo, secondCode, "student-phone-change", CancellationToken.None));
         }
 
         await using (var verification = database.CreateContext())
@@ -117,6 +117,8 @@ public sealed class SqlOneTimePasswordServiceSqlServerTests
         await using var verification = database.CreateContext();
         Assert.Equal(1, await verification.OtpChallenges.CountAsync());
     }
+
+    private static string DifferentCode(string firstCode) => firstCode == "999999" ? "000000" : "999999";
 
     private static async Task<bool> VerifyInNewContextAsync(
         TestDatabase database, CapturingDelivery delivery, string code)

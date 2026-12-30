@@ -45,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IAdminMfaRecoveryResultRepository, AdminMfaRecoveryResultRepository>();
         services.AddHostedService<AdminMfaRecoveryResultCleanupWorker>();
         services.AddHostedService<StudentRefreshRecoveryCleanupWorker>();
+        services.AddHostedService<OtpChallengeCleanupWorker>();
         services.AddSingleton<IAdminMfaRecoveryResultProtector, AdminMfaRecoveryResultProtector>();
         services.AddSingleton<IStudentRefreshTokenRecoveryProtector, StudentRefreshTokenRecoveryProtector>();
         services.AddScoped<IAdminIdentityTransaction, AdminIdentityTransaction>();
