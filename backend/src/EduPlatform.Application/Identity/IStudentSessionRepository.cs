@@ -6,7 +6,8 @@ namespace EduPlatform.Application.Identity;
 public interface IStudentSessionRepository
 {
     Task<bool> AddWithinDeviceLimitAndAuditAsync(StudentSession session, SecurityAuditEvent auditEvent, int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken);
-    Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken);\n    Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken);
+    Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken);
+    Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken);
     Task RevokeAndAuditAsync(Guid sessionId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken);
     Task<bool> UpdateAsync(StudentSession session, CancellationToken cancellationToken);
     Task<bool> RotateWithHistoryAndAuditAsync(StudentSession session, ConsumedStudentRefreshToken consumedToken, SecurityAuditEvent auditEvent, CancellationToken cancellationToken);

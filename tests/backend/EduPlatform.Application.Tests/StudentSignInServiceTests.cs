@@ -240,7 +240,10 @@ public sealed class StudentSignInServiceTests
             return Task.FromResult(true);
         }
 
-        public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>\n            Task.FromResult(AddedSessions.SingleOrDefault(x => x.Id == sessionId));\n\n        public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
+        public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
+            Task.FromResult(AddedSessions.SingleOrDefault(x => x.Id == sessionId));
+
+        public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
             Task.FromResult(AddedSessions.SingleOrDefault(x => x.RefreshTokenHash == refreshTokenHash));
 
         public Task RevokeAndAuditAsync(Guid sessionId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
