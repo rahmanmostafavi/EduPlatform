@@ -188,6 +188,7 @@ class StudentAuthSession {
         await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiry!);
         await _storage.write(key: _accessTokenKey, value: access);
         await _storage.write(key: _accessExpiresAtKey, value: accessExpiry!);
+        await _storage.delete(key: _refreshRequestIdKey);
         return true;
       });
       return persisted ? access : null;
