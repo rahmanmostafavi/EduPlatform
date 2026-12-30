@@ -67,4 +67,4 @@ public sealed class AdminMfaEnrollmentService(
     }
 }
 
-public sealed record AdminTotpEnrollment(string Secret, string ProvisioningUri, string? RecoveryHandle = null);
+public sealed record AdminTotpEnrollment(\n    string Secret, string ProvisioningUri, string? RecoveryHandle = null, DateTimeOffset? ExpiresAt = null);
