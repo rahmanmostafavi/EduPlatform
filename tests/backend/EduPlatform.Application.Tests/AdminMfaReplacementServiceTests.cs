@@ -284,6 +284,33 @@ public sealed class AdminMfaReplacementServiceTests
     }
 
     [Fact]
+    public async Task RecoveryResultCanBeRetrievedRepeatedlyWithoutRotatingCredentialsOrMutatingTheStoredResult()
+    {
+        var fixture = new Fixture();
+        var confirmation = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, "test-recovery-handle", CancellationToken.None);
+
+        Assert.NotNull(confirmation);
+        var storedResult = fixture.RecoveryResults.Stored;
+        Assert.NotNull(storedResult);
+
+        var first = await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None);
+        var second = await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None);
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(first.SessionId, second.SessionId);
+        Assert.Equal(first.AdminAccountId, second.AdminAccountId);
+        Assert.Equal(first.RefreshToken, second.RefreshToken);
+        Assert.Equal(first.RefreshTokenExpiresAt, second.RefreshTokenExpiresAt);
+        Assert.Equal(first.RecoveryCodes, second.RecoveryCodes);
+        Assert.Same(storedResult, fixture.RecoveryResults.Stored);
+        Assert.Equal(1, fixture.Sessions.Created);
+        Assert.Equal(2, fixture.Audit.Events.Count(x => x == "admin.mfa.recovery_result.retrieved"));
+    }
+
+    [Fact]
     public async Task RecoveryResultRetrievalRejectsExpiredOrUnknownHandle()
     {
         var fixture = new Fixture();
