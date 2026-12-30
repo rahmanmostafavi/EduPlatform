@@ -56,7 +56,14 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
         // Refresh it under the transaction so a concurrent phone/status change cannot be hidden
         // by EF Core's identity resolution returning stale tracked values.
         if (account is not null)
+        {
             await dbContext.Entry(account).ReloadAsync(cancellationToken);
+            if (dbContext.Entry(account).State == EntityState.Detached)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return false;
+            }
+        }
 
         if (account is null || account.Status != StudentAccountStatus.Active ||
             !string.Equals(account.PhoneNumberE164, expectedCurrentPhoneNumberE164, StringComparison.Ordinal))
