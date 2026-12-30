@@ -311,6 +311,43 @@ public sealed class AdminMfaReplacementServiceTests
     }
 
     [Fact]
+    public async Task RecoveryResultRetrievalRejectsCredentialsAfterTheSessionRefreshTokenIsRotated()
+    {
+        var fixture = new Fixture();
+        var confirmation = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, "test-recovery-handle", CancellationToken.None);
+
+        Assert.NotNull(confirmation);
+        var previousHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(confirmation!.Session.RefreshToken)));
+        var replacementHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("rotated-refresh-token")));
+        fixture.Sessions.LastAdded!.RotateRefreshToken(
+            previousHash, replacementHash, Now.AddMinutes(1), TimeSpan.FromDays(30));
+
+        var payload = await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None);
+
+        Assert.Null(payload);
+        Assert.Contains("admin.mfa.recovery_result.retrieval.denied", fixture.Audit.Events);
+    }
+
+    [Fact]
+    public async Task RecoveryResultRetrievalRejectsCredentialsAfterTheAdministratorIsSuspended()
+    {
+        var fixture = new Fixture();
+        var confirmation = await fixture.Service.ConfirmAsync(
+            fixture.Account.Id, "valid-password", "111111", null,
+            "222222", null, "test-recovery-handle", CancellationToken.None);
+
+        Assert.NotNull(confirmation);
+        fixture.Account.Suspend(Now.AddMinutes(1));
+
+        var payload = await fixture.Service.RetrieveRecoveryResultAsync("test-recovery-handle", CancellationToken.None);
+
+        Assert.Null(payload);
+        Assert.Contains("admin.mfa.recovery_result.retrieval.denied", fixture.Audit.Events);
+    }
+
+    [Fact]
     public async Task RecoveryResultRetrievalRejectsExpiredOrUnknownHandle()
     {
         var fixture = new Fixture();
