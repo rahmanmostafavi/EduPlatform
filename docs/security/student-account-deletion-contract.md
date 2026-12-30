@@ -57,3 +57,11 @@ The SQL Server integration tests for atomic success and audit-trigger rollback h
 - The UI distinguishes invalid code, unauthorized session, rate limiting, unavailable service, and network failure. It reports deletion as confirmed only after the API client receives HTTP 204 and clears local session credentials.
 - Added widget tests for warning acknowledgement, OTP request progression, and confirmed deletion.
 - Remaining release blockers: protected-media license storage/revocation, secure decryption-key erasure and playback blocking, local profile/cache cleanup beyond session credentials, interruption/restart recovery, and successful Flutter/Backend CI runs.
+
+## Offline media license persistence foundation (2026-12-30)
+
+- Added the `commerce.OfflineMediaLicenses` persistence model linked to a durable course entitlement and student account.
+- Each record is bound to a device identifier and stores only a SHA-256 license-token digest; raw license secrets are not persisted.
+- Domain rules reject validity windows longer than 180 days, enforce a non-empty bounded device identifier and 64-character hexadecimal digest, and make revocation idempotent.
+- Added SQL migration `202612300001_InitialOfflineMediaLicenses.sql`, EF Core configuration, DbContext registration, and domain tests for expiry and revocation.
+- This is persistence/domain groundwork only. License issuance/renewal/revocation APIs, entitlement checks at issuance, transactional deletion-time revocation, two-device enforcement, Android secure key storage, and playback enforcement are not implemented yet. Do not deploy the migration or claim offline DRM is operational until those paths and integration tests are complete.
