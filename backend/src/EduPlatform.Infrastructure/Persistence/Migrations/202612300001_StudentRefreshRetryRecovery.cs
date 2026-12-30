@@ -16,6 +16,7 @@ public sealed class StudentRefreshRetryRecovery : Migration
         migrationBuilder.AddColumn<byte[]>(name: "RecoveryTag", schema: "identity", table: "ConsumedStudentRefreshTokens", type: "varbinary(16)", maxLength: 16, nullable: true);
         migrationBuilder.AddColumn<string>(name: "RecoveryKeyId", schema: "identity", table: "ConsumedStudentRefreshTokens", type: "nvarchar(100)", maxLength: 100, nullable: true);
         migrationBuilder.AddColumn<DateTimeOffset>(name: "RecoveryExpiresAt", schema: "identity", table: "ConsumedStudentRefreshTokens", type: "datetimeoffset", nullable: true);
+        migrationBuilder.CreateIndex(name: "IX_ConsumedStudentRefreshTokens_RecoveryExpiresAt", schema: "identity", table: "ConsumedStudentRefreshTokens", column: "RecoveryExpiresAt", filter: "[RecoveryExpiresAt] IS NOT NULL");
         migrationBuilder.CreateIndex(name: "IX_ConsumedStudentRefreshTokens_RefreshRequestId",
             schema: "identity", table: "ConsumedStudentRefreshTokens", column: "RefreshRequestId",
             unique: true, filter: "[RefreshRequestId] IS NOT NULL");
@@ -24,6 +25,7 @@ public sealed class StudentRefreshRetryRecovery : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.DropIndex(name: "IX_ConsumedStudentRefreshTokens_RefreshRequestId", schema: "identity", table: "ConsumedStudentRefreshTokens");
+        migrationBuilder.DropIndex(name: "IX_ConsumedStudentRefreshTokens_RecoveryExpiresAt", schema: "identity", table: "ConsumedStudentRefreshTokens");
         migrationBuilder.DropColumn(name: "RefreshRequestId", schema: "identity", table: "ConsumedStudentRefreshTokens");
         migrationBuilder.DropColumn(name: "RecoveryCiphertext", schema: "identity", table: "ConsumedStudentRefreshTokens");
         migrationBuilder.DropColumn(name: "RecoveryNonce", schema: "identity", table: "ConsumedStudentRefreshTokens");
