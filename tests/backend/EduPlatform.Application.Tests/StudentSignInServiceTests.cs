@@ -159,6 +159,49 @@ public sealed class StudentSignInServiceTests
         Assert.Equal(0, otp.RequestCalls);
     }
 
+    [Fact]
+    public async Task ActiveSessionListingMarksCurrentSessionAndExcludesExpiredSessions()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var account = StudentAccount.Create("+989123456789", now.AddDays(-1));
+        account.VerifyPhone();
+        var sessions = new FakeSessionRepository();
+        var current = StudentSession.Create(account.Id, new string('a', 64), now.AddHours(-2), now.AddDays(30), "This device");
+        var other = StudentSession.Create(account.Id, new string('b', 64), now.AddHours(-1), now.AddDays(30), "Tablet");
+        var expired = StudentSession.Create(account.Id, new string('c', 64), now.AddDays(-31), now.AddDays(-1), "Expired");
+        sessions.AddedSessions.AddRange([current, other, expired]);
+        var service = new StudentSessionService(new FakeAccountRepository(account), sessions,
+            new FakeAuditRepository(), new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now));
+
+        var result = await service.ListActiveSessionsAsync(account.Id, current.Id, CancellationToken.None);
+
+        Assert.Equal(2, result.Count);
+        Assert.True(result.Single(x => x.SessionId == current.Id).IsCurrent);
+        Assert.False(result.Single(x => x.SessionId == other.Id).IsCurrent);
+        Assert.Equal("This device", result.Single(x => x.SessionId == current.Id).DeviceLabel);
+    }
+
+    [Fact]
+    public async Task LogoutAllRevokesEveryAccountSessionAndWritesOneAuditEvent()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var account = StudentAccount.Create("+989123456789", now.AddDays(-1));
+        account.VerifyPhone();
+        var sessions = new FakeSessionRepository();
+        var first = StudentSession.Create(account.Id, new string('d', 64), now.AddHours(-2), now.AddDays(30));
+        var second = StudentSession.Create(account.Id, new string('e', 64), now.AddHours(-1), now.AddDays(30));
+        sessions.AddedSessions.AddRange([first, second]);
+        var service = new StudentSessionService(new FakeAccountRepository(account), sessions,
+            new FakeAuditRepository(), new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now));
+
+        var revoked = await service.RevokeAllSessionsAsync(account.Id, CancellationToken.None);
+
+        Assert.Equal(2, revoked);
+        Assert.NotNull(first.RevokedAt);
+        Assert.NotNull(second.RevokedAt);
+        Assert.Equal("session.logout_all", Assert.Single(sessions.AtomicRevocationAuditEvents).EventType);
+    }
+
     private sealed class FakeRefreshTokenRecoveryProtector : IStudentRefreshTokenRecoveryProtector
     {
         public ProtectedStudentRefreshToken Protect(string tokenHash, Guid sessionId, Guid tokenFamilyId,
