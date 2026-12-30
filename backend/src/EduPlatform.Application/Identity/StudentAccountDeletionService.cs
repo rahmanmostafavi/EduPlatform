@@ -22,7 +22,7 @@ public sealed class StudentAccountDeletionService(
         if (string.IsNullOrWhiteSpace(code) || !OtpPattern.IsMatch(code)) return false;
         var account = await accounts.GetByIdAsync(accountId, cancellationToken);
         if (account is null || account.Status != StudentAccountStatus.Active) return false;
-        return await deletionRepository.ConfirmDeletionAsync(accountId, timeProvider.GetUtcNow(),
+        return await deletionRepository.ConfirmDeletionAsync(accountId, account.PhoneNumberE164, timeProvider.GetUtcNow(),
             token => otp.VerifyCodeAsync(account.PhoneNumberE164, code, OtpPurpose, token), cancellationToken);
     }
 }

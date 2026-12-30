@@ -10,9 +10,11 @@ public static class StudentAccountDeletionEndpoints
     {
         var group = endpoints.MapGroup("/api/v1/identity/account/deletion")
             .WithTags("Identity").RequireAuthorization(policy => policy.RequireClaim("account_type", "student"));
-        group.MapPost("/request-code", async Task<IResult> (HttpContext context, StudentAccountDeletionService service, CancellationToken token) =>
+        group.MapPost("/request-code", async Task<IResult> (HttpContext context, IServiceProvider services, CancellationToken token) =>
         {
             if (!TryAccountId(context.User, out var accountId)) return Results.Unauthorized();
+            var service = services.GetService<StudentAccountDeletionService>();
+            if (service is null) return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
             try
             {
                 var sent = await service.RequestCodeAsync(accountId, token);
@@ -21,9 +23,11 @@ public static class StudentAccountDeletionEndpoints
             }
             catch (OtpRequestThrottledException) { return Results.StatusCode(StatusCodes.Status429TooManyRequests); }
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentSubject("student.account-deletion.request-code")));
-        group.MapPost("/confirm", async Task<IResult> (ConfirmRequest request, HttpContext context, StudentAccountDeletionService service, CancellationToken token) =>
+        group.MapPost("/confirm", async Task<IResult> (ConfirmRequest request, HttpContext context, IServiceProvider services, CancellationToken token) =>
         {
             if (!TryAccountId(context.User, out var accountId)) return Results.Unauthorized();
+            var service = services.GetService<StudentAccountDeletionService>();
+            if (service is null) return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
             var deleted = await service.ConfirmAsync(accountId, request.Code, token);
             return deleted ? Results.NoContent() : Results.BadRequest(new { message = "The confirmation code is invalid or the account cannot be deleted." });
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentSubject("student.account-deletion.confirm")));

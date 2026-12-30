@@ -48,7 +48,7 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
         catch (DbUpdateException exception) when (exception.InnerException is SqlException sqlException && sqlException.Number is 2601 or 2627)
         { await transaction.RollbackAsync(cancellationToken); return false; }
     }
-    public async Task<bool> ConfirmDeletionAsync(Guid accountId, DateTimeOffset deletedAt,
+    public async Task<bool> ConfirmDeletionAsync(Guid accountId, string expectedPhoneNumberE164, DateTimeOffset deletedAt,
         Func<CancellationToken, Task<bool>> verifyDeletionCode, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(verifyDeletionCode);
@@ -59,7 +59,7 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
             await dbContext.Entry(account).ReloadAsync(cancellationToken);
             if (dbContext.Entry(account).State == EntityState.Detached) { await transaction.RollbackAsync(cancellationToken); return false; }
         }
-        if (account is null || account.Status != StudentAccountStatus.Active) { await transaction.RollbackAsync(cancellationToken); return false; }
+        if (account is null || account.Status != StudentAccountStatus.Active || !string.Equals(account.PhoneNumberE164, expectedPhoneNumberE164, StringComparison.Ordinal)) { await transaction.RollbackAsync(cancellationToken); return false; }
         if (!await verifyDeletionCode(cancellationToken)) { await transaction.CommitAsync(cancellationToken); return false; }
         account.MarkDeleted(deletedAt);
         var sessions = await dbContext.StudentSessions.Where(x => x.StudentAccountId == accountId && x.RevokedAt == null).ToListAsync(cancellationToken);

@@ -42,6 +42,8 @@ public sealed class StudentAccount
     }
     public void Suspend()
     {
+        if (Status == StudentAccountStatus.Deleted)
+            throw new InvalidOperationException("Deleted student accounts cannot change lifecycle state.");
         if (Status == StudentAccountStatus.Suspended) return;
         Status = StudentAccountStatus.Suspended;
     }
