@@ -88,13 +88,16 @@ public sealed class StudentSessionService(
         if (consumed.RefreshRequestId != requestId ||
             consumed.RecoveryExpiresAt is not { } expiresAt || expiresAt <= now ||
             consumed.RecoveryCiphertext is null || consumed.RecoveryNonce is null ||
-            consumed.RecoveryTag is null || string.IsNullOrWhiteSpace(consumed.RecoveryKeyId)) return null;
+            consumed.RecoveryTag is null || string.IsNullOrWhiteSpace(consumed.RecoveryKeyId))
+            return await DenyRecoveryAsync(consumed, now, "recovery_expired_or_unavailable", cancellationToken);
 
         var session = await sessionRepository.GetByIdAsync(consumed.SessionId, cancellationToken);
         if (session is null || session.TokenFamilyId != consumed.TokenFamilyId ||
-            session.StudentAccountId != consumed.StudentAccountId || !session.IsUsable(now, InactivityLimit)) return null;
+            session.StudentAccountId != consumed.StudentAccountId || !session.IsUsable(now, InactivityLimit))
+            return await DenyRecoveryAsync(consumed, now, "session_unusable", cancellationToken);
         var account = await accountRepository.GetByIdAsync(consumed.StudentAccountId, cancellationToken);
-        if (account is null || account.Status != StudentAccountStatus.Active) return null;
+        if (account is null || account.Status != StudentAccountStatus.Active)
+            return await DenyRecoveryAsync(consumed, now, "account_inactive", cancellationToken);
 
         string token;
         try
@@ -112,10 +115,20 @@ public sealed class StudentSessionService(
 
         var recoveredHash = Convert.FromHexString(HashToken(token));
         var activeHash = Convert.FromHexString(session.RefreshTokenHash);
-        if (!CryptographicOperations.FixedTimeEquals(recoveredHash, activeHash)) return null;
+        if (!CryptographicOperations.FixedTimeEquals(recoveredHash, activeHash))
+            return await DenyRecoveryAsync(consumed, now, "replacement_token_mismatch", cancellationToken);
         await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.refresh_recovered",
             consumed.StudentAccountId, consumed.SessionId, "success", "student"), cancellationToken);
         return new RotatedStudentSession(session.Id, session.StudentAccountId, token, session.RefreshTokenExpiresAt);
+    }
+
+
+    private async Task<RotatedStudentSession?> DenyRecoveryAsync(
+        ConsumedStudentRefreshToken consumed, DateTimeOffset now, string outcome, CancellationToken cancellationToken)
+    {
+        await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "session.refresh_recovery_denied",
+            consumed.StudentAccountId, consumed.SessionId, outcome, "student"), cancellationToken);
+        return null;
     }
 
     private Task RevokeReplayAsync(ConsumedStudentRefreshToken consumed, DateTimeOffset now, CancellationToken cancellationToken) =>

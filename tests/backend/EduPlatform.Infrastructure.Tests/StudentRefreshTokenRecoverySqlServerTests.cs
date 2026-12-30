@@ -131,6 +131,9 @@ public sealed class StudentRefreshTokenRecoverySqlServerTests
                 Assert.Null(persisted.RevokedAt);
                 Assert.Equal(0, await verification.SecurityAuditEvents.CountAsync(
                     x => x.EventType == "session.refresh_reuse" && x.SessionId == session.Id));
+                Assert.Equal(1, await verification.SecurityAuditEvents.CountAsync(
+                    x => x.EventType == "session.refresh_recovery_denied" &&
+                         x.Outcome == "recovery_expired_or_unavailable" && x.SessionId == session.Id));
             }
 
             await using (var replayContext = new EduPlatformDbContext(options))
