@@ -1,4 +1,5 @@
 using EduPlatform.Domain.Commerce;
+using Xunit;
 
 namespace EduPlatform.Domain.Tests;
 
