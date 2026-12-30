@@ -2,7 +2,7 @@
 
 - Status: Partially implemented; not production-ready.
 - Implemented on the current feature branch: challenge-bound handle validation on confirmation; encrypted result entity/table and manual migration; AES-256-GCM protector with a dedicated key ring and active-key selection; transactional result insertion; five-minute expiry checks; periodic expired-row cleanup; retrieval-time validation of session/account status and session/token binding; application-level success/denial retrieval audit events.
-- Not implemented: anonymous retrieval HTTP route (intentionally withheld), distributed rate limiting, trusted-proxy enforcement, and complete SQL Server/API integration coverage. Retrieval success and denial audit events are implemented in the application service; route-level audit/throttling behavior remains gated with the route.
+- Not implemented: anonymous retrieval HTTP route (intentionally withheld) and complete SQL Server/API integration coverage for the full HTTP recovery flow. The SQL Server-backed distributed limiter, four-bucket atomic policy, endpoint-filter coverage for existing identity routes, and trusted-proxy IP/CIDR allowlisting are implemented and covered by tests. Production load testing, monitoring/alerting validation, and deployment-specific proxy-topology verification remain release gates. Retrieval success and denial audit events are implemented in the application service; route-level behavior remains gated with the route.
 - Related decision: [ADR-004](../architecture/ADR-004-admin-mfa-recovery.md).
 - Scope: recovery of the new refresh token and one-time recovery codes if the MFA-confirmation HTTP response is lost after its SQL transaction commits.
 
@@ -113,7 +113,7 @@ Concurrent result retrieval is read-only. Multiple valid retrievals during the w
 
 Record successful retrieval and rejected retrieval using generic event types. Never record the raw handle, its full hash, ciphertext, access/refresh tokens, TOTP values, or recovery codes. Unknown, expired, malformed, and wrong-challenge handles should produce indistinguishable client responses.
 
-The existing process-local IP limiter is not sufficient for this anonymous bearer-capability endpoint in a multi-instance deployment. Do not expose the endpoint until distributed throttling, trusted-proxy configuration, and monitoring/alerting are specified and tested.
+The API now uses a SQL Server-backed distributed limiter with atomic source-network, identifier, action, and global buckets. Forwarded client addresses are accepted only from configured trusted proxy IPs or CIDR networks, with a bounded forward limit. Do not expose this anonymous bearer-capability endpoint until API-level tests cover generic failures, no-store responses, route throttling, and secret-safe audit behavior, and production load testing plus monitoring/alerting validation are complete.
 
 ## Required tests before implementation can be called complete
 
@@ -132,4 +132,4 @@ The existing process-local IP limiter is not sufficient for this anonymous beare
 
 ## Implementation gate
 
-The branch contains the initial persistence and encryption implementation, but the complete recovery flow is not ready for deployment. The anonymous retrieval route must remain disabled until distributed rate limiting and trusted-proxy enforcement are implemented and tested. Complete SQL Server transaction/rollback/concurrency tests, endpoint no-store tests, audit coverage, and key-rotation support are still required. The repository uses explicit migration classes without an EF model snapshot.
+The branch contains persistence and encryption, SQL-backed distributed rate limiting, trusted-proxy IP/CIDR enforcement, and service-level retrieval auditing. The complete recovery flow is not ready for deployment. Keep the anonymous retrieval route disabled until end-to-end SQL Server/API tests cover success, repeated retrieval, expiry, generic failure equivalence, no-store headers, route throttling, and audit secrecy. Production load testing, monitoring/alerting validation, and deployment-specific proxy-topology verification are also required. The repository uses explicit migration classes without an EF model snapshot.
