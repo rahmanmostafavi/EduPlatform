@@ -98,6 +98,14 @@ public sealed class OtpChallenge
         }
     }
 
+    public void Invalidate()
+    {
+        if (Status is not OtpChallengeStatus.PendingDelivery and not OtpChallengeStatus.Active)
+            return;
+        Status = OtpChallengeStatus.Failed;
+        CryptographicOperations.ZeroMemory(CodeHash);
+    }
+
     public void Expire(DateTimeOffset now)
     {
         if (Status != OtpChallengeStatus.Active || now < ExpiresAt)

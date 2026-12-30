@@ -49,6 +49,20 @@ public sealed class OtpChallengeTests
     }
 
     [Fact]
+    public void InvalidationMakesPendingAndActiveChallengesUnusable()
+    {
+        var pending = CreateChallenge();
+        pending.Invalidate();
+        Assert.Equal(OtpChallengeStatus.Failed, pending.Status);
+
+        var active = CreateChallenge();
+        active.ActivateAfterSuccessfulDelivery(CreatedAt.AddSeconds(1));
+        active.Invalidate();
+        Assert.Equal(OtpChallengeStatus.Failed, active.Status);
+        Assert.All(active.CodeHash, value => Assert.Equal(0, value));
+    }
+
+    [Fact]
     public void ExpiredActiveChallengeCannotBeConsumedOrReactivated()
     {
         var challenge = CreateChallenge();

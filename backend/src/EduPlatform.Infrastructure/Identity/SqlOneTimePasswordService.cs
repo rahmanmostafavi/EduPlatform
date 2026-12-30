@@ -35,9 +35,12 @@ public sealed class SqlOneTimePasswordService(
             if (latest is not null && now < latest.NextRequestAllowedAt)
                 throw new OtpRequestThrottledException();
 
+            latest?.Invalidate();
             var digest = ComputeDigest(hmacKey, phoneNumberE164, purpose, code);
             challenge = OtpChallenge.CreatePendingDelivery(
                 phoneNumberE164, purpose, digest, now, now.Add(CodeLifetime), now.Add(RequestCooldown));
+            if (latest is not null)
+                dbContext.OtpChallenges.Update(latest);
             dbContext.OtpChallenges.Add(challenge);
             await dbContext.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
