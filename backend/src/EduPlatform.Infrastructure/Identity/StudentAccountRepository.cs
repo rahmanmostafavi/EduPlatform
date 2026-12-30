@@ -64,6 +64,10 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
         account.MarkDeleted(deletedAt);
         var sessions = await dbContext.StudentSessions.Where(x => x.StudentAccountId == accountId && x.RevokedAt == null).ToListAsync(cancellationToken);
         foreach (var session in sessions) session.Revoke(deletedAt);
+        var offlineLicenses = await dbContext.OfflineMediaLicenses
+            .Where(x => x.StudentAccountId == accountId && x.RevokedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var license in offlineLicenses) license.Revoke(deletedAt);
         dbContext.SecurityAuditEvents.Add(SecurityAuditEvent.Create(deletedAt, "student.account.deleted", accountId, null, "success", "student"));
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
