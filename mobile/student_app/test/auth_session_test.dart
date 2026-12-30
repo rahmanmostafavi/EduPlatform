@@ -160,6 +160,26 @@ void main() {
     expect(storage.values.containsKey('student.access_token'), isFalse);
   });
 
+  test('reuses the persisted refresh request ID after a lost response', () async {
+    await storage.write(key: 'student.refresh_token', value: 'refresh-token-1');
+    final requestIds = <String>[];
+    var attempts = 0;
+    final session = createSession(MockClient((request) async {
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      requestIds.add(body['refreshRequestId'] as String);
+      attempts++;
+      if (attempts == 1) throw Exception('response lost');
+      return _refreshResponse();
+    }));
+
+    expect(await session.refresh(), isNull);
+    expect(storage.values['student.refresh_request_id'], isNotNull);
+    expect(await session.refresh(), 'access-token-2');
+    expect(requestIds, hasLength(2));
+    expect(requestIds[0], requestIds[1]);
+    expect(storage.values.containsKey('student.refresh_request_id'), isFalse);
+  });
+
   test('logout clears local credentials even when server is unreachable', () async {
     await sessionSeed(storage);
     final session = createSession(MockClient((_) async {
