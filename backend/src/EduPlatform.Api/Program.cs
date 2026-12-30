@@ -14,6 +14,9 @@ using EduPlatform.Api.Network;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Environment.IsProduction())
+    ProductionReadinessGuard.Validate(builder.Configuration);
+
 var hasTrustedProxies = TrustedProxyConfiguration.Configure(
     new ForwardedHeadersOptions(), builder.Configuration);
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
