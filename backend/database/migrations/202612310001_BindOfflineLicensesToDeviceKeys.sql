@@ -1,13 +1,14 @@
--- Add proof-of-possession binding for Android Keystore public keys.
-ALTER TABLE [commerce].[OfflineMediaLicenses]
-    ADD [DevicePublicKey] VARCHAR(1024) NOT NULL
-        CONSTRAINT [DF_OfflineMediaLicenses_DevicePublicKey] DEFAULT (''),
-        [ProofNonceHash] VARCHAR(64) NOT NULL
-        CONSTRAINT [DF_OfflineMediaLicenses_ProofNonceHash] DEFAULT (REPLICATE('0', 64));
+-- Existing grants used client-supplied device identifiers and are not proof-bound.
+-- Keep them readable for audit but mark them revoked before enabling key-bound grants.
+UPDATE [commerce].[OfflineMediaLicenses]
+SET [RevokedAt] = COALESCE([RevokedAt], SYSUTCDATETIME())
+WHERE [RevokedAt] IS NULL;
 
 ALTER TABLE [commerce].[OfflineMediaLicenses]
-    ALTER COLUMN [DeviceId] VARCHAR(64) NOT NULL;
+    ADD [DevicePublicKey] VARCHAR(1024) NULL,
+        [ProofNonceHash] VARCHAR(64) NULL;
 
 CREATE UNIQUE INDEX [IX_OfflineMediaLicenses_ProofNonceHash]
-    ON [commerce].[OfflineMediaLicenses] ([ProofNonceHash]);
+    ON [commerce].[OfflineMediaLicenses] ([ProofNonceHash])
+    WHERE [ProofNonceHash] IS NOT NULL;
 GO
