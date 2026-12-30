@@ -13,12 +13,11 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddEduPlatformInfrastructure(
         this IServiceCollection services,
-        string sqlServerConnectionString)
+        string sqlServerConnectionString,
+        string? otpHmacKeyBase64 = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sqlServerConnectionString);
-
-        services.AddDbContext<EduPlatformDbContext>(options =>
-            options.UseSqlServer(sqlServerConnectionString));
+        services.AddDbContext<EduPlatformDbContext>(options => options.UseSqlServer(sqlServerConnectionString));
         services.AddSingleton<IIdentityRateLimitStore, IdentityRateLimitStore>();
         services.AddHostedService<IdentityRateLimitCounterCleanupWorker>();
         services.AddScoped<ICourseRepository, CourseRepository>();
@@ -54,11 +53,27 @@ public static class DependencyInjection
         services.AddScoped<IAdminAuthorizationRepository, AdminAuthorizationRepository>();
         services.AddScoped<AdminAuthorizationService>();
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<IOneTimePasswordService, InMemoryOneTimePasswordService>();
-        services.AddSingleton<ITeacherOneTimePasswordService>(provider =>
-            new TeacherOneTimePasswordService(new InMemoryOneTimePasswordService(
-                provider.GetRequiredService<IOneTimePasswordDelivery>(),
-                provider.GetRequiredService<TimeProvider>())));
+
+        if (!string.IsNullOrWhiteSpace(otpHmacKeyBase64))
+        {
+            byte[] otpHmacKey;
+            try { otpHmacKey = Convert.FromBase64String(otpHmacKeyBase64); }
+            catch (FormatException exception)
+            {
+                throw new InvalidOperationException("Identity:Otp:HmacKey must be valid base64.", exception);
+            }
+            if (otpHmacKey.Length < 32)
+                throw new InvalidOperationException("Identity:Otp:HmacKey must decode to at least 32 random bytes.");
+            services.AddSingleton(otpHmacKey);
+            services.AddScoped<IOneTimePasswordService, SqlOneTimePasswordService>();
+        }
+        else
+        {
+            // Development/test fallback only; ProductionReadinessGuard blocks production startup.
+            services.AddSingleton<IOneTimePasswordService, InMemoryOneTimePasswordService>();
+        }
+
+        services.AddScoped<ITeacherOneTimePasswordService, TeacherOneTimePasswordService>();
         services.AddSingleton<IAdminPasswordHasher, AdminPasswordHasher>();
         services.AddSingleton<IAdminTotpService, AdminTotpService>();
         services.AddSingleton<IAdminRecoveryCodeGenerator, AdminRecoveryCodeGenerator>();
@@ -76,7 +91,6 @@ public static class DependencyInjection
         services.AddScoped<SuspendAdminAccountService>();
         services.AddScoped<AdminSignInService>();
         services.AddScoped<AdminMfaReplacementService>();
-
         return services;
     }
 }
