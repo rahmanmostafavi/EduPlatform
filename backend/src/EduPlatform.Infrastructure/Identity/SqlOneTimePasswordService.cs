@@ -25,12 +25,13 @@ public sealed class SqlOneTimePasswordService(EduPlatformDbContext dbContext, IO
             var latest = await GetLatestLockedAsync(phoneNumberE164, purpose, cancellationToken);
             if (latest is not null && now < latest.NextRequestAllowedAt) throw new OtpRequestThrottledException();
             latest?.Invalidate();
+            if (latest is not null) MarkCodeHashModified(latest);
             challenge = OtpChallenge.CreatePendingDelivery(phoneNumberE164, purpose, ComputeDigest(hmacKey, phoneNumberE164, purpose, code), now, now.Add(CodeLifetime), now.Add(RequestCooldown));
             if (latest is not null) dbContext.OtpChallenges.Update(latest);
             dbContext.OtpChallenges.Add(challenge); await dbContext.SaveChangesAsync(cancellationToken); await transaction.CommitAsync(cancellationToken);
         }
         try { await delivery.SendAsync(phoneNumberE164, code, cancellationToken); }
-        catch { challenge.MarkDeliveryFailed(); await dbContext.SaveChangesAsync(CancellationToken.None); throw; }
+        catch { challenge.MarkDeliveryFailed(); MarkCodeHashModified(challenge); await dbContext.SaveChangesAsync(CancellationToken.None); throw; }
         challenge.ActivateAfterSuccessfulDelivery(timeProvider.GetUtcNow()); await dbContext.SaveChangesAsync(CancellationToken.None);
     }
     public Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, CancellationToken cancellationToken) => VerifyCodeAsync(phoneNumberE164, code, DefaultPurpose, cancellationToken);
@@ -43,10 +44,10 @@ public sealed class SqlOneTimePasswordService(EduPlatformDbContext dbContext, IO
         var challenge = await GetLatestActiveLockedAsync(phoneNumberE164, purpose, cancellationToken);
         if (challenge is null) { if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
         var now = timeProvider.GetUtcNow();
-        if (now >= challenge.ExpiresAt) { challenge.Expire(now); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
+        if (now >= challenge.ExpiresAt) { challenge.Expire(now); MarkCodeHashModified(challenge); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
         if (!challenge.Matches(ComputeDigest(hmacKey, phoneNumberE164, purpose, code)))
-        { challenge.RegisterFailedAttempt(); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
-        challenge.Consume(now); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return true;
+        { challenge.RegisterFailedAttempt(); MarkCodeHashModified(challenge); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
+        challenge.Consume(now); MarkCodeHashModified(challenge); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return true;
     }
     public async Task<bool> VerifyCodesAsync(string firstPhoneNumberE164, string firstCode, string secondPhoneNumberE164, string secondCode, string purpose, CancellationToken cancellationToken)
     {
@@ -60,13 +61,16 @@ public sealed class SqlOneTimePasswordService(EduPlatformDbContext dbContext, IO
         if (first is null || second is null) { if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
         var now = timeProvider.GetUtcNow();
         if (now >= first.ExpiresAt || now >= second.ExpiresAt)
-        { if (now >= first.ExpiresAt) first.Expire(now); if (now >= second.ExpiresAt) second.Expire(now); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
+        { if (now >= first.ExpiresAt) { first.Expire(now); MarkCodeHashModified(first); } if (now >= second.ExpiresAt) { second.Expire(now); MarkCodeHashModified(second); } await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false; }
         var firstMatches = first.Matches(ComputeDigest(hmacKey, firstPhoneNumberE164, purpose, firstCode));
         var secondMatches = second.Matches(ComputeDigest(hmacKey, secondPhoneNumberE164, purpose, secondCode));
-        if (firstMatches && secondMatches) { first.Consume(now); second.Consume(now); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return true; }
-        if (!firstMatches) first.RegisterFailedAttempt(); if (!secondMatches) second.RegisterFailedAttempt();
+        if (firstMatches && secondMatches) { first.Consume(now); second.Consume(now); MarkCodeHashModified(first); MarkCodeHashModified(second); await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return true; }
+        if (!firstMatches) { first.RegisterFailedAttempt(); MarkCodeHashModified(first); } if (!secondMatches) { second.RegisterFailedAttempt(); MarkCodeHashModified(second); }
         await dbContext.SaveChangesAsync(cancellationToken); if (ownedTransaction is not null) await ownedTransaction.CommitAsync(cancellationToken); return false;
     }
+    private void MarkCodeHashModified(OtpChallenge challenge) =>
+        dbContext.Entry(challenge).Property(value => value.CodeHash).IsModified = true;
+
     private Task<OtpChallenge?> GetLatestLockedAsync(string phone, string purpose, CancellationToken token) => dbContext.OtpChallenges.FromSqlInterpolated($@"SELECT TOP(1) * FROM [identity].[OtpChallenges] WITH (UPDLOCK, HOLDLOCK, INDEX([IX_OtpChallenges_PhoneNumberE164_Purpose_CreatedAt])) WHERE [PhoneNumberE164] = {phone} AND [Purpose] = {purpose} ORDER BY [CreatedAt] DESC").AsTracking().FirstOrDefaultAsync(token);
     private Task<OtpChallenge?> GetLatestActiveLockedAsync(string phone, string purpose, CancellationToken token) => dbContext.OtpChallenges.FromSqlInterpolated($@"SELECT TOP(1) * FROM [identity].[OtpChallenges] WITH (UPDLOCK, HOLDLOCK, INDEX([IX_OtpChallenges_PhoneNumberE164_Purpose_CreatedAt])) WHERE [PhoneNumberE164] = {phone} AND [Purpose] = {purpose} AND [Status] = {(int)OtpChallengeStatus.Active} ORDER BY [CreatedAt] DESC").AsTracking().FirstOrDefaultAsync(token);
     private static byte[] ComputeDigest(byte[] key, string phone, string purpose, string code) => HMACSHA256.HashData(key, Encoding.UTF8.GetBytes($"edup:otp:v1\n{phone}\n{purpose}\n{code}"));
