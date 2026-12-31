@@ -54,10 +54,10 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
                 x.NextInquiryAt!=null && x.NextInquiryAt<=now)
             .OrderBy(x=>x.NextInquiryAt).ThenBy(x=>x.CreatedAt).Take(batchSize)
             .Select(x=>new PaymentAttemptInquiryContext(x.Id,x.CoursePurchaseId,x.ProviderCode,x.IdempotencyKey,
-                x.ProviderPaymentReference,x.InquiryCount,x.NextInquiryAt,x.Status))
+                x.ProviderPaymentReference,x.CreatedAt,x.InquiryCount,x.NextInquiryAt,x.Status))
             .ToListAsync(ct);
     }
-    public async Task RecordInquiryAsync(Guid attemptId,string outcome,DateTimeOffset checkedAt,DateTimeOffset nextInquiryAt,string? errorCode,CancellationToken ct)
+    public async Task RecordInquiryAsync(Guid attemptId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode,CancellationToken ct)
     {
         var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,ct)
             ?? throw new KeyNotFoundException("Payment attempt not found.");
