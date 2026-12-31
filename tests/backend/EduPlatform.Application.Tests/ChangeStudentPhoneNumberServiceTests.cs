@@ -30,6 +30,23 @@ public sealed class ChangeStudentPhoneNumberServiceTests
     }
 
     [Fact]
+    public async Task RequestInvalidatesBothPhoneChallengesWhenSecondDeliveryFails()
+    {
+        var account = ActiveAccount();
+        var repository = new FakeAccountRepository(account);
+        var otp = new PurposeBoundOtp { RequestFailureAt = 2 };
+        var service = new ChangeStudentPhoneNumberService(repository, otp, new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RequestAsync(account.Id, NewPhone, CancellationToken.None));
+
+        Assert.Equal(new[] { CurrentPhone, NewPhone }, otp.RequestedPhones);
+        Assert.Equal(new[] { CurrentPhone, NewPhone }, otp.InvalidatedPhones);
+        Assert.Equal(CurrentPhone, account.PhoneNumberE164);
+        Assert.Equal(0, repository.ChangeCalls);
+    }
+
+    [Fact]
     public async Task RequestRejectsPhoneAlreadyOwnedByAnotherAccount()
     {
         var account = ActiveAccount();
@@ -182,6 +199,8 @@ public sealed class ChangeStudentPhoneNumberServiceTests
     {
         public List<string> RequestedPhones { get; } = [];
         public List<string> RequestPurposes { get; } = [];
+        public List<string> InvalidatedPhones { get; } = [];
+        public int RequestFailureAt { get; init; }
         public bool PairVerificationResult { get; init; }
         public (string FirstPhone, string FirstCode, string SecondPhone, string SecondCode, string Purpose)? Pair { get; private set; }
 
@@ -192,11 +211,19 @@ public sealed class ChangeStudentPhoneNumberServiceTests
         {
             RequestedPhones.Add(phoneNumberE164);
             RequestPurposes.Add(purpose);
+            if (RequestFailureAt == RequestedPhones.Count)
+                throw new InvalidOperationException("Simulated OTP delivery failure.");
             return Task.CompletedTask;
         }
 
         public Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, string purpose, CancellationToken cancellationToken) =>
             Task.FromResult(false);
+
+        public Task<bool> InvalidateCodeAsync(string phoneNumberE164, string purpose, CancellationToken cancellationToken)
+        {
+            InvalidatedPhones.Add(phoneNumberE164);
+            return Task.FromResult(true);
+        }
 
         public Task<bool> VerifyCodesAsync(
             string firstPhoneNumberE164, string firstCode,
