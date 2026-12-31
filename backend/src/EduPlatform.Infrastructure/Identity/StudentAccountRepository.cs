@@ -23,6 +23,51 @@ public sealed class StudentAccountRepository(EduPlatformDbContext dbContext) : I
         dbContext.Entry(account).State = EntityState.Modified;
         await dbContext.SaveChangesAsync(cancellationToken);
     }
+    public async Task<bool> VerifyPendingAccountAndConsumeOtpAsync(
+        string phoneNumberE164,
+        DateTimeOffset verifiedAt,
+        Func<CancellationToken, Task<bool>> verifyOtp,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(verifyOtp);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+
+        var account = await dbContext.StudentAccounts.SingleOrDefaultAsync(
+            x => x.PhoneNumberE164 == phoneNumberE164, cancellationToken);
+        if (account is not null)
+        {
+            await dbContext.Entry(account).ReloadAsync(cancellationToken);
+            if (dbContext.Entry(account).State == EntityState.Detached)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return false;
+            }
+        }
+
+        if (account is null || account.Status != StudentAccountStatus.PendingVerification)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        // A failed OTP attempt is intentionally committed so its attempt counter
+        // cannot be rolled back by the account-activation transaction.
+        if (!await verifyOtp(cancellationToken))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return false;
+        }
+
+        account.VerifyPhone();
+        dbContext.SecurityAuditEvents.Add(SecurityAuditEvent.Create(
+            verifiedAt, "student.phone.verified", account.Id, null, "success", "student"));
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId, string expectedCurrentPhoneNumberE164,
         string newPhoneNumberE164, DateTimeOffset changedAt, Func<CancellationToken, Task<bool>> verifyOwnershipCodes,
         CancellationToken cancellationToken)
