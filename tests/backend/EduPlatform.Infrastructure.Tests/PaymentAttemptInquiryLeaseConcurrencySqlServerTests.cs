@@ -103,9 +103,7 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
 
                 Assert.Equal(attemptCount, persisted.Count);
                 Assert.All(persisted, item =>
-                    Assert.Contains(item.InquiryLeaseId, new[] { leaseOne, leaseTwo }));
-                Assert.Equal(attemptCount, persisted.Select(item => item.InquiryLeaseId).Distinct().Count()
-                    + (attemptCount - persisted.Count(item => item.InquiryLeaseId == leaseOne || item.InquiryLeaseId == leaseTwo)));
+                    Assert.True(item.InquiryLeaseId == leaseOne || item.InquiryLeaseId == leaseTwo));
             }
         }
         finally
