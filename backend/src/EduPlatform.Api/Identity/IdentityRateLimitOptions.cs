@@ -16,7 +16,6 @@ public sealed class IdentityRateLimitOptions
     public int GlobalPermitLimit { get; set; } = 300;
 
     // Additional quotas apply only to endpoints that can initiate SMS delivery.
-    public int OtpPhoneMinutePermitLimit { get; set; } = 1;
     public int OtpPhoneHourPermitLimit { get; set; } = 5;
     public int OtpPhoneDayPermitLimit { get; set; } = 10;
     // Counts issuance operations. Phone-change requests can deliver two SMS,
@@ -32,7 +31,6 @@ public sealed class IdentityRateLimitOptions
         IsValidLimit(ActionPermitLimit) &&
         IsValidWindow(GlobalWindowSeconds) &&
         IsValidLimit(GlobalPermitLimit) &&
-        IsValidLimit(OtpPhoneMinutePermitLimit) &&
         IsValidLimit(OtpPhoneHourPermitLimit) &&
         IsValidLimit(OtpPhoneDayPermitLimit) &&
         IsValidLimit(OtpGlobalDayRequestLimit);
