@@ -30,6 +30,7 @@ final _accessFuture =
 
 Map<String, dynamic> _signInResponse() => {
       'sessionId': _sessionId,
+      'studentAccountId': '11111111-2222-3333-4444-555555555555',
       'refreshToken': 'refresh-token-1',
       'refreshTokenExpiresAt': _future,
       'accessToken': 'access-token-1',
