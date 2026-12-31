@@ -24,6 +24,7 @@ public sealed class OfflineMediaLicenseConfiguration : IEntityTypeConfiguration<
         entity.HasIndex(x => x.LicenseTokenHash).IsUnique();
         entity.HasIndex(x => x.ProofNonceHash).IsUnique().HasFilter("[ProofNonceHash] IS NOT NULL");
         entity.HasIndex(x => new { x.StudentAccountId, x.DeviceId, x.RevokedAt });
+        entity.HasIndex(x => new { x.StudentAccountId, x.RevokedAt, x.ExpiresAt });
         entity.HasIndex(x => new { x.CourseEntitlementId, x.DeviceId });
         entity.HasOne<CourseEntitlement>().WithMany().HasForeignKey(x => x.CourseEntitlementId).OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<StudentAccount>().WithMany().HasForeignKey(x => x.StudentAccountId).OnDelete(DeleteBehavior.Restrict);
