@@ -116,6 +116,7 @@ class StudentOfflineLicenseService {
         keyProvider: AndroidKeystoreDeviceKeyProvider(),
       ),
       studentAccountId: activeSession.studentAccountId,
+      licenseStorage: AndroidSecureOfflineMediaLicenseStorage(),
       apiBaseUri: apiBaseUri ??
           Uri.parse(const String.fromEnvironment(
             'EDUPLATFORM_API_URL',
@@ -152,6 +153,13 @@ class StudentOfflineLicenseService {
       return null;
     }
   }
+
+  Future<OfflineMediaLicenseGrant?> loadValidGrantForCurrentDevice(String entitlementId, {DateTime? now}) async =>
+      loadValidOfflineGrant(
+        entitlementId: entitlementId,
+        expectedDeviceId: await _proofFactory.deviceFingerprint(),
+        now: now,
+      );
 
   Future<OfflineMediaLicenseGrant> issueOrRenew(String entitlementId) async {
     final accountId = await _studentAccountId();
