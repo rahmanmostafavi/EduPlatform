@@ -105,6 +105,7 @@ class StudentAuthSession {
     await _withStorageLock(() async {
       if (generation != _credentialGeneration) return;
       await _storage.write(key: _sessionIdKey, value: sessionId);
+        await _storage.write(key: _studentAccountIdKey, value: studentAccountId.toLowerCase());
       await _storage.write(key: _studentAccountIdKey, value: studentAccountId.toLowerCase());
       await _storage.write(key: _refreshTokenKey, value: refreshToken);
       await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiresAt!);
@@ -173,12 +174,15 @@ class StudentAuthSession {
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       final sessionId = data['sessionId'] as String?;
+      final studentAccountId = data['studentAccountId'] as String?;
       final rotated = data['refreshToken'] as String?;
       final access = data['accessToken'] as String?;
       final refreshExpiry = data['refreshTokenExpiresAt'] as String?;
       final accessExpiry = data['accessTokenExpiresAt'] as String?;
       if (sessionId == null ||
           sessionId.isEmpty ||
+          studentAccountId == null ||
+          !_guidPattern.hasMatch(studentAccountId) ||
           rotated == null ||
           rotated.isEmpty ||
           access == null ||
