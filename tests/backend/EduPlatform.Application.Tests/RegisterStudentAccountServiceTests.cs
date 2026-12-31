@@ -115,6 +115,22 @@ public sealed class RegisterStudentAccountServiceTests
             return Task.CompletedTask;
         }
 
+        public async Task<bool> VerifyPendingAccountAndConsumeOtpAsync(
+            string phoneNumberE164,
+            DateTimeOffset verifiedAt,
+            Func<CancellationToken, Task<bool>> verifyOtp,
+            CancellationToken cancellationToken)
+        {
+            var account = Accounts.SingleOrDefault(x => x.PhoneNumberE164 == phoneNumberE164);
+            if (account is null || account.Status != StudentAccountStatus.PendingVerification ||
+                !await verifyOtp(cancellationToken))
+                return false;
+
+            account.VerifyPhone();
+            UpdateCalls++;
+            return true;
+        }
+
         public async Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId,
             string expectedCurrentPhoneNumberE164, string newPhoneNumberE164, DateTimeOffset changedAt,
             Func<CancellationToken, Task<bool>> verifyOwnershipCodes, CancellationToken cancellationToken)
