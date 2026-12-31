@@ -29,6 +29,8 @@ public sealed class StudentSessionService(
         return new CreatedStudentSession(session.Id, studentAccountId, rawToken, session.RefreshTokenExpiresAt);
     }
 
+    /// <summary>Creates a student session only when OTP verification and persistence can commit atomically.</summary>
+    /// <remarks>The persistence transaction checks the device cap before consuming the purpose-bound OTP.</remarks>
     public async Task<CreatedStudentSession?> CreateAfterOtpVerificationAsync(
         Guid studentAccountId,
         string expectedPhoneNumberE164,
