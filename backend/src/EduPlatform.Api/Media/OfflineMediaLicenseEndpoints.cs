@@ -14,8 +14,13 @@ public static class OfflineMediaLicenseEndpoints
             .RequireAuthorization(policy => policy.RequireClaim("account_type", "student"));
 
         group.MapPost("/", async Task<IResult> (IssueOfflineLicenseRequest request,
-            HttpContext context, IssueOfflineMediaLicenseService service, CancellationToken cancellationToken) =>
+            HttpContext context, IServiceProvider services, CancellationToken cancellationToken) =>
         {
+            var service = services.GetService<IssueOfflineMediaLicenseService>();
+            if (service is null)
+                return Results.Problem(title: "Offline media licensing is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+
             var subject = context.User.FindFirstValue("sub") ?? context.User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (!Guid.TryParse(subject, out var studentId) || studentId == Guid.Empty) return Results.Unauthorized();
 
