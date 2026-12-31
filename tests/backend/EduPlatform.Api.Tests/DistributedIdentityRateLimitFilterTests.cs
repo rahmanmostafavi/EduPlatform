@@ -80,15 +80,13 @@ public sealed class DistributedIdentityRateLimitFilterTests
         await filter.InvokeAsync(context, _ => ValueTask.FromResult<object?>(Results.Ok()));
 
         Assert.Equal(8, store.Buckets.Length);
-        Assert.Equal("otp.phone.minute.v1", store.Buckets[4].PolicyId);
-        Assert.Equal(60, store.Buckets[4].WindowSeconds);
-        Assert.Equal(1, store.Buckets[4].PermitLimit);
-        Assert.Equal("otp.phone.hour.v1", store.Buckets[5].PolicyId);
-        Assert.Equal(3600, store.Buckets[5].WindowSeconds);
-        Assert.Equal(5, store.Buckets[5].PermitLimit);
-        Assert.Equal("otp.phone.day.v1", store.Buckets[6].PolicyId);
-        Assert.Equal(86400, store.Buckets[6].WindowSeconds);
-        Assert.Equal(10, store.Buckets[6].PermitLimit);
+        Assert.Equal("otp.phone.hour.v1", store.Buckets[4].PolicyId);
+        Assert.Equal(3600, store.Buckets[4].WindowSeconds);
+        Assert.Equal(5, store.Buckets[4].PermitLimit);
+        Assert.Equal("otp.phone.day.v1", store.Buckets[5].PolicyId);
+        Assert.Equal(86400, store.Buckets[5].WindowSeconds);
+        Assert.Equal(10, store.Buckets[5].PermitLimit);
+        Assert.Equal("otp.account.day.v1", store.Buckets[6].PolicyId);
         Assert.Equal("otp.global.day.v1", store.Buckets[7].PolicyId);
         Assert.Equal(500, store.Buckets[7].PermitLimit);
     }
@@ -114,7 +112,7 @@ public sealed class DistributedIdentityRateLimitFilterTests
         Assert.Equal(studentId.ToString("N"), store.Buckets[1].PartitionKey);
         Assert.Equal("+989123456780", store.Buckets[4].PartitionKey);
         Assert.Equal("+989123456780", store.Buckets[5].PartitionKey);
-        Assert.Equal("+989123456780", store.Buckets[6].PartitionKey);
+        Assert.Equal(studentId.ToString("N"), store.Buckets[6].PartitionKey);
     }
 
     [Fact]
