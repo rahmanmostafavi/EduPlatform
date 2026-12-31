@@ -14,7 +14,8 @@ public sealed class PaymentAttemptReconciliationWorker(
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan MaximumRetryAge = TimeSpan.FromDays(7);
     private static readonly TimeSpan InquiryLeaseDuration = TimeSpan.FromMinutes(10);
-    private const int BatchSize = 50;
+    private static readonly TimeSpan ProviderInquiryTimeout = TimeSpan.FromMinutes(2);
+    private const int BatchSize = 4;
     private const int MaximumProviderInquiries = 12;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -52,8 +53,10 @@ public sealed class PaymentAttemptReconciliationWorker(
                     await RecordRetryOrReviewAsync(repository,attempt,leaseId,checkedAt,"Unsupported","InquiryNotSupported",ct);
                     continue;
                 }
+                using var inquiryTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                inquiryTimeout.CancelAfter(ProviderInquiryTimeout);
                 var result=await inquiry.InquiryAsync(new PaymentInquiryRequest(attempt.AttemptId,attempt.PurchaseId,
-                    attempt.ProviderCode,attempt.IdempotencyKey,attempt.ProviderPaymentReference),ct);
+                    attempt.ProviderCode,attempt.IdempotencyKey,attempt.ProviderPaymentReference),inquiryTimeout.Token);
                 result.Validate();
                 if(result.Outcome==PaymentInquiryOutcome.Paid)
                 {
