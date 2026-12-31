@@ -40,7 +40,7 @@ public sealed class IdentityRateLimitStore(IConfiguration configuration) : IIden
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(buckets);
-        if (buckets.Count is < 1 or > 4)
+        if (buckets.Count is < 1 or > 8)
             throw new ArgumentOutOfRangeException(nameof(buckets), "Between one and four rate-limit buckets are required.");
 
         var connectionString = configuration.GetConnectionString("EduPlatform");
