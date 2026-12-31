@@ -33,6 +33,8 @@ This index is the entry point for the documentation currently maintained in this
 
 ## Security and operations
 
+- [Student phone change and privacy-preserving account recovery](security/student-phone-change-and-account-recovery-contract.md) — approved policy; in-app notification/cancellation and exceptional recovery workflow remain to be implemented.
+
 - [Administrator bootstrap and first-time setup](operations/admin-bootstrap.md)
 - [Administrator permission authorization](security/admin-permission-authorization.md)
 - [Administrator session refresh client contract](security/admin-session-refresh-client-contract.md)
