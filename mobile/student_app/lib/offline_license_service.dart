@@ -41,13 +41,12 @@ class OfflineMediaLicenseGrant {
     final deviceId = deviceIdValue;
     final issuedAt = DateTime.tryParse(issuedAtValue);
     final expiresAt = DateTime.tryParse(expiresAtValue);
-    final validLicenseId = licenseId != null &&
+    final validLicenseId =
         RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
             .hasMatch(licenseId);
     final validDeviceId =
-        deviceId != null && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(deviceId);
+        RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(deviceId);
     if (!validLicenseId ||
-        licenseToken == null ||
         licenseToken.isEmpty ||
         !validDeviceId ||
         issuedAt == null ||
