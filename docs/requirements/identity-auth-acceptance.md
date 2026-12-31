@@ -67,3 +67,12 @@ Status: engineering decomposition of the approved AUTH-000001 and DEV-000001 bas
 - **AUTH-AC-027**: Verification of a pending student account must consume the purpose-bound signup OTP, activate the account, and append the security audit event in one SQL transaction.
 - **AUTH-AC-028**: If account activation or audit persistence fails, OTP consumption and activation must roll back together. Invalid OTP attempts must still commit their attempt counters while leaving the account pending.
 - **AUTH-AC-029**: Concurrent verification attempts may activate an account only once; an already-active, deleted, or missing account cannot consume an OTP through the verification endpoint.
+
+## OTP abuse and SMS cost controls
+- **AUTH-AC-030**: Every endpoint that can initiate student or teacher OTP delivery must apply the shared SQL-backed network, identifier, action, and global rate limits before executing the delivery workflow.
+- **AUTH-AC-031**: OTP issuance must enforce a 60-second per-phone cooldown, no more than 5 issuance attempts per destination phone per rolling fixed hour window, and no more than 10 per destination phone per UTC day. The existing OTP challenge cooldown remains the minute-level enforcement.
+- **AUTH-AC-032**: OTP issuance must enforce a per-account UTC-day quota of 10 operations, including phone-change requests, so changing destination numbers cannot bypass the account-level limit.
+- **AUTH-AC-033**: A configurable global UTC-day ceiling of 500 OTP issuance operations must be enforced across all API instances. Because a phone-change operation can send two messages, the ceiling bounds the maximum daily OTP SMS volume to 1,000 messages.
+- **AUTH-AC-034**: All quota dimensions for one request must be consumed atomically in SQL Server. Rejection in any bucket must roll back increments in every other bucket; counters must be shared across API instances and partition keys must be stored only as HMAC digests.
+- **AUTH-AC-035**: Missing/invalid rate-limit configuration, missing source address, or rate-limit database failure must fail closed with no OTP delivery. Exceeded quotas return HTTP 429; provider outages and quota-store outages must not silently fall back to unthrottled delivery.
+- **AUTH-AC-036**: Quota windows and defaults must be deployment-configurable within validated bounds, observable through aggregate metrics without logging phone numbers, OTP values, raw partition keys, or other personal identifiers.
