@@ -111,6 +111,11 @@ public sealed class StudentAccessTokenSessionValidationTests
             StudentSession session, SecurityAuditEvent auditEvent, int maximumActiveSessions,
             DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
             Task.FromResult(false);
+        public Task<bool> VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
+            StudentSession session, SecurityAuditEvent auditEvent, string expectedPhoneNumberE164,
+            int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit,
+            Func<CancellationToken, Task<bool>> verifyOtp, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
         public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
             Task.FromResult<StudentSession?>(null);
         public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
