@@ -64,6 +64,13 @@ public sealed class OtpChallenge
             createdAt, expiresAt, nextRequestAllowedAt);
     }
 
+    private void EraseCodeHash()
+    {
+        CryptographicOperations.ZeroMemory(CodeHash);
+        // Replace the array reference so EF Core detects the mutation and persists the erased digest.
+        CodeHash = new byte[32];
+    }
+
     public void ActivateAfterSuccessfulDelivery(DateTimeOffset now)
     {
         if (Status != OtpChallengeStatus.PendingDelivery || now >= ExpiresAt)
@@ -76,7 +83,7 @@ public sealed class OtpChallenge
         if (Status != OtpChallengeStatus.PendingDelivery)
             throw new InvalidOperationException("Only a pending OTP challenge can fail delivery.");
         Status = OtpChallengeStatus.Failed;
-        CryptographicOperations.ZeroMemory(CodeHash);
+        EraseCodeHash();
     }
 
     public bool Matches(byte[] candidateHash)
