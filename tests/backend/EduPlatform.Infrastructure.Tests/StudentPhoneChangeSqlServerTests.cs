@@ -345,6 +345,77 @@ public sealed class StudentPhoneChangeSqlServerTests
     }
 
     [Fact]
+    public async Task InvalidPhoneVerificationCodeCommitsAttemptWithoutActivatingAccount()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformPhoneVerificationInvalid_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString)
+            .Options;
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var account = StudentAccount.Create("+989123456789", now.AddDays(-1));
+            var delivery = new CapturingOtpDelivery();
+            var hmacKey = Enumerable.Range(1, 32).Select(value => (byte)value).ToArray();
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.StudentAccounts.Add(account);
+                await setup.SaveChangesAsync();
+                var otp = new SqlOneTimePasswordService(setup, delivery, TimeProvider.System, hmacKey);
+                await otp.RequestCodeAsync(account.PhoneNumberE164, CancellationToken.None);
+            }
+
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentAccountRepository(context);
+                var otp = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, hmacKey);
+                Assert.False(await repository.VerifyPendingAccountAndConsumeOtpAsync(
+                    account.PhoneNumberE164,
+                    now,
+                    token => otp.VerifyCodeAsync(account.PhoneNumberE164,
+                        DifferentCode(delivery.Codes[account.PhoneNumberE164]), token),
+                    CancellationToken.None));
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persisted = await verification.StudentAccounts.AsNoTracking()
+                    .SingleAsync(x => x.Id == account.Id);
+                var challenge = await verification.OtpChallenges.AsNoTracking().SingleAsync();
+                Assert.Equal(StudentAccountStatus.PendingVerification, persisted.Status);
+                Assert.Equal(OtpChallengeStatus.Active, challenge.Status);
+                Assert.Equal(1, challenge.Attempts);
+                Assert.Equal(0, await verification.SecurityAuditEvents.AsNoTracking()
+                    .CountAsync(x => x.EventType == "student.phone.verified"));
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
     public async Task PhoneVerificationRollsBackOtpConsumptionAndActivationWhenAuditPersistenceFails()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
