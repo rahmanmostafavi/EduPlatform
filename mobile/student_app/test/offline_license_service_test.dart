@@ -154,6 +154,28 @@ void main() {
         }),
         throwsFormatException,
       );
+
+      expect(
+        () => OfflineMediaLicenseGrant.fromJson({
+          'licenseId': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+          'licenseToken': 'token',
+          'deviceId': 'not-a-fingerprint',
+          'issuedAt': issued.toIso8601String(),
+          'expiresAt': expires.toIso8601String(),
+        }),
+        throwsFormatException,
+      );
+
+      expect(
+        () => OfflineMediaLicenseGrant.fromJson({
+          'licenseId': 123,
+          'licenseToken': 'token',
+          'deviceId': 'AABBCCDD00000000000000000000000000000000000000000000000000000000',
+          'issuedAt': issued.toIso8601String(),
+          'expiresAt': expires.toIso8601String(),
+        }),
+        throwsFormatException,
+      );
     });
   });
 }
