@@ -18,7 +18,10 @@ public sealed class TeacherSessionRepository(EduPlatformDbContext dbContext) : I
     {
         if (maximumActiveSessions <= 0) throw new ArgumentOutOfRangeException(nameof(maximumActiveSessions));
 
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await using var transaction = dbContext.Database.CurrentTransaction is null
+            ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
+
         var activeCount = await dbContext.TeacherSessions
             .Where(x => x.TeacherAccountId == session.TeacherAccountId && x.RevokedAt == null)
             .Where(x => x.RefreshTokenExpiresAt > now && x.LastActivityAt + inactivityLimit > now)
@@ -26,13 +29,13 @@ public sealed class TeacherSessionRepository(EduPlatformDbContext dbContext) : I
 
         if (activeCount >= maximumActiveSessions)
         {
-            await transaction.RollbackAsync(cancellationToken);
+            if (transaction is not null) await transaction.RollbackAsync(cancellationToken);
             return false;
         }
 
         dbContext.TeacherSessions.Add(session);
         await dbContext.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return true;
     }
 
@@ -63,7 +66,6 @@ public sealed class TeacherSessionRepository(EduPlatformDbContext dbContext) : I
         catch (DbUpdateException exception) when (
             exception.InnerException is SqlException sqlException && sqlException.Number is 2601 or 2627)
         {
-            // A concurrent request already consumed this refresh-token hash.
             DetachFailedRotation(session, consumedToken);
             return false;
         }
