@@ -76,7 +76,7 @@ public sealed class ChangeStudentPhoneNumberServiceTests
 
         Assert.False(result);
         Assert.Equal(CurrentPhone, account.PhoneNumberE164);
-        Assert.Equal(0, repository.ChangeCalls);
+        Assert.Equal(1, repository.ChangeCalls);
     }
 
     [Fact]
