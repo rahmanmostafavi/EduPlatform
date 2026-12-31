@@ -62,6 +62,19 @@ public sealed class StudentSessionCreationSqlServerTests
                 await setup.SaveChangesAsync();
             }
 
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentSessionRepository(context);
+                var otp = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, hmacKey);
+                var invalidSession = StudentSession.Create(invalidAccount.Id, new string('f', 64), now, now.AddDays(30));
+                var invalidAudit = SecurityAuditEvent.Create(now, "session.created", invalidAccount.Id,
+                    invalidSession.Id, "success", "student");
+                Assert.False(await repository.VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
+                    invalidSession, invalidAudit, invalidPhone, 2, now, TimeSpan.FromDays(30),
+                    token => otp.VerifyCodeAsync(invalidPhone, DifferentCode(delivery.Codes[invalidPhone]), token),
+                    CancellationToken.None));
+            }
+
             var failingOptions = new DbContextOptionsBuilder<EduPlatformDbContext>()
                 .UseSqlServer(databaseBuilder.ConnectionString)
                 .AddInterceptors(new RejectAuditSaveInterceptor())
@@ -211,17 +224,20 @@ public sealed class StudentSessionCreationSqlServerTests
             const string limitedPhone = "+989123456781";
             const string successPhone = "+989123456782";
             const string rollbackPhone = "+989123456783";
+            const string invalidPhone = "+989123456784";
             var limitedAccount = StudentAccount.Create(limitedPhone, now.AddDays(-1));
             var successAccount = StudentAccount.Create(successPhone, now.AddDays(-1));
             var rollbackAccount = StudentAccount.Create(rollbackPhone, now.AddDays(-1));
+            var invalidAccount = StudentAccount.Create(invalidPhone, now.AddDays(-1));
             limitedAccount.VerifyPhone();
             successAccount.VerifyPhone();
             rollbackAccount.VerifyPhone();
+            invalidAccount.VerifyPhone();
 
             await using (var setup = new EduPlatformDbContext(options))
             {
                 await setup.Database.MigrateAsync();
-                setup.StudentAccounts.AddRange(limitedAccount, successAccount, rollbackAccount);
+                setup.StudentAccounts.AddRange(limitedAccount, successAccount, rollbackAccount, invalidAccount);
                 setup.StudentSessions.AddRange(
                     StudentSession.Create(limitedAccount.Id, new string('a', 64), now.AddHours(-2), now.AddDays(30)),
                     StudentSession.Create(limitedAccount.Id, new string('b', 64), now.AddHours(-1), now.AddDays(30)));
@@ -230,6 +246,7 @@ public sealed class StudentSessionCreationSqlServerTests
                 await otp.RequestCodeAsync(limitedPhone, CancellationToken.None);
                 await otp.RequestCodeAsync(successPhone, CancellationToken.None);
                 await otp.RequestCodeAsync(rollbackPhone, CancellationToken.None);
+                await otp.RequestCodeAsync(invalidPhone, CancellationToken.None);
             }
 
             var callbackInvoked = false;
@@ -295,6 +312,9 @@ public sealed class StudentSessionCreationSqlServerTests
                     challenges.Single(x => x.PhoneNumberE164 == successPhone).Status);
                 Assert.Equal(OtpChallengeStatus.Active,
                     challenges.Single(x => x.PhoneNumberE164 == rollbackPhone).Status);
+                var invalidChallenge = challenges.Single(x => x.PhoneNumberE164 == invalidPhone);
+                Assert.Equal(OtpChallengeStatus.Active, invalidChallenge.Status);
+                Assert.Equal(1, invalidChallenge.Attempts);
 
                 Assert.Equal(2, await verification.StudentSessions.AsNoTracking()
                     .CountAsync(x => x.StudentAccountId == limitedAccount.Id));
@@ -302,10 +322,14 @@ public sealed class StudentSessionCreationSqlServerTests
                     .AnyAsync(x => x.Id == successfulSessionId));
                 Assert.False(await verification.StudentSessions.AsNoTracking()
                     .AnyAsync(x => x.StudentAccountId == rollbackAccount.Id));
+                Assert.False(await verification.StudentSessions.AsNoTracking()
+                    .AnyAsync(x => x.StudentAccountId == invalidAccount.Id));
                 Assert.Equal(1, await verification.SecurityAuditEvents.AsNoTracking()
                     .CountAsync(x => x.EventType == "session.created" && x.AccountId == successAccount.Id));
                 Assert.Equal(0, await verification.SecurityAuditEvents.AsNoTracking()
                     .CountAsync(x => x.EventType == "session.created" && x.AccountId == rollbackAccount.Id));
+                Assert.Equal(0, await verification.SecurityAuditEvents.AsNoTracking()
+                    .CountAsync(x => x.EventType == "session.created" && x.AccountId == invalidAccount.Id));
             }
         }
         finally
@@ -319,6 +343,8 @@ public sealed class StudentSessionCreationSqlServerTests
             await drop.ExecuteNonQueryAsync();
         }
     }
+
+    private static string DifferentCode(string code) => code == "999999" ? "000000" : "999999";
 
     private sealed class CapturingOtpDelivery : IOneTimePasswordDelivery
     {
