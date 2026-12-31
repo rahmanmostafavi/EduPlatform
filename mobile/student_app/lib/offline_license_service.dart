@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
 import 'api_client.dart';
 import 'auth_session.dart';
 import 'offline_device_proof.dart';
@@ -46,6 +48,34 @@ class OfflineMediaLicenseGrant {
   }
 }
 
+abstract interface class OfflineMediaLicenseStorage {
+  Future<void> write(String entitlementId, String json);
+  Future<String?> read(String entitlementId);
+  Future<void> delete(String entitlementId);
+}
+
+/// Persists offline license bearer tokens in Android encrypted preferences.
+class AndroidSecureOfflineMediaLicenseStorage implements OfflineMediaLicenseStorage {
+  AndroidSecureOfflineMediaLicenseStorage()
+      : _storage = const FlutterSecureStorage(
+          aOptions: AndroidOptions(encryptedSharedPreferences: true),
+        );
+
+  final FlutterSecureStorage _storage;
+
+  String _key(String entitlementId) => 'offline.media.license.$entitlementId';
+
+  @override
+  Future<void> write(String entitlementId, String json) =>
+      _storage.write(key: _key(entitlementId), value: json);
+
+  @override
+  Future<String?> read(String entitlementId) => _storage.read(key: _key(entitlementId));
+
+  @override
+  Future<void> delete(String entitlementId) => _storage.delete(key: _key(entitlementId));
+}
+
 class OfflineLicenseIssuanceException implements Exception {
   const OfflineLicenseIssuanceException(this.message, {this.statusCode});
   final String message;
@@ -60,16 +90,16 @@ class StudentOfflineLicenseService {
     required StudentApiClient apiClient,
     required OfflineLicenseDeviceProofFactory proofFactory,
     required Future<String?> Function() studentAccountId,
-    required Uri apiBaseUri,
+    required Uri apiBaseUri,\n    OfflineMediaLicenseStorage? licenseStorage,
   })  : _apiClient = apiClient,
         _proofFactory = proofFactory,
         _studentAccountId = studentAccountId,
-        _apiBaseUri = apiBaseUri;
+        _apiBaseUri = apiBaseUri,\n        _licenseStorage = licenseStorage;
 
   final StudentApiClient _apiClient;
   final OfflineLicenseDeviceProofFactory _proofFactory;
   final Future<String?> Function() _studentAccountId;
-  final Uri _apiBaseUri;
+  final Uri _apiBaseUri;\n  final OfflineMediaLicenseStorage? _licenseStorage;
 
   factory StudentOfflineLicenseService.forAndroid({
     StudentApiClient? apiClient,
@@ -89,6 +119,35 @@ class StudentOfflineLicenseService {
             defaultValue: 'https://localhost:5001',
           )),
     );
+  }
+
+  /// Returns only an unexpired grant belonging to the current device identity.
+  Future<OfflineMediaLicenseGrant?> loadValidOfflineGrant({
+    required String entitlementId,
+    required String expectedDeviceId,
+    DateTime? now,
+  }) async {
+    final storage = _licenseStorage;
+    if (storage == null) return null;
+    final raw = await storage.read(entitlementId);
+    if (raw == null) return null;
+    try {
+      final grant = OfflineMediaLicenseGrant.fromJson(
+        jsonDecode(raw) as Map<String, dynamic>,
+      );
+      if (grant.deviceId != expectedDeviceId ||
+          !grant.expiresAt.isAfter(now ?? DateTime.now())) {
+        await storage.delete(entitlementId);
+        return null;
+      }
+      return grant;
+    } on FormatException {
+      await storage.delete(entitlementId);
+      return null;
+    } on TypeError {
+      await storage.delete(entitlementId);
+      return null;
+    }
   }
 
   Future<OfflineMediaLicenseGrant> issueOrRenew(String entitlementId) async {
