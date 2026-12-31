@@ -90,16 +90,19 @@ class StudentOfflineLicenseService {
     required StudentApiClient apiClient,
     required OfflineLicenseDeviceProofFactory proofFactory,
     required Future<String?> Function() studentAccountId,
-    required Uri apiBaseUri,\n    OfflineMediaLicenseStorage? licenseStorage,
+    required Uri apiBaseUri,
+    OfflineMediaLicenseStorage? licenseStorage,
   })  : _apiClient = apiClient,
         _proofFactory = proofFactory,
         _studentAccountId = studentAccountId,
-        _apiBaseUri = apiBaseUri,\n        _licenseStorage = licenseStorage;
+        _apiBaseUri = apiBaseUri,
+        _licenseStorage = licenseStorage;
 
   final StudentApiClient _apiClient;
   final OfflineLicenseDeviceProofFactory _proofFactory;
   final Future<String?> Function() _studentAccountId;
-  final Uri _apiBaseUri;\n  final OfflineMediaLicenseStorage? _licenseStorage;
+  final Uri _apiBaseUri;
+  final OfflineMediaLicenseStorage? _licenseStorage;
 
   factory StudentOfflineLicenseService.forAndroid({
     StudentApiClient? apiClient,
@@ -165,9 +168,20 @@ class StudentOfflineLicenseService {
       body: jsonEncode(proof.toJson()),
     );
     if (response.statusCode == 200) {
-      return OfflineMediaLicenseGrant.fromJson(
+      final grant = OfflineMediaLicenseGrant.fromJson(
         jsonDecode(response.body) as Map<String, dynamic>,
       );
+      final storage = _licenseStorage;
+      if (storage != null) {
+        await storage.write(entitlementId, jsonEncode({
+          'licenseId': grant.licenseId,
+          'licenseToken': grant.licenseToken,
+          'deviceId': grant.deviceId,
+          'issuedAt': grant.issuedAt.toIso8601String(),
+          'expiresAt': grant.expiresAt.toIso8601String(),
+        }));
+      }
+      return grant;
     }
     if (response.statusCode == 401) {
       throw const StudentAuthenticationRequiredException();
