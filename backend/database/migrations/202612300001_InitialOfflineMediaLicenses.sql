@@ -1,4 +1,6 @@
 -- Device-bound offline playback licenses. Raw license secrets are never stored.
+IF SCHEMA_ID(N'commerce') IS NULL EXEC(N'CREATE SCHEMA [commerce]');
+GO
 IF OBJECT_ID(N'[commerce].[OfflineMediaLicenses]', N'U') IS NULL
 BEGIN
     CREATE TABLE [commerce].[OfflineMediaLicenses]
