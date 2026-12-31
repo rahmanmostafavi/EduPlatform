@@ -82,9 +82,9 @@ public sealed class IdentityEndpointRateLimitCoverageTests
             Assert.Equal("identity.global.v1", buckets[3].PolicyId);
             if (otpIssuanceIndexes.Contains(index))
             {
-                Assert.Equal("otp.phone.minute.v1", buckets[4].PolicyId);
-                Assert.Equal("otp.phone.hour.v1", buckets[5].PolicyId);
-                Assert.Equal("otp.phone.day.v1", buckets[6].PolicyId);
+                Assert.Equal("otp.phone.hour.v1", buckets[4].PolicyId);
+                Assert.Equal("otp.phone.day.v1", buckets[5].PolicyId);
+                Assert.Equal("otp.account.day.v1", buckets[6].PolicyId);
                 Assert.Equal("otp.global.day.v1", buckets[7].PolicyId);
             }
         }
