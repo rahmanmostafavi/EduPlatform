@@ -3,8 +3,11 @@
 Documentation baseline is being transferred and expanded in this repository.
 
 - Development Baseline
-- Requirement Register
+- [Requirement Register](requirements/requirement-register.md)
 - Acceptance Criteria
+  - [Administrator Identity & Secure Provisioning](requirements/admin-identity-provisioning-acceptance.md)
+  - [Student Identity & Session](requirements/identity-auth-acceptance.md)
+  - [Content Management & Course Catalog](requirements/content-management-acceptance.md)
 - Traceability Matrix
 - Risk & Dependency Register
 - Architecture Decision Records
