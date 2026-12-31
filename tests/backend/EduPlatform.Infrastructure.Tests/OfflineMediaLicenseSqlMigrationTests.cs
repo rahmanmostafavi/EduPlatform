@@ -6,7 +6,7 @@ using Xunit;
 
 namespace EduPlatform.Infrastructure.Tests;
 
-public sealed class OfflineMediaLicenseSqlMigrationTests
+public sealed class OfflineMediaLicenseSqlServerTests
 {
     [Fact]
     public async Task StandaloneOfflineLicenseScriptsApplyAfterEfCoreSchemaAndCreateExpectedIndexes()
@@ -96,7 +96,7 @@ public sealed class OfflineMediaLicenseSqlMigrationTests
 
     private static string FindRepositoryRoot()
     {
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        for (DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory);
              directory is not null;
              directory = directory.Parent)
         {
