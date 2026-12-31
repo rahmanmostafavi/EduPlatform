@@ -62,3 +62,8 @@ Status: engineering decomposition of the approved AUTH-000001 and DEV-000001 bas
 - **AUTH-AC-024**: Recovery preserves the immutable student account identifier, course entitlements, purchases, learning progress, exam results, and teacher interactions. All active sessions and refresh-token families are revoked after approved recovery; pending phone-change/recovery challenges are invalidated.
 - **AUTH-AC-025**: If authoritative evidence is absent, insufficient, inconsistent, or cannot be independently verified, recovery is denied. A new phone number or possession of it alone cannot establish ownership.
 - **AUTH-AC-026**: Recovery requests are rate-limited, duplicate/concurrent requests are controlled, and security notifications are sent through available previously verified account channels without disclosing secrets.
+
+## Atomic student phone verification
+- **AUTH-AC-027**: Verification of a pending student account must consume the purpose-bound signup OTP, activate the account, and append the security audit event in one SQL transaction.
+- **AUTH-AC-028**: If account activation or audit persistence fails, OTP consumption and activation must roll back together. Invalid OTP attempts must still commit their attempt counters while leaving the account pending.
+- **AUTH-AC-029**: Concurrent verification attempts may activate an account only once; an already-active, deleted, or missing account cannot consume an OTP through the verification endpoint.
