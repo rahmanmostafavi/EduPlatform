@@ -65,8 +65,18 @@ public static class TeacherIdentityEndpoints
             if (services.GetService<AccessTokenIssuer>() is null)
                 return Results.Problem(title: "Access-token signing is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            var rotated = await services.GetRequiredService<TeacherSessionService>()
-                .RotateAsync(request.RefreshToken, cancellationToken);
+            RotatedTeacherSession? rotated;
+            try
+            {
+                rotated = await services.GetRequiredService<TeacherSessionService>()
+                    .RotateAsync(request.RefreshToken, cancellationToken);
+            }
+            catch (Exception exception) when (SqlServerDeadlockDetector.IsDeadlock(exception))
+            {
+                // The competing request may have committed the one-time token rotation.
+                // Never advise retrying the old refresh token after this conflict.
+                return SqlServerDeadlockResponse.ForTeacher();
+            }
             if (rotated is null) return Results.Unauthorized();
 
             var accessToken = services.GetRequiredService<AccessTokenIssuer>()
