@@ -152,10 +152,13 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
                 Enumerable.Range(1, 32).Select(value => (byte)value).ToArray());
             var currentKey = Convert.ToBase64String(
                 Enumerable.Range(33, 32).Select(value => (byte)value).ToArray());
-            var rotationBucket = new IdentityRateLimitBucket("rotation", "account:rotation", 2, 2);
+            var rotationBuckets = Enumerable.Range(0, 8)
+                .Select(index => new IdentityRateLimitBucket(
+                    $"rotation.{index}", "account:rotation", 2, 2))
+                .ToArray();
 
             var previousOnlyStore = CreateStore(databaseBuilder.ConnectionString, previousKey);
-            Assert.True(await previousOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+            Assert.True(await previousOnlyStore.TryConsumeAsync(rotationBuckets, CancellationToken.None));
 
             // Keep the original counter window active: waiting past its two-second
             // window would make this test pass even if key rotation reset counters.
@@ -163,14 +166,14 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
             var overlapStore = CreateStore(databaseBuilder.ConnectionString, currentKey, previousKey);
             // The previous-key counter already contains one request. The overlap
             // request must consume both namespaces atomically and exhaust the old one.
-            Assert.True(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
-            Assert.False(await overlapStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+            Assert.True(await overlapStore.TryConsumeAsync(rotationBuckets, CancellationToken.None));
+            Assert.False(await overlapStore.TryConsumeAsync(rotationBuckets, CancellationToken.None));
 
             // After retiring the previous key, the current-key counter must retain
             // the overlap request rather than starting a fresh permit window.
             var currentOnlyStore = CreateStore(databaseBuilder.ConnectionString, currentKey);
-            Assert.True(await currentOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
-            Assert.False(await currentOnlyStore.TryConsumeAsync([rotationBucket], CancellationToken.None));
+            Assert.True(await currentOnlyStore.TryConsumeAsync(rotationBuckets, CancellationToken.None));
+            Assert.False(await currentOnlyStore.TryConsumeAsync(rotationBuckets, CancellationToken.None));
 
             await using var cleanupConnection = new SqlConnection(databaseBuilder.ConnectionString);
             await cleanupConnection.OpenAsync();
@@ -183,7 +186,7 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
                     """;
                 expireCounters.Parameters.Add(new SqlParameter("@PolicyId", SqlDbType.VarChar, 80)
                 {
-                    Value = "rotation"
+                    Value = "rotation.0"
                 });
                 await expireCounters.ExecuteNonQueryAsync();
             }
