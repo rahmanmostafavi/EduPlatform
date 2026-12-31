@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
@@ -162,7 +163,49 @@ public sealed class StudentAccountDeletionSqlServerTests
             var result = new TestDatabase(name, master.ConnectionString, database.ConnectionString);
             await using (var context = result.CreateContext())
                 await context.Database.MigrateAsync();
+            await result.ApplyOfflineLicenseMigrationsAsync();
             return result;
+        }
+
+
+        private async Task ApplyOfflineLicenseMigrationsAsync()
+        {
+            var root = FindRepositoryRoot();
+            var directory = Path.Combine(root, "backend", "database", "migrations");
+            var scripts = new[]
+            {
+                "202612300001_InitialOfflineMediaLicenses.sql",
+                "202612310001_BindOfflineLicensesToDeviceKeys.sql",
+                "202612310002_OptimizeOfflineLicenseDeviceLimit.sql"
+            };
+
+            await using var connection = new SqlConnection(_databaseConnectionString);
+            await connection.OpenAsync();
+            foreach (var scriptName in scripts)
+            {
+                var script = await File.ReadAllTextAsync(Path.Combine(directory, scriptName));
+                var batches = Regex.Split(script, @"^\\s*GO\\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                foreach (var batch in batches.Where(value => !string.IsNullOrWhiteSpace(value)))
+                {
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = batch;
+                    command.CommandTimeout = 60;
+                    await command.ExecuteNonQueryAsync();
+                }
+            }
+        }
+
+        private static string FindRepositoryRoot()
+        {
+            for (DirectoryInfo? directory = new(AppContext.BaseDirectory);
+                 directory is not null;
+                 directory = directory.Parent)
+            {
+                if (Directory.Exists(Path.Combine(directory.FullName, "backend", "database", "migrations")))
+                    return directory.FullName;
+            }
+
+            throw new DirectoryNotFoundException("Could not locate backend/database/migrations.");
         }
 
         public EduPlatformDbContext CreateContext() =>
