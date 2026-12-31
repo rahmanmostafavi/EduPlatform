@@ -34,6 +34,51 @@ public sealed class StudentSignInServiceTests
     }
 
     [Fact]
+    public async Task SignInDoesNotConsumeOtpWhenTwoActiveDevicesAlreadyExist()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var account = StudentAccount.Create("+989123456789", now.AddDays(-1));
+        account.VerifyPhone();
+        var accounts = new FakeAccountRepository(account);
+        var otp = new FakeOtpService { VerificationResult = true };
+        var sessions = new FakeSessionRepository();
+        sessions.AddedSessions.AddRange([
+            StudentSession.Create(account.Id, new string('a', 64), now.AddHours(-2), now.AddDays(30), "Device-1"),
+            StudentSession.Create(account.Id, new string('b', 64), now.AddHours(-1), now.AddDays(30), "Device-2")
+        ]);
+        var signIn = new StudentSignInService(accounts, otp,
+            new StudentSessionService(accounts, sessions, new FakeAuditRepository(),
+                new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now)));
+
+        var result = await signIn.SignInAsync(account.PhoneNumberE164, "123456", "Device-3", CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal(0, otp.VerifyCalls);
+        Assert.Equal(2, sessions.AddedSessions.Count);
+    }
+
+    [Fact]
+    public async Task InvalidOtpDoesNotCreateStudentSession()
+    {
+        var now = new DateTimeOffset(2026, 12, 30, 12, 0, 0, TimeSpan.Zero);
+        var account = StudentAccount.Create("+989123456789", now.AddDays(-1));
+        account.VerifyPhone();
+        var accounts = new FakeAccountRepository(account);
+        var otp = new FakeOtpService { VerificationResult = false };
+        var sessions = new FakeSessionRepository();
+        var signIn = new StudentSignInService(accounts, otp,
+            new StudentSessionService(accounts, sessions, new FakeAuditRepository(),
+                new FakeRefreshTokenRecoveryProtector(), new FixedTimeProvider(now)));
+
+        var result = await signIn.SignInAsync(account.PhoneNumberE164, "123456", "Android", CancellationToken.None);
+
+        Assert.Null(result);
+        Assert.Equal(1, otp.VerifyCalls);
+        Assert.Empty(sessions.AddedSessions);
+        Assert.Empty(sessions.AtomicCreateAuditEvents);
+    }
+
+    [Fact]
     public async Task RotateReturnsNullWhenConcurrentPersistenceUpdateLosesRace()
     {
         const string oldRefreshToken = "old-refresh-token-for-concurrency-test";
