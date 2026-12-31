@@ -96,8 +96,9 @@ public sealed class StudentAccessTokenSessionValidationTests
             Task.FromResult<StudentAccount?>(null);
         public Task UpdateAsync(StudentAccount value, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(
-            Guid id, string newPhoneNumberE164, DateTimeOffset changedAt, CancellationToken cancellationToken) =>
-            Task.FromResult(false);
+            Guid id, string expectedCurrentPhoneNumberE164, string newPhoneNumberE164,
+            DateTimeOffset changedAt, Func<CancellationToken, Task<bool>> verifyOwnershipCodes,
+            CancellationToken cancellationToken) => Task.FromResult(false);
     }
 
     private sealed class TestStudentSessionRepository : IStudentSessionRepository
@@ -125,5 +126,11 @@ public sealed class StudentAccessTokenSessionValidationTests
         public Task RevokeTokenFamilyAndAuditAsync(
             Guid tokenFamilyId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken) =>
             Task.CompletedTask;
+        public Task<IReadOnlyList<StudentSession>> ListActiveForAccountAsync(
+            Guid studentAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<StudentSession>>(Array.Empty<StudentSession>());
+        public Task<int> RevokeAllForAccountAndAuditAsync(
+            Guid studentAccountId, DateTimeOffset revokedAt, SecurityAuditEvent auditEvent, CancellationToken cancellationToken) =>
+            Task.FromResult(0);
     }
 }
