@@ -28,11 +28,13 @@ public sealed class ChangeStudentPhoneNumberService(
             return false;
 
         // Separate OTP purposes prevent login/registration codes from authorizing a phone change.
-        // If either delivery fails, invalidate both sides so a half-created challenge
-        // cannot remain usable or be mistaken for a complete phone-change request.
+        // Only compensate after the current-phone challenge was successfully issued by
+        // this request. A throttle on the first call may refer to another in-flight request.
+        var currentPhoneCodeIssued = false;
         try
         {
             await oneTimePasswordService.RequestCodeAsync(account.PhoneNumberE164, OtpPurpose, cancellationToken);
+            currentPhoneCodeIssued = true;
             await oneTimePasswordService.RequestCodeAsync(newPhoneNumberE164, OtpPurpose, cancellationToken);
             return true;
         }
@@ -41,7 +43,8 @@ public sealed class ChangeStudentPhoneNumberService(
             // The failed second issuance either self-invalidates on delivery failure
             // or was throttled before creating a challenge. Do not invalidate the
             // proposed phone's latest challenge: it may belong to another request.
-            await TryInvalidateChallengeAsync(account.PhoneNumberE164);
+            if (currentPhoneCodeIssued)
+                await TryInvalidateChallengeAsync(account.PhoneNumberE164);
             throw;
         }
     }
