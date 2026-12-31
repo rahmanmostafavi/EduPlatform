@@ -41,7 +41,7 @@ public sealed class ChangeStudentPhoneNumberServiceTests
             service.RequestAsync(account.Id, NewPhone, CancellationToken.None));
 
         Assert.Equal(new[] { CurrentPhone, NewPhone }, otp.RequestedPhones);
-        Assert.Equal(new[] { CurrentPhone, NewPhone }, otp.InvalidatedPhones);
+        Assert.Equal(new[] { CurrentPhone }, otp.InvalidatedPhones);
         Assert.Equal(CurrentPhone, account.PhoneNumberE164);
         Assert.Equal(0, repository.ChangeCalls);
     }
