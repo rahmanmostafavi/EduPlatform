@@ -24,11 +24,23 @@ class OfflineMediaLicenseGrant {
   final DateTime expiresAt;
 
   factory OfflineMediaLicenseGrant.fromJson(Map<String, dynamic> json) {
-    final licenseId = json['licenseId'] as String?;
-    final licenseToken = json['licenseToken'] as String?;
-    final deviceId = json['deviceId'] as String?;
-    final issuedAt = DateTime.tryParse(json['issuedAt'] as String? ?? '');
-    final expiresAt = DateTime.tryParse(json['expiresAt'] as String? ?? '');
+    final licenseIdValue = json['licenseId'];
+    final licenseTokenValue = json['licenseToken'];
+    final deviceIdValue = json['deviceId'];
+    final issuedAtValue = json['issuedAt'];
+    final expiresAtValue = json['expiresAt'];
+    if (licenseIdValue is! String ||
+        licenseTokenValue is! String ||
+        deviceIdValue is! String ||
+        issuedAtValue is! String ||
+        expiresAtValue is! String) {
+      throw const FormatException('پاسخ مجوز آفلاین سرور نامعتبر است.');
+    }
+    final licenseId = licenseIdValue;
+    final licenseToken = licenseTokenValue;
+    final deviceId = deviceIdValue;
+    final issuedAt = DateTime.tryParse(issuedAtValue);
+    final expiresAt = DateTime.tryParse(expiresAtValue);
     final validLicenseId = licenseId != null &&
         RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
             .hasMatch(licenseId);
