@@ -110,7 +110,7 @@ class OfflineLicenseDeviceProofFactory {
       publicKeyHash,
       nonce,
       timestamp.toString(),
-    ].join('\\n');
+    ].join('\n');
 
     final signature = await _keyProvider.sign(utf8.encode(canonical));
     if (signature.length < 64 || signature.length > 80) {
