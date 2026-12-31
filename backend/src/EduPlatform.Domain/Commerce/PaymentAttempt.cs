@@ -32,6 +32,8 @@ public sealed class PaymentAttempt
     public int InquiryCount { get; private set; }
     public string? LastInquiryOutcome { get; private set; }
     public string? LastInquiryErrorCode { get; private set; }
+    public Guid? InquiryLeaseId { get; private set; }
+    public DateTimeOffset? InquiryLeaseUntil { get; private set; }
 
     public static PaymentAttempt Create(Guid purchaseId,string provider,string key,DateTimeOffset created,DateTimeOffset expires)
     {
@@ -64,6 +66,7 @@ public sealed class PaymentAttempt
         if(Status!=PaymentAttemptStatus.Initiating) throw new InvalidOperationException("Attempt is not initiating.");
         var value=code.Trim(); FailureCode=value[..Math.Min(value.Length,100)]; FailedAt=at; Status=PaymentAttemptStatus.Failed;
         NextInquiryAt=null;
+        ClearInquiryLease();
     }
 
     public void MarkSucceeded(string verifiedReference,DateTimeOffset at)
@@ -78,6 +81,7 @@ public sealed class PaymentAttempt
         if(Status is not (PaymentAttemptStatus.Initiating or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
             throw new InvalidOperationException("Attempt cannot be completed from its current state.");
         SucceededAt=at; Status=PaymentAttemptStatus.Succeeded; NextInquiryAt=null;
+        ClearInquiryLease();
     }
 
     public void Expire(DateTimeOffset at)
@@ -87,8 +91,10 @@ public sealed class PaymentAttempt
         NextInquiryAt=at;
     }
 
-    public void RecordInquiry(string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode=null)
+    public void RecordInquiry(Guid leaseId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode=null)
     {
+        if(leaseId==Guid.Empty) throw new ArgumentException("Inquiry lease is required.",nameof(leaseId));
+        if(InquiryLeaseId!=leaseId) throw new InvalidOperationException("Inquiry lease is no longer owned by this worker.");
         ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
         if(Status is not (PaymentAttemptStatus.Initiating or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
             throw new InvalidOperationException("Only non-terminal payment attempts can be reconciled.");
@@ -112,5 +118,12 @@ public sealed class PaymentAttempt
             return;
         }
         NextInquiryAt=nextInquiryAt;
+        ClearInquiryLease();
+    }
+
+    private void ClearInquiryLease()
+    {
+        InquiryLeaseId=null;
+        InquiryLeaseUntil=null;
     }
 }
