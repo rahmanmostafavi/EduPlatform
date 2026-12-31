@@ -9,7 +9,7 @@ public interface IPaymentAttemptRepository
     Task MarkInitiatedAsync(Guid attemptId,PaymentInitiationResult result,DateTimeOffset initiatedAt,CancellationToken cancellationToken);
     Task MarkFailedAsync(Guid attemptId,string failureCode,DateTimeOffset failedAt,CancellationToken cancellationToken);
     Task<PaymentAttemptVerificationContext> GetForVerificationAsync(Guid attemptId,CancellationToken cancellationToken);
-    Task<IReadOnlyList<PaymentAttemptInquiryContext>> GetDueForInquiryAsync(DateTimeOffset now,int batchSize,CancellationToken cancellationToken);
-    Task RecordInquiryAsync(Guid attemptId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode,CancellationToken cancellationToken);
+    Task<IReadOnlyList<PaymentAttemptInquiryContext>> ClaimDueForInquiryAsync(DateTimeOffset now,Guid leaseId,DateTimeOffset leaseUntil,int batchSize,CancellationToken cancellationToken);
+    Task RecordInquiryAsync(Guid attemptId,Guid leaseId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode,CancellationToken cancellationToken);
     Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken cancellationToken);
 }
