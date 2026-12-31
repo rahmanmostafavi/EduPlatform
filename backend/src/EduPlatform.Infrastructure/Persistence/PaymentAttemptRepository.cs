@@ -48,7 +48,9 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
     {
         if(batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
         return await db.PaymentAttempts.AsNoTracking()
-            .Where(x => (x.Status==PaymentAttemptStatus.Pending || x.Status==PaymentAttemptStatus.Expired) &&
+            .Where(x => (x.Status==PaymentAttemptStatus.Initiating ||
+                         x.Status==PaymentAttemptStatus.Pending ||
+                         x.Status==PaymentAttemptStatus.Expired) &&
                 x.NextInquiryAt!=null && x.NextInquiryAt<=now)
             .OrderBy(x=>x.NextInquiryAt).ThenBy(x=>x.CreatedAt).Take(batchSize)
             .Select(x=>new PaymentAttemptInquiryContext(x.Id,x.CoursePurchaseId,x.ProviderCode,x.IdempotencyKey,
