@@ -10,7 +10,9 @@ namespace EduPlatform.Api.Identity;
 /// </summary>
 public sealed record IdentityRateLimitDescriptor(
     string ActionId,
-    Func<EndpointFilterInvocationContext, string?> IdentifierExtractor);
+    Func<EndpointFilterInvocationContext, string?> IdentifierExtractor,
+    bool IsOtpIssuance = false,
+    Func<EndpointFilterInvocationContext, string?>? OtpDestinationExtractor = null);
 
 public static class IdentityRateLimitDescriptors
 {
@@ -22,9 +24,32 @@ public static class IdentityRateLimitDescriptors
             ?? FindRequest<IdentityEndpoints.ChangeStudentPhoneRequestCode>(context)?.NewPhoneNumberE164
             ?? FindRequest<IdentityEndpoints.ConfirmStudentPhoneChangeRequest>(context)?.NewPhoneNumberE164);
 
+    public static IdentityRateLimitDescriptor StudentOtpPhone(string actionId)
+    {
+        var descriptor = StudentPhone(actionId);
+        return descriptor with { IsOtpIssuance = true };
+    }
+
+    public static IdentityRateLimitDescriptor StudentPhoneChangeOtp(string actionId)
+    {
+        var descriptor = StudentSubject(actionId);
+        return descriptor with
+        {
+            IsOtpIssuance = true,
+            OtpDestinationExtractor = context =>
+                FindRequest<IdentityEndpoints.ChangeStudentPhoneRequestCode>(context)?.NewPhoneNumberE164
+        };
+    }
+
     public static IdentityRateLimitDescriptor TeacherPhone(string actionId) =>
         new(actionId, context => FindRequest<TeacherIdentityEndpoints.TeacherSignInRequestCode>(context)?.PhoneNumberE164
             ?? FindRequest<TeacherIdentityEndpoints.TeacherSignInVerifyCode>(context)?.PhoneNumberE164);
+
+    public static IdentityRateLimitDescriptor TeacherOtpPhone(string actionId)
+    {
+        var descriptor = TeacherPhone(actionId);
+        return descriptor with { IsOtpIssuance = true };
+    }
 
     public static IdentityRateLimitDescriptor AdminUsername(string actionId) =>
         new(actionId, context =>
