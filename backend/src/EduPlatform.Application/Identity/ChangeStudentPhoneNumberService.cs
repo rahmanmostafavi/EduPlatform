@@ -46,6 +46,20 @@ public sealed class ChangeStudentPhoneNumberService(
         }
     }
 
+    private async Task TryInvalidateChallengeAsync(string phoneNumberE164)
+    {
+        try
+        {
+            await oneTimePasswordService.InvalidateCodeAsync(
+                phoneNumberE164, OtpPurpose, CancellationToken.None);
+        }
+        catch
+        {
+            // Preserve the original delivery/throttling exception. The pair
+            // verification requirement remains fail-closed if cleanup is unavailable.
+        }
+    }
+
     public async Task<bool> ConfirmAsync(
         Guid accountId,
         string newPhoneNumberE164,
