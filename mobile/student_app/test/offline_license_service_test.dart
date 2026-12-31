@@ -40,7 +40,7 @@ class _UnusedProofProvider implements OfflineDeviceKeyProvider {
 void main() {
   group('Offline grant local storage gate', () {
     const entitlement = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    const device = 'device-fingerprint';
+    const device = 'AABBCCDD'.padRight(64, '0');
     final now = DateTime.utc(2026, 12, 31);
     final storage = _MemoryLicenseStorage();
     late StudentOfflineLicenseService service;
@@ -61,7 +61,7 @@ void main() {
     });
 
     String grantJson(DateTime expiry, {String deviceId = device}) => jsonEncode({
-      'licenseId': 'id',
+      'licenseId': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
       'licenseToken': 'secret',
       'deviceId': deviceId,
       'issuedAt': now.toIso8601String(),
@@ -101,7 +101,7 @@ void main() {
       final grant = OfflineMediaLicenseGrant.fromJson({
         'licenseId': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         'licenseToken': 'opaque-secret-token',
-        'deviceId': 'AABBCC',
+        'deviceId': 'AABBCC'.padRight(64, '0'),
         'issuedAt': issued.toIso8601String(),
         'expiresAt': expires.toIso8601String(),
       });
@@ -114,8 +114,8 @@ void main() {
     test('rejects missing token and invalid validity interval', () {
       expect(
         () => OfflineMediaLicenseGrant.fromJson({
-          'licenseId': 'id',
-          'deviceId': 'device',
+          'licenseId': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
+          'deviceId': 'AABBCC'.padRight(64, '0'),
           'issuedAt': issued.toIso8601String(),
           'expiresAt': expires.toIso8601String(),
         }),
@@ -124,9 +124,9 @@ void main() {
 
       expect(
         () => OfflineMediaLicenseGrant.fromJson({
-          'licenseId': 'id',
+          'licenseId': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
           'licenseToken': 'token',
-          'deviceId': 'device',
+          'deviceId': 'AABBCC'.padRight(64, '0'),
           'issuedAt': expires.toIso8601String(),
           'expiresAt': issued.toIso8601String(),
         }),
