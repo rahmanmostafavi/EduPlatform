@@ -48,16 +48,20 @@ public sealed class OfflineMediaLicenseSqlServerTests
             await using (var connection = new SqlConnection(databaseBuilder.ConnectionString))
             {
                 await connection.OpenAsync();
-                foreach (var scriptName in scripts)
+                // Re-applying the complete script set must be safe for deployment retries.
+                for (var pass = 0; pass < 2; pass++)
                 {
-                    var script = await File.ReadAllTextAsync(Path.Combine(migrationDirectory, scriptName));
-                    var batches = Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
-                    foreach (var batch in batches.Where(x => !string.IsNullOrWhiteSpace(x)))
+                    foreach (var scriptName in scripts)
                     {
-                        await using var command = connection.CreateCommand();
-                        command.CommandText = batch;
-                        command.CommandTimeout = 60;
-                        await command.ExecuteNonQueryAsync();
+                        var script = await File.ReadAllTextAsync(Path.Combine(migrationDirectory, scriptName));
+                        var batches = Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                        foreach (var batch in batches.Where(x => !string.IsNullOrWhiteSpace(x)))
+                        {
+                            await using var command = connection.CreateCommand();
+                            command.CommandText = batch;
+                            command.CommandTimeout = 60;
+                            await command.ExecuteNonQueryAsync();
+                        }
                     }
                 }
 
