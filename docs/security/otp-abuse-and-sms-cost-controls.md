@@ -42,7 +42,7 @@ The account/day quota currently follows `OtpPhoneDayPermitLimit`, so both are 10
 - Any rejected bucket returns HTTP 429 and the endpoint is not invoked.
 - SQL counter increments for all buckets are atomic. If any bucket is exhausted, increments attempted for the same request are rolled back.
 - A missing rate-limit store, invalid options, missing source IP, missing HMAC key, or SQL counter-store failure returns HTTP 503. The system must never fall back to unthrottled OTP delivery.
-- Limits apply before OTP issuance and delivery, including teacher OTP requests and both student phone-change recipient workflows.
+- Limits apply before OTP issuance and delivery for student and teacher OTP request endpoints. For phone-change operations, the per-account and global quotas apply to the whole two-recipient operation, the destination-phone quotas apply to the proposed number, and the existing OTP challenge cooldown continues to protect the current number.
 - Never log OTP values, phone numbers, raw account identifiers, or raw rate-limit partition keys. Operational monitoring should use aggregate counts for allowed, rejected, and unavailable outcomes.
 
 ## Operational notes
