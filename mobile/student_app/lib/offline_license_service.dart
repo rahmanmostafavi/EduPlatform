@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
-
 import 'api_client.dart';
 import 'auth_session.dart';
 import 'offline_device_proof.dart';
