@@ -70,14 +70,13 @@ public static class ProductionReadinessGuard
 
         var keySection = configuration.GetSection($"{sectionPath}:Keys");
         var activeKey = keySection[activeKeyId];
-        if (DecodeSecret(activeKey) is not { Length: 32 } activeKeyBytes)
+        var activeKeyBytes = DecodeSecret(activeKey);
+        if (activeKeyBytes is null || activeKeyBytes.Length != 32)
         {
             failures.Add($"{sectionPath}:Keys:{activeKeyId} must be base64-encoded and contain exactly 32 bytes.");
         }
-        else
-        {
+        if (activeKeyBytes is not null)
             CryptographicOperations.ZeroMemory(activeKeyBytes);
-        }
 
         foreach (var child in keySection.GetChildren())
         {
