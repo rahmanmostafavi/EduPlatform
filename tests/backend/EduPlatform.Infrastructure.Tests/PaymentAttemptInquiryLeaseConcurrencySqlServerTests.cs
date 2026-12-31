@@ -1,3 +1,4 @@
+using EduPlatform.Application.Commerce;
 using EduPlatform.Domain.Commerce;
 using EduPlatform.Domain.Content;
 using EduPlatform.Domain.Identity;
@@ -105,6 +106,47 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
                 Assert.Equal(attemptCount, persisted.Count);
                 Assert.All(persisted, item =>
                     Assert.True(item.InquiryLeaseId == leaseOne || item.InquiryLeaseId == leaseTwo));
+            }
+
+            // A callback that commits first must invalidate the worker's already-issued lease.
+            var callbackAttemptId = first.FirstOrDefault();
+            if (callbackAttemptId == Guid.Empty)
+                callbackAttemptId = second.First();
+            Guid staleLeaseId;
+            await using (var lookup = new EduPlatformDbContext(options))
+            {
+                staleLeaseId = (await lookup.PaymentAttempts.AsNoTracking()
+                    .SingleAsync(item => item.Id == callbackAttemptId)).InquiryLeaseId!.Value;
+            }
+
+            var verification = new PaymentVerificationResult(
+                true, "verified-provider-reference", "IRR", 100_000, 2_000, now.AddMinutes(1), null);
+            await using (var callback = new EduPlatformDbContext(options))
+            {
+                await new CoursePaymentConfirmationRepository(callback)
+                    .ConfirmVerifiedPaymentAsync(callbackAttemptId, verification, CancellationToken.None);
+            }
+
+            await using (var staleWorker = new EduPlatformDbContext(options))
+            {
+                await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                    new PaymentAttemptRepository(staleWorker).RecordInquiryAsync(
+                        callbackAttemptId, staleLeaseId, "Pending", now.AddMinutes(2),
+                        now.AddMinutes(3), "stale-worker", CancellationToken.None));
+            }
+
+            await using (var finalCheck = new EduPlatformDbContext(options))
+            {
+                var succeeded = await finalCheck.PaymentAttempts.AsNoTracking()
+                    .SingleAsync(item => item.Id == callbackAttemptId);
+                var paidPurchase = await finalCheck.CoursePurchases.AsNoTracking()
+                    .SingleAsync(item => item.Id == purchase.Id);
+                Assert.Equal(PaymentAttemptStatus.Succeeded, succeeded.Status);
+                Assert.Null(succeeded.InquiryLeaseId);
+                Assert.Null(succeeded.LastInquiryOutcome);
+                Assert.Equal(CoursePurchaseStatus.Paid, paidPurchase.Status);
+                Assert.Single(await finalCheck.CourseEntitlements.AsNoTracking()
+                    .Where(item => item.CoursePurchaseId == purchase.Id).ToListAsync());
             }
         }
         finally
