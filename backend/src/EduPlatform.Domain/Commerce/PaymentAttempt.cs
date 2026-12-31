@@ -105,7 +105,8 @@ public sealed class PaymentAttempt
     public void RecordInquiry(Guid leaseId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode=null)
     {
         if(leaseId==Guid.Empty) throw new ArgumentException("Inquiry lease is required.",nameof(leaseId));
-        if(InquiryLeaseId!=leaseId) throw new InvalidOperationException("Inquiry lease is no longer owned by this worker.");
+        if(InquiryLeaseId!=leaseId || InquiryLeaseUntil is null || InquiryLeaseUntil<=checkedAt)
+            throw new InvalidOperationException("Inquiry lease is no longer owned by this worker.");
         ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
         if(Status is not (PaymentAttemptStatus.Initiating or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
             throw new InvalidOperationException("Only non-terminal payment attempts can be reconciled.");
