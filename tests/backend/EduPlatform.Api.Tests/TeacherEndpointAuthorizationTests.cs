@@ -4,11 +4,14 @@ using System.Net.Http.Json;
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
@@ -153,6 +156,21 @@ public sealed class TeacherApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            // Pin the integration host's bearer validation parameters after application
+            // registrations, matching the student-session API test host while retaining
+            // the real JWT middleware and token validation events.
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+            {
+                options.TokenValidationParameters.ValidIssuer = Issuer;
+                options.TokenValidationParameters.ValidAudience = Audience;
+                options.TokenValidationParameters.IssuerSigningKey =
+                    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey));
+                options.TokenValidationParameters.ValidateIssuer = true;
+                options.TokenValidationParameters.ValidateAudience = true;
+                options.TokenValidationParameters.ValidateIssuerSigningKey = true;
+                options.TokenValidationParameters.ValidateLifetime = true;
+            });
+
             services.AddSingleton<ITeacherAccountRepository>(new FakeTeacherAccounts(_account));
             services.AddSingleton<ITeacherProfileManagementRepository>(new FakeTeacherProfiles(Profile));
             services.AddScoped<UpdateTeacherProfileService>();
