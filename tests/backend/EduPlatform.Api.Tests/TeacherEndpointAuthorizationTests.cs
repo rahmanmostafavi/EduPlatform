@@ -113,34 +113,12 @@ public sealed class TeacherApiFactory : WebApplicationFactory<Program>
     public Guid TeacherId { get; } = Guid.NewGuid();
     public TeacherProfile Profile { get; }
 
-    private readonly string? _previousSigningKey = Environment.GetEnvironmentVariable("Authentication__SigningKey");
-    private readonly string? _previousIssuer = Environment.GetEnvironmentVariable("Authentication__Issuer");
-    private readonly string? _previousAudience = Environment.GetEnvironmentVariable("Authentication__Audience");
-    private readonly string? _previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__EduPlatform");
-
     public TeacherApiFactory(bool configureSigning = true)
     {
         _configureSigning = configureSigning;
-        // Program reads configuration while constructing the host; set environment values
-        // before WebApplicationFactory starts that host.
-        Environment.SetEnvironmentVariable("Authentication__SigningKey", configureSigning ? SigningKey : null);
-        Environment.SetEnvironmentVariable("Authentication__Issuer", configureSigning ? Issuer : null);
-        Environment.SetEnvironmentVariable("Authentication__Audience", configureSigning ? Audience : null);
-        Environment.SetEnvironmentVariable("ConnectionStrings__EduPlatform", "");
-
         _account = TeacherAccount.Create(TeacherId, "+989123456789", DateTimeOffset.UtcNow);
         _account.VerifyPhone();
         Profile = TeacherProfile.Create(TeacherId, "Initial Teacher", DateTimeOffset.UtcNow);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (!disposing) return;
-        Environment.SetEnvironmentVariable("Authentication__SigningKey", _previousSigningKey);
-        Environment.SetEnvironmentVariable("Authentication__Issuer", _previousIssuer);
-        Environment.SetEnvironmentVariable("Authentication__Audience", _previousAudience);
-        Environment.SetEnvironmentVariable("ConnectionStrings__EduPlatform", _previousConnectionString);
     }
 
     public string CreateStudentToken(Guid subject) =>
