@@ -50,7 +50,7 @@ public static class IdentityEndpoints
                 return Results.Problem(statusCode: StatusCodes.Status500InternalServerError,
                     title: "Registration could not be completed.");
             }
-        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentPhone("student.register")));
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentOtpPhone("student.register")));
 
         group.MapPost("/verify-phone", async Task<IResult> (
             VerifyStudentPhoneRequest request,
@@ -92,7 +92,7 @@ public static class IdentityEndpoints
             }
 
             return Results.Accepted(value: new { message = "If the account is eligible, a code has been sent." });
-        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentPhone("student.sign-in.request-code")));
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.StudentOtpPhone("student.sign-in.request-code")));
 
         group.MapPost("/sign-in/verify-code", async Task<IResult> (
             SignInVerifyCode request,
@@ -230,7 +230,7 @@ public static class IdentityEndpoints
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             }
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
-            IdentityRateLimitDescriptors.StudentSubject("student.phone-change.request-code")));
+            IdentityRateLimitDescriptors.StudentPhoneChangeOtp("student.phone-change.request-code")));
 
         phoneChange.MapPost("/confirm", async Task<IResult> (
             ConfirmStudentPhoneChangeRequest request,
