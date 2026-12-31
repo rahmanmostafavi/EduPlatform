@@ -40,7 +40,7 @@ class _UnusedProofProvider implements OfflineDeviceKeyProvider {
 void main() {
   group('Offline grant local storage gate', () {
     const entitlement = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    const device = 'AABBCCDD'.padRight(64, '0');
+    const device = 'AABBCCDD00000000000000000000000000000000000000000000000000000000';
     final now = DateTime.utc(2026, 12, 31);
     final storage = _MemoryLicenseStorage();
     late StudentOfflineLicenseService service;
@@ -74,7 +74,7 @@ void main() {
         entitlementId: entitlement, expectedDeviceId: device, now: now,
       ), isNotNull);
       expect(await service.loadValidOfflineGrant(
-        entitlementId: entitlement, expectedDeviceId: 'different-device', now: now,
+        entitlementId: entitlement, expectedDeviceId: 'BBCCDDEE00000000000000000000000000000000000000000000000000000000', now: now,
       ), isNull);
       expect(storage.values, isEmpty);
     });
@@ -101,7 +101,7 @@ void main() {
       final grant = OfflineMediaLicenseGrant.fromJson({
         'licenseId': 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',
         'licenseToken': 'opaque-secret-token',
-        'deviceId': 'AABBCC'.padRight(64, '0'),
+        'deviceId': 'AABBCCDD00000000000000000000000000000000000000000000000000000000',
         'issuedAt': issued.toIso8601String(),
         'expiresAt': expires.toIso8601String(),
       });
