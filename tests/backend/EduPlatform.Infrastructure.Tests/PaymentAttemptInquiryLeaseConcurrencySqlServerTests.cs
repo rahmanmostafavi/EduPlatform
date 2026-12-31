@@ -62,6 +62,7 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
                 .Select(index => PaymentAttempt.Create(
                     purchase.Id, "test-provider", $"lease-race-{index}", now.AddMinutes(-3), now.AddMinutes(30)))
                 .ToArray();
+            var attemptIds = attempts.Select(attempt => attempt.Id).ToArray();
 
             await using (var setup = new EduPlatformDbContext(options))
             {
@@ -98,7 +99,7 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
             await using (var verify = new EduPlatformDbContext(options))
             {
                 var persisted = await verify.PaymentAttempts.AsNoTracking()
-                    .Where(item => attempts.Select(attempt => attempt.Id).Contains(item.Id))
+                    .Where(item => attemptIds.Contains(item.Id))
                     .ToListAsync();
 
                 Assert.Equal(attemptCount, persisted.Count);
