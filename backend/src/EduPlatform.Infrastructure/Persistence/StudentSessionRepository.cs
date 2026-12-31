@@ -56,6 +56,63 @@ public sealed class StudentSessionRepository(EduPlatformDbContext dbContext) : I
         }
     }
 
+    public async Task<bool> VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
+        StudentSession session,
+        SecurityAuditEvent auditEvent,
+        string expectedPhoneNumberE164,
+        int maximumActiveSessions,
+        DateTimeOffset now,
+        TimeSpan inactivityLimit,
+        Func<CancellationToken, Task<bool>> verifyOtp,
+        CancellationToken cancellationToken)
+    {
+        if (maximumActiveSessions <= 0)
+            throw new ArgumentOutOfRangeException(nameof(maximumActiveSessions));
+        ArgumentNullException.ThrowIfNull(verifyOtp);
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+
+        // Re-check account state and phone under the same transaction as OTP consumption.
+        var accountIsValid = await dbContext.StudentAccounts.AnyAsync(
+            x => x.Id == session.StudentAccountId &&
+                 x.PhoneNumberE164 == expectedPhoneNumberE164 &&
+                 x.Status == StudentAccountStatus.Active,
+            cancellationToken);
+        if (!accountIsValid)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        // Serializable range protection prevents concurrent sign-ins from exceeding the device cap.
+        var activeCount = await dbContext.StudentSessions
+            .Where(x => x.StudentAccountId == session.StudentAccountId)
+            .Where(x => x.RevokedAt == null)
+            .Where(x => x.RefreshTokenExpiresAt > now)
+            .Where(x => x.LastActivityAt > now - inactivityLimit)
+            .CountAsync(cancellationToken);
+        if (activeCount >= maximumActiveSessions)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        // SqlOneTimePasswordService detects this ambient transaction and does not commit it independently.
+        // Commit a failed verification so attempt counters/expiry state persist, without creating a session.
+        if (!await verifyOtp(cancellationToken))
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return false;
+        }
+
+        dbContext.StudentSessions.Add(session);
+        dbContext.SecurityAuditEvents.Add(auditEvent);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public async Task<IReadOnlyList<StudentSession>> ListActiveForAccountAsync(
         Guid studentAccountId, DateTimeOffset now, TimeSpan inactivityLimit, CancellationToken cancellationToken) =>
         await dbContext.StudentSessions.AsNoTracking()
