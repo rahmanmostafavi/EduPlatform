@@ -29,6 +29,33 @@ public sealed class StudentSessionService(
         return new CreatedStudentSession(session.Id, studentAccountId, rawToken, session.RefreshTokenExpiresAt);
     }
 
+    public async Task<CreatedStudentSession?> CreateAfterOtpVerificationAsync(
+        Guid studentAccountId,
+        string expectedPhoneNumberE164,
+        string? deviceLabel,
+        Func<CancellationToken, Task<bool>> verifyOtp,
+        CancellationToken cancellationToken)
+    {
+        var account = await accountRepository.GetByIdAsync(studentAccountId, cancellationToken);
+        if (account is null || account.Status != StudentAccountStatus.Active ||
+            !string.Equals(account.PhoneNumberE164, expectedPhoneNumberE164, StringComparison.Ordinal))
+            return null;
+
+        var now = timeProvider.GetUtcNow();
+        var rawToken = CreateOpaqueToken();
+        var session = StudentSession.Create(studentAccountId, HashToken(rawToken), now,
+            now + RefreshTokenLifetime, deviceLabel);
+        var audit = SecurityAuditEvent.Create(now, "session.created", studentAccountId,
+            session.Id, "success", "student");
+
+        if (!await sessionRepository.VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
+            session, audit, expectedPhoneNumberE164, MaximumActiveSessions, now,
+            InactivityLimit, verifyOtp, cancellationToken))
+            return null;
+
+        return new CreatedStudentSession(session.Id, studentAccountId, rawToken, session.RefreshTokenExpiresAt);
+    }
+
     public async Task<RotatedStudentSession?> RotateAsync(string rawRefreshToken, Guid refreshRequestId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512 || refreshRequestId == Guid.Empty) return null;
