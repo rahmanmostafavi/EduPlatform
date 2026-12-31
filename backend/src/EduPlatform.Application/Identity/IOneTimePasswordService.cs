@@ -13,6 +13,11 @@ public interface IOneTimePasswordService
     Task RequestCodeAsync(string phoneNumberE164, string purpose, CancellationToken cancellationToken) =>
         Task.FromException(new NotSupportedException("Purpose-bound OTP issuance is not supported by this implementation."));
 
+    /// <summary>Invalidates the latest pending or active challenge for a phone and purpose.</summary>
+    /// <remarks>Implementations that cannot invalidate persisted challenges must fail closed by returning false.</remarks>
+    Task<bool> InvalidateCodeAsync(string phoneNumberE164, string purpose, CancellationToken cancellationToken) =>
+        Task.FromResult(false);
+
     /// <summary>Verifies a code only when it was issued for the same security purpose.</summary>
     /// <remarks>Legacy implementations fail closed rather than accepting an unscoped code.</remarks>
     Task<bool> VerifyCodeAsync(
