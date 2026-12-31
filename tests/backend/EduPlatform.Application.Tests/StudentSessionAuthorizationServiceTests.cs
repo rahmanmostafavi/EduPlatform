@@ -117,8 +117,10 @@ public sealed class StudentSessionAuthorizationServiceTests
         public Task<StudentAccount?> GetByIdAsync(Guid accountId, CancellationToken cancellationToken) => Task.FromResult<StudentAccount?>(null);
         public Task<StudentAccount?> GetByPhoneNumberAsync(string phoneNumberE164, CancellationToken cancellationToken) => Task.FromResult<StudentAccount?>(null);
         public Task UpdateAsync(StudentAccount updatedAccount, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId, string newPhoneNumberE164,
-            DateTimeOffset changedAt, CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId,
+            string expectedCurrentPhoneNumberE164, string newPhoneNumberE164, DateTimeOffset changedAt,
+            Func<CancellationToken, Task<bool>> verifyOwnershipCodes, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
     }
 
     private sealed class FakeSessions : IStudentSessionRepository
