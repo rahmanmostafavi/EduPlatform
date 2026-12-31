@@ -171,13 +171,18 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
 
             // Worker-first ordering: a valid inquiry result is committed before the provider callback.
             // The later verified callback must still complete the purchase and grant exactly one entitlement.
+            // Use a distinct student for the same course: the entitlement model intentionally
+            // permits only one entitlement per student/course, even across separate purchases.
+            var secondStudent = StudentAccount.Create("+989123456780", now.AddDays(-1));
+            secondStudent.VerifyPhone();
             var secondPurchase = CoursePurchase.Create(
-                student.Id, course.Id, version.Id, teacher.Id, "Mathematics 7", 1,
+                secondStudent.Id, course.Id, version.Id, teacher.Id, "Mathematics 7", 1,
                 "IRR", 120_000, 0, now.AddMinutes(-2));
             var secondAttempt = PaymentAttempt.Create(
                 secondPurchase.Id, "test-provider", "lease-race-worker-first", now.AddMinutes(-1), now.AddMinutes(30));
             await using (var seedSecond = new EduPlatformDbContext(options))
             {
+                seedSecond.StudentAccounts.Add(secondStudent);
                 seedSecond.CoursePurchases.Add(secondPurchase);
                 seedSecond.PaymentAttempts.Add(secondAttempt);
                 await seedSecond.SaveChangesAsync();
