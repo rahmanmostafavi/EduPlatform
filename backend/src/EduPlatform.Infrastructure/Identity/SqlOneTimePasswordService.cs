@@ -34,6 +34,28 @@ public sealed class SqlOneTimePasswordService(EduPlatformDbContext dbContext, IO
         catch { challenge.MarkDeliveryFailed(); MarkCodeHashModified(challenge); await dbContext.SaveChangesAsync(CancellationToken.None); throw; }
         challenge.ActivateAfterSuccessfulDelivery(timeProvider.GetUtcNow()); await dbContext.SaveChangesAsync(CancellationToken.None);
     }
+    public async Task<bool> InvalidateCodeAsync(string phoneNumberE164, string purpose, CancellationToken cancellationToken)
+    {
+        if (!IsValidInput(phoneNumberE164, purpose))
+            return false;
+
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        var challenge = await GetLatestLockedAsync(phoneNumberE164, purpose, cancellationToken);
+        if (challenge is null ||
+            challenge.Status is not OtpChallengeStatus.PendingDelivery and not OtpChallengeStatus.Active)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return false;
+        }
+
+        challenge.Invalidate();
+        MarkCodeHashModified(challenge);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
     public Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, CancellationToken cancellationToken) => VerifyCodeAsync(phoneNumberE164, code, DefaultPurpose, cancellationToken);
     public async Task<bool> VerifyCodeAsync(string phoneNumberE164, string code, string purpose, CancellationToken cancellationToken)
     {
