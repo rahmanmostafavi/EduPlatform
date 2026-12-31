@@ -13,7 +13,49 @@ public sealed class PaymentAttemptTests
         var attempt=Create();
         Assert.Equal(PaymentAttemptStatus.Initiating,attempt.Status);
         Assert.Equal(0,attempt.InquiryCount);
+        Assert.Equal(attempt.CreatedAt.AddMinutes(1),attempt.NextInquiryAt);
+    }
+
+    [Fact]
+    public void InitiatingAttemptCanRecordInquiryAfterAmbiguousCheckoutStart()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+
+        attempt.RecordInquiry("Unknown",now.AddMinutes(1),now.AddMinutes(6),"Timeout");
+
+        Assert.Equal(PaymentAttemptStatus.Initiating,attempt.Status);
+        Assert.Equal(1,attempt.InquiryCount);
+        Assert.Equal(now.AddMinutes(6),attempt.NextInquiryAt);
+    }
+
+    [Fact]
+    public void ProviderVerifiedPaidInquiryCanCompleteInitiatingAttemptWithoutStoredReference()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+
+        attempt.MarkSucceeded("provider-reference-from-inquiry",now.AddMinutes(2));
+
+        Assert.Equal(PaymentAttemptStatus.Succeeded,attempt.Status);
+        Assert.Equal("provider-reference-from-inquiry",attempt.ProviderPaymentReference);
         Assert.Null(attempt.NextInquiryAt);
+    }
+
+    [Fact]
+    public void DefinitiveNegativeInquiryTransitionsAttemptToFailed()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+
+        attempt.RecordInquiry("DefinitelyNotPaid",now.AddMinutes(2),now.AddMinutes(7),"DECLINED");
+
+        Assert.Equal(PaymentAttemptStatus.Failed,attempt.Status);
+        Assert.Equal("DECLINED",attempt.FailureCode);
+        Assert.Equal(now.AddMinutes(2),attempt.FailedAt);
+        Assert.Null(attempt.NextInquiryAt);
+        Assert.Equal(1,attempt.InquiryCount);
+        Assert.Equal("DefinitelyNotPaid",attempt.LastInquiryOutcome);
     }
 
     [Fact]
