@@ -58,6 +58,7 @@ public sealed class PaymentAttempt
         if(providerExpiresAt is not null) ExpiresAt=providerExpiresAt.Value;
         Status=PaymentAttemptStatus.Pending;
         NextInquiryAt=ExpiresAt;
+        ClearInquiryLease();
     }
 
     public void MarkFailed(string code,DateTimeOffset at)
@@ -91,6 +92,16 @@ public sealed class PaymentAttempt
         NextInquiryAt=at;
     }
 
+    public void AssignInquiryLease(Guid leaseId,DateTimeOffset leaseUntil)
+    {
+        if(leaseId==Guid.Empty) throw new ArgumentException("Inquiry lease is required.",nameof(leaseId));
+        if(leaseUntil<=DateTimeOffset.UtcNow) throw new ArgumentOutOfRangeException(nameof(leaseUntil));
+        if(Status is not (PaymentAttemptStatus.Initiating or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
+            throw new InvalidOperationException("Only non-terminal payment attempts can be leased.");
+        InquiryLeaseId=leaseId;
+        InquiryLeaseUntil=leaseUntil;
+    }
+
     public void RecordInquiry(Guid leaseId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode=null)
     {
         if(leaseId==Guid.Empty) throw new ArgumentException("Inquiry lease is required.",nameof(leaseId));
@@ -115,6 +126,7 @@ public sealed class PaymentAttempt
             FailedAt=checkedAt;
             Status=PaymentAttemptStatus.Failed;
             NextInquiryAt=null;
+            ClearInquiryLease();
             return;
         }
         NextInquiryAt=nextInquiryAt;
