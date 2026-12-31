@@ -53,15 +53,19 @@ public sealed class StudentPhoneChangeRateLimitCoverageTests
         Assert.Equal(HttpStatusCode.ServiceUnavailable, requestCode.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, confirm.StatusCode);
         Assert.Equal(2, store.Batches.Count);
-        Assert.All(store.Batches, buckets =>
-        {
-            Assert.Equal(4, buckets.Length);
-            Assert.Equal("identity.network.v1", buckets[0].PolicyId);
-            Assert.Equal("identity.identifier.v1", buckets[1].PolicyId);
-            Assert.Equal(StudentAuthenticationHandler.StudentId.ToString("N"), buckets[1].PartitionKey);
-            Assert.StartsWith("identity.action.student.phone-change.", buckets[2].PolicyId);
-            Assert.Equal("identity.global.v1", buckets[3].PolicyId);
-        });
+        Assert.Equal(8, store.Batches[0].Length);
+        Assert.Equal(4, store.Batches[1].Length);
+        var requestBuckets = store.Batches[0];
+        Assert.Equal("identity.network.v1", requestBuckets[0].PolicyId);
+        Assert.Equal("identity.identifier.v1", requestBuckets[1].PolicyId);
+        Assert.Equal(StudentAuthenticationHandler.StudentId.ToString("N"), requestBuckets[1].PartitionKey);
+        Assert.StartsWith("identity.action.student.phone-change.", requestBuckets[2].PolicyId);
+        Assert.Equal("identity.global.v1", requestBuckets[3].PolicyId);
+        Assert.Equal("+989123456780", requestBuckets[4].PartitionKey);
+        Assert.Equal("otp.phone.minute.v1", requestBuckets[4].PolicyId);
+        Assert.Equal("otp.phone.hour.v1", requestBuckets[5].PolicyId);
+        Assert.Equal("otp.phone.day.v1", requestBuckets[6].PolicyId);
+        Assert.Equal("otp.global.day.v1", requestBuckets[7].PolicyId);
     }
 
     private sealed class StudentAuthenticationHandler(
