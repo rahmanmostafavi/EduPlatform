@@ -44,6 +44,19 @@ public sealed class PaymentAttemptReconciliationWorker(
         foreach(var attempt in due)
         {
             ct.ThrowIfCancellationRequested();
+            var eligibilityCheckedAt=clock.GetUtcNow();
+            if(attempt.InquiryCount>=MaximumProviderInquiries ||
+                eligibilityCheckedAt-attempt.CreatedAt>=MaximumRetryAge)
+            {
+                await repository.RecordInquiryAsync(attempt.AttemptId,leaseId,"ManualReviewRequired",
+                    eligibilityCheckedAt,null,
+                    attempt.InquiryCount>=MaximumProviderInquiries
+                        ? "MaximumInquiryCountReached"
+                        : "MaximumInquiryAgeReached",ct);
+                logger.LogWarning("Payment attempt {AttemptId} reached automatic reconciliation limits and requires manual review.",
+                    attempt.AttemptId);
+                continue;
+            }
             try
             {
                 var gateway=resolver.Resolve(attempt.ProviderCode);
