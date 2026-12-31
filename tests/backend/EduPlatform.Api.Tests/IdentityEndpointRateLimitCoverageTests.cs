@@ -187,7 +187,7 @@ public sealed class IdentityEndpointRateLimitCoverageTests
 
     private sealed class RecordingRateLimitStore : IIdentityRateLimitStore
     {
-        private readonly ConcurrentBag<IdentityRateLimitBucket[]> _batches = new();
+        private readonly ConcurrentQueue<IdentityRateLimitBucket[]> _batches = new();
         private int _callCount;
 
         public int CallCount => Volatile.Read(ref _callCount);
@@ -197,7 +197,7 @@ public sealed class IdentityEndpointRateLimitCoverageTests
             IReadOnlyCollection<IdentityRateLimitBucket> buckets,
             CancellationToken cancellationToken)
         {
-            _batches.Add(buckets.ToArray());
+            _batches.Enqueue(buckets.ToArray());
             Interlocked.Increment(ref _callCount);
             return Task.FromResult(true);
         }
