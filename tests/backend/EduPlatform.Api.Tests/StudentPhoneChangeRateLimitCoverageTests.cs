@@ -62,9 +62,10 @@ public sealed class StudentPhoneChangeRateLimitCoverageTests
         Assert.StartsWith("identity.action.student.phone-change.", requestBuckets[2].PolicyId);
         Assert.Equal("identity.global.v1", requestBuckets[3].PolicyId);
         Assert.Equal("+989123456780", requestBuckets[4].PartitionKey);
-        Assert.Equal("otp.phone.minute.v1", requestBuckets[4].PolicyId);
-        Assert.Equal("otp.phone.hour.v1", requestBuckets[5].PolicyId);
-        Assert.Equal("otp.phone.day.v1", requestBuckets[6].PolicyId);
+        Assert.Equal("otp.phone.hour.v1", requestBuckets[4].PolicyId);
+        Assert.Equal("otp.phone.day.v1", requestBuckets[5].PolicyId);
+        Assert.Equal(StudentAuthenticationHandler.StudentId.ToString("N"), requestBuckets[6].PartitionKey);
+        Assert.Equal("otp.account.day.v1", requestBuckets[6].PolicyId);
         Assert.Equal("otp.global.day.v1", requestBuckets[7].PolicyId);
     }
 
