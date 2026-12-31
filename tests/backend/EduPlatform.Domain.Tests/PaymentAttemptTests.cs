@@ -90,8 +90,7 @@ public sealed class PaymentAttemptTests
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
         attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
         attempt.MarkSucceeded("provider-ref",now.AddSeconds(1));
-        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
-        Assert.Throws<InvalidOperationException>(()=>attempt.RecordInquiry(leaseId,"Paid",now.AddSeconds(2),null));
+        Assert.Throws<InvalidOperationException>(()=>attempt.AssignInquiryLease(Guid.NewGuid(),now.AddMinutes(5)));
     }
     [Fact]
     public void ManualReviewStopsAutomaticRetriesWithoutCountingAsProviderInquiry()
