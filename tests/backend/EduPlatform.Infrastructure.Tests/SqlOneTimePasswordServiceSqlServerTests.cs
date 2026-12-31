@@ -81,6 +81,32 @@ public sealed class SqlOneTimePasswordServiceSqlServerTests
     }
 
     [Fact]
+    public async Task InvalidationRevokesActivePhoneChangeChallengeAndErasesDigest()
+    {
+        var connection = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connection)) return;
+        await using var database = await TestDatabase.CreateAsync(connection);
+        var delivery = new CapturingDelivery();
+        await using (var context = database.CreateContext())
+        {
+            var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+            await service.RequestCodeAsync(PhoneOne, "student-phone-change", CancellationToken.None);
+            Assert.True(await service.InvalidateCodeAsync(PhoneOne, "student-phone-change", CancellationToken.None));
+        }
+
+        var code = delivery.GetCode(PhoneOne);
+        await using (var verification = database.CreateContext())
+        {
+            var challenge = await verification.OtpChallenges.AsNoTracking().SingleAsync();
+            Assert.Equal(OtpChallengeStatus.Failed, challenge.Status);
+            Assert.All(challenge.CodeHash, value => Assert.Equal(0, value));
+            var service = new SqlOneTimePasswordService(verification, delivery, TimeProvider.System, HmacKey);
+            Assert.False(await service.VerifyCodeAsync(
+                PhoneOne, code, "student-phone-change", CancellationToken.None));
+        }
+    }
+
+    [Fact]
     public async Task ConcurrentVerificationCanConsumeChallengeOnlyOnce()
     {
         var connection = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
