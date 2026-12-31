@@ -105,7 +105,6 @@ class StudentAuthSession {
     await _withStorageLock(() async {
       if (generation != _credentialGeneration) return;
       await _storage.write(key: _sessionIdKey, value: sessionId);
-        await _storage.write(key: _studentAccountIdKey, value: studentAccountId.toLowerCase());
       await _storage.write(key: _studentAccountIdKey, value: studentAccountId.toLowerCase());
       await _storage.write(key: _refreshTokenKey, value: refreshToken);
       await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiresAt!);
@@ -195,6 +194,7 @@ class StudentAuthSession {
       final persisted = await _withStorageLock(() async {
         if (generation != _credentialGeneration) return false;
         await _storage.write(key: _sessionIdKey, value: sessionId);
+        await _storage.write(key: _studentAccountIdKey, value: studentAccountId.toLowerCase());
         await _storage.write(key: _refreshTokenKey, value: rotated);
         await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiry!);
         await _storage.write(key: _accessTokenKey, value: access);
