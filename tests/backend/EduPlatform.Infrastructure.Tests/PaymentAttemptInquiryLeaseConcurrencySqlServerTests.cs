@@ -5,6 +5,7 @@ using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace EduPlatform.Infrastructure.Tests;
@@ -68,6 +69,25 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
             await using (var setup = new EduPlatformDbContext(options))
             {
                 await setup.Database.MigrateAsync();
+                // Payment inquiry lease changes are delivered as an idempotent deployment SQL script,
+                // not an EF Core migration. Apply the same script in this isolated integration database.
+                var repositoryRoot = FindRepositoryRoot();
+                var leaseMigrationPath = Path.Combine(repositoryRoot, "backend", "database", "migrations",
+                    "202612310005_AddPaymentInquiryLeases.sql");
+                var leaseMigration = await File.ReadAllTextAsync(leaseMigrationPath);
+                await using (var migrationConnection = new SqlConnection(databaseBuilder.ConnectionString))
+                {
+                    await migrationConnection.OpenAsync();
+                    foreach (var batch in Regex.Split(leaseMigration,
+                        @"^\\s*GO\\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)
+                        .Where(batch => !string.IsNullOrWhiteSpace(batch)))
+                    {
+                        await using var migrationCommand = migrationConnection.CreateCommand();
+                        migrationCommand.CommandText = batch;
+                        migrationCommand.CommandTimeout = 60;
+                        await migrationCommand.ExecuteNonQueryAsync();
+                    }
+                }
                 setup.StudentAccounts.Add(student);
                 setup.TeacherProfiles.Add(teacher);
                 setup.Courses.Add(course);
@@ -208,4 +228,18 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
             await drop.ExecuteNonQueryAsync();
         }
     }
+    private static string FindRepositoryRoot()
+    {
+        for (DirectoryInfo? directory = new DirectoryInfo(AppContext.BaseDirectory);
+             directory is not null;
+             directory = directory.Parent)
+        {
+            if (Directory.Exists(Path.Combine(directory.FullName, "backend", "database", "migrations")))
+                return directory.FullName;
+        }
+
+        throw new DirectoryNotFoundException(
+            "Could not locate backend/database/migrations from the test output directory.");
+    }
+
 }
