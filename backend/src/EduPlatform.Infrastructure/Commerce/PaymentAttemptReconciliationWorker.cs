@@ -49,8 +49,13 @@ public sealed class PaymentAttemptReconciliationWorker(
                 var gateway=resolver.Resolve(attempt.ProviderCode);
                 if(gateway is not IPaymentGatewayInquiry inquiry)
                 {
+                    // A missing capability is configuration, not a transient provider result.
+                    // Do not burn the provider-inquiry retry budget or loop indefinitely.
                     var checkedAt=clock.GetUtcNow();
-                    await RecordRetryOrReviewAsync(repository,attempt,leaseId,checkedAt,"Unsupported","InquiryNotSupported",ct);
+                    await repository.RecordInquiryAsync(attempt.AttemptId,leaseId,"ManualReviewRequired",
+                        checkedAt,null,"InquiryNotSupported",ct);
+                    logger.LogWarning("Payment provider {ProviderCode} does not support inquiry; attempt {AttemptId} requires manual review.",
+                        attempt.ProviderCode,attempt.AttemptId);
                     continue;
                 }
                 using var inquiryTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
