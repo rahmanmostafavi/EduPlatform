@@ -1,8 +1,8 @@
 namespace EduPlatform.Api.Identity;
 
 /// <summary>
-/// Bounded, deployment-configurable limits for the four code-owned identity
-/// rate-limit dimensions. Request payloads cannot select or override these values.
+/// Bounded, deployment-configurable limits for identity API traffic and OTP issuance.
+/// Request payloads cannot select or override these values.
 /// </summary>
 public sealed class IdentityRateLimitOptions
 {
