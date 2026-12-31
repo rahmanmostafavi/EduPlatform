@@ -1,11 +1,11 @@
 # Backend
 
-.NET 10 solution with Clean Architecture project boundaries:
+.NET 10 modular monolith with Clean Architecture boundaries:
 
-- `src/EduPlatform.Domain` — student account and persistent session domain invariants
-- `src/EduPlatform.Application` — registration, OTP verification/sign-in, and session lifecycle use cases
-- `src/EduPlatform.Infrastructure` — EF Core SQL Server repositories, DbContext, and development OTP engine
-- `src/EduPlatform.Api` — HTTP API host, health endpoints, identity routes, JWT bearer setup, and IP rate limiting
+- `src/EduPlatform.Domain` — student, teacher, administrator, session, OTP, commerce, and offline-license invariants.
+- `src/EduPlatform.Application` — identity, account lifecycle, authorization, purchase/payment, catalog, and offline-license use cases.
+- `src/EduPlatform.Infrastructure` — EF Core SQL Server persistence, identity repositories, OTP orchestration, rate-limit storage, and security workers.
+- `src/EduPlatform.Api` — HTTP endpoints, JWT authentication, authorization policies, trusted-proxy handling, and production readiness checks.
 
 ## Run locally
 
@@ -20,29 +20,48 @@ Health endpoints:
 - `GET /api/v1/health`
 - `GET /health`
 
-## Identity endpoints
+The API configures SQL Server infrastructure when `ConnectionStrings:EduPlatform` is supplied. Development/test startup can run without production signing configuration, but protected identity operations remain unavailable until their required dependencies are configured.
 
-- `POST /api/v1/identity/register` — create pending account and request OTP
-- `POST /api/v1/identity/verify-phone` — verify OTP and activate pending account
-- `POST /api/v1/identity/sign-in/request-code` — request OTP for an active account (uniform response)
-- `POST /api/v1/identity/sign-in/verify-code` — verify OTP, create persistent session, and issue access/refresh tokens
-- `POST /api/v1/identity/session/refresh` — rotate refresh token and issue a new access token
-- `POST /api/v1/identity/session/logout` — revoke the session using its current refresh token
+## Identity and session capabilities
 
-The API only configures SQL Server infrastructure when `ConnectionStrings:EduPlatform` is supplied. Identity routes fail closed when required persistence, OTP delivery, or token signing configuration is missing. The initial SQL scripts are `database/migrations/001_student_accounts.sql` and `database/migrations/002_student_sessions.sql`; they are intentionally not applied automatically by the API.
+The current implementation includes:
 
-## Access-token configuration
+- Student registration, phone verification, OTP sign-in, and phone-number change.
+- SQL-backed OTP challenge persistence and verification when `Identity:Otp:HmacKey` is configured; HMAC digests are persisted instead of plaintext OTP values.
+- Purpose separation, expiry, resend cooldown, attempt limits, one-time consumption, and atomic dual-phone verification for phone changes.
+- Persistent student and teacher sessions, 15-minute access tokens, refresh-token rotation, replay detection, and token-family revocation.
+- Lost-response refresh recovery bound to a client-generated request ID and a short recovery window.
+- Active-session listing, logout, logout-all, and a maximum of two active student devices.
+- Database-backed authorization and security audit events.
+- Administrator bootstrap, password hashing, TOTP MFA, recovery codes, session controls, and permission-based authorization.
+- SQL-backed distributed identity rate limiting and configurable trusted-proxy boundaries.
 
-Configure these deployment environment variables (use secret management; never commit real values):
+The Android student app includes encrypted credential storage, refresh coordination, logout cleanup, account-deletion flow, and offline-license client foundations.
 
-- `Authentication__SigningKey` — random secret with at least 32 UTF-8 bytes
-- `Authentication__Issuer` — trusted issuer identifier
-- `Authentication__Audience` — intended API audience
+## Configuration and production gate
 
-When configured, the API issues HS256 JWT access tokens with a 15-minute maximum lifetime and validates issuer, audience, signature, and expiry through JWT bearer middleware. Signing configuration is optional for health-only local startup, but sign-in and refresh return `503` until it is supplied. Requests presenting a student JWT are centrally checked during JWT validation: the `account_type=student` claim, account/session identifiers, active account status, live database-backed session, and 30-day inactivity bound are enforced before endpoint authorization. Route-level authorization policies are still required to protect each non-public endpoint.
+Use secret management for all deployment secrets; never commit real values.
 
-## Identity implementation status
+- `ConnectionStrings__EduPlatform` — SQL Server connection string.
+- `Authentication__SigningKey` — random secret with at least 32 UTF-8 bytes.
+- `Authentication__Issuer` and `Authentication__Audience` — trusted token issuer and intended API audience.
+- `Identity__Otp__HmacKey` — base64-encoded random key of at least 32 bytes.
+- Dedicated AES-256-GCM keys are also required for the student refresh-recovery and administrator MFA recovery-result protection features; see the deployment documents.
 
-The Domain layer includes `PendingVerification`, `Active`, and `Suspended` account statuses, Iranian mobile E.164 validation, and session rules. Session refresh credentials are opaque cryptographically random values; only SHA-256 hashes are persisted. Session creation enforces a maximum of two active devices in a SQL serializable transaction. Refresh rotation uses EF Core row-version concurrency; consumed-token reuse triggers token-family revocation and security audit. Session creation, refresh, logout, and replay events are audited. Identity API endpoints use distributed SQL-backed rate limiting.
+**Production startup is intentionally blocked.** The SQL-backed OTP service exists, but the default registered OTP delivery adapter is `UnconfiguredOneTimePasswordDelivery`; no real SMS provider has been selected or integrated. Do not remove the readiness gate or use a configuration flag to bypass it. Production OTP delivery, staging evidence, monitoring, alerting, trusted-proxy verification, and load validation remain release gates. See [the production readiness gate](../docs/deployment/production-startup-readiness-gate.md).
 
-The OTP engine is single-process, memory-backed development code: six-digit cryptographically random codes, SHA-256 hashes held in memory, three-minute expiry, a five-attempt cap, one-time verification, and a 60-second resend cooldown. Do not deploy this OTP engine in multi-instance or production environments. Outstanding identity work includes production SMS vendor integration, dual-OTP phone-change workflow, route-level authorization audit for protected endpoints, and staging validation of provider delivery and device-limit behavior.
+If `Identity:Otp:HmacKey` is absent in development, infrastructure uses the in-memory OTP service. That fallback is for local development only and is not safe for multi-instance deployment.
+
+## Database changes
+
+The repository contains EF Core migrations under `src/EduPlatform.Infrastructure/Persistence/Migrations` and separately maintained SQL scripts under `database/migrations`. The API does not automatically execute the standalone SQL scripts. Review and apply those scripts through the database deployment process in dependency order; do not assume that running the API applies them.
+
+SQL Server integration tests require `EDUPLATFORM_SQLSERVER_TEST_CONNECTION`. A test run that omits this variable does not validate SQL Server integration behavior. See the CI workflows and the deployment/security documentation for the required evidence.
+
+## Current limitations
+
+- A production SMS provider and end-to-end delivery verification are not implemented.
+- Payment-provider selection, credentials, provider-backed callback verification, and staging reconciliation remain incomplete.
+- Offline media licensing foundations exist, but end-to-end protected media packaging, encrypted download/playback, renewal, and device-level acceptance testing remain.
+- Complete learning workflows (assessments, results, progress synchronization, teacher Q&A), final admin/teacher operational screens, and production operations/release evidence remain to be completed.
+- The CI results for the latest branch head must be checked before treating a change as validated.
