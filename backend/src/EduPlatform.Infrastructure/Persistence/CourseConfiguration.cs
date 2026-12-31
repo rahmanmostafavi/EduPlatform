@@ -1,4 +1,5 @@
 using EduPlatform.Domain.Content;
+using EduPlatform.Domain.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -18,6 +19,10 @@ public sealed class CourseConfiguration : IEntityTypeConfiguration<Course>
         entity.Property(x => x.UpdatedAt).IsRequired();
         entity.Property(x => x.IsArchived).IsRequired();
         entity.HasIndex(x => new { x.IsArchived, x.GradeLevel, x.SubjectCode });
+        entity.HasOne(x => x.TeacherProfile)
+            .WithMany()
+            .HasForeignKey(x => x.OwnerTeacherId)
+            .OnDelete(DeleteBehavior.Restrict);
         entity.HasMany(x => x.Versions).WithOne().HasForeignKey("CourseId").OnDelete(DeleteBehavior.Restrict);
         entity.Navigation(x => x.Versions).UsePropertyAccessMode(PropertyAccessMode.Field);
     }

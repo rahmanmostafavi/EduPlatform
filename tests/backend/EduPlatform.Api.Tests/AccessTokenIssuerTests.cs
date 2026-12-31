@@ -36,6 +36,51 @@ public sealed class AccessTokenIssuerTests
     }
 
     [Fact]
+    public void IssueTeacherCreatesTokenWithTeacherAccountTypeAndRole()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
+        var accountId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:SigningKey"] = "a-test-signing-key-with-at-least-32-bytes",
+                ["Authentication:Issuer"] = "EduPlatform.Tests",
+                ["Authentication:Audience"] = "EduPlatform.Student"
+            })
+            .Build();
+
+        var issued = new AccessTokenIssuer(configuration, new FixedTimeProvider(now))
+            .IssueTeacher(accountId, sessionId);
+        var parsed = new JwtSecurityTokenHandler().ReadJwtToken(issued.Token);
+
+        Assert.Equal(accountId.ToString(), parsed.Subject);
+        Assert.Equal(sessionId.ToString(), parsed.Claims.Single(x => x.Type == "sid").Value);
+        Assert.Equal("teacher", parsed.Claims.Single(x => x.Type == "account_type").Value);
+        Assert.Equal("Teacher", parsed.Claims.Single(x => x.Type == "role").Value);
+    }
+
+    [Fact]
+    public void IssueStudentMarksTokenAsStudent()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:SigningKey"] = "a-test-signing-key-with-at-least-32-bytes",
+                ["Authentication:Issuer"] = "EduPlatform.Tests",
+                ["Authentication:Audience"] = "EduPlatform.Student"
+            })
+            .Build();
+
+        var issued = new AccessTokenIssuer(configuration, new FixedTimeProvider(DateTimeOffset.UtcNow))
+            .Issue(Guid.NewGuid(), Guid.NewGuid());
+        var parsed = new JwtSecurityTokenHandler().ReadJwtToken(issued.Token);
+
+        Assert.Equal("student", parsed.Claims.Single(x => x.Type == "account_type").Value);
+        Assert.Equal("Student", parsed.Claims.Single(x => x.Type == "role").Value);
+    }
+
+    [Fact]
     public void IssueRejectsMissingOrWeakSigningConfiguration()
     {
         var configuration = new ConfigurationBuilder()

@@ -1,4 +1,5 @@
 using EduPlatform.Application.Content;
+using EduPlatform.Application.Identity;
 
 namespace EduPlatform.Api.Catalog;
 
@@ -36,6 +37,28 @@ public static class CatalogEndpoints
             }
         })
         .WithName("GetPublishedCourseCatalog")
+        .WithTags("Catalog");
+
+        endpoints.MapGet("/api/v1/catalog/teachers/{teacherId:guid}", async Task<IResult> (
+            Guid teacherId,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (teacherId == Guid.Empty)
+                return Results.BadRequest(new { message = "A valid teacher identifier is required." });
+
+            if (services.GetService<ITeacherProfileRepository>() is null)
+            {
+                return Results.Problem(
+                    title: "Teacher profiles are not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            var profile = await services.GetRequiredService<GetPublicTeacherProfileService>()
+                .GetAsync(teacherId, cancellationToken);
+            return profile is null ? Results.NotFound() : Results.Ok(profile);
+        })
+        .WithName("GetPublicTeacherProfile")
         .WithTags("Catalog");
 
         return endpoints;

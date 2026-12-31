@@ -29,7 +29,8 @@ public sealed class CourseCatalogRepository(EduPlatformDbContext dbContext) : IC
                     version.Description,
                     version.SubjectCode,
                     version.GradeLevel,
-                    version.ReviewedAt!.Value)));
+                    version.ReviewedAt!.Value,
+                    course.TeacherProfile.IsPubliclyVisible ? course.TeacherProfile.DisplayName : null)));
 
         if (search is not null)
         {
@@ -38,7 +39,10 @@ public sealed class CourseCatalogRepository(EduPlatformDbContext dbContext) : IC
                     .ToUpper().Contains(search) ||
                 item.Description.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک")
                     .ToUpper().Contains(search) ||
-                item.SubjectCode.ToUpper().Contains(search));
+                item.SubjectCode.ToUpper().Contains(search) ||
+                (item.TeacherDisplayName != null &&
+                    item.TeacherDisplayName.Replace("ي", "ی").Replace("ى", "ی").Replace("ك", "ک")
+                        .ToUpper().Contains(search)));
         }
 
         if (subjectCode is not null)

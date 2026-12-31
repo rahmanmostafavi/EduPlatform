@@ -30,14 +30,27 @@ public static class DependencyInjection
         services.AddScoped<StartCoursePaymentService>();
         services.AddHostedService<PaymentAttemptExpiryWorker>();
         services.AddHostedService<PaymentAttemptReconciliationWorker>();
+        services.AddScoped<TeacherProfileRepository>();
+        services.AddScoped<ITeacherProfileRepository>(provider => provider.GetRequiredService<TeacherProfileRepository>());
+        services.AddScoped<ITeacherProfileManagementRepository>(provider => provider.GetRequiredService<TeacherProfileRepository>());
+        services.AddScoped<UpdateTeacherProfileService>();
+        services.AddScoped<ITeacherAccountRepository, TeacherAccountRepository>();
+        services.AddScoped<ITeacherSessionRepository, TeacherSessionRepository>();
+        services.AddScoped<GetPublicTeacherProfileService>();
         services.AddScoped<IStudentAccountRepository, StudentAccountRepository>();
         services.AddScoped<IStudentSessionRepository, StudentSessionRepository>();
         services.AddScoped<ISecurityAuditRepository, SecurityAuditRepository>();
         services.AddSingleton(TimeProvider.System);
-        services.AddScoped<IOneTimePasswordService, InMemoryOneTimePasswordService>();
+        services.AddSingleton<IOneTimePasswordService, InMemoryOneTimePasswordService>();
+        services.AddSingleton<ITeacherOneTimePasswordService>(provider =>
+            new TeacherOneTimePasswordService(new InMemoryOneTimePasswordService(
+                provider.GetRequiredService<IOneTimePasswordDelivery>(),
+                provider.GetRequiredService<TimeProvider>())));
         services.AddScoped<RegisterStudentAccountService>();
         services.AddScoped<VerifyStudentPhoneService>();
         services.AddScoped<StudentSessionService>();
+        services.AddScoped<TeacherSessionService>();
+        services.AddScoped<TeacherSignInService>();
         services.AddScoped<StudentSignInService>();
 
         return services;

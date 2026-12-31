@@ -14,7 +14,8 @@ public sealed record CourseCatalogItem(
     string Description,
     string SubjectCode,
     int GradeLevel,
-    DateTimeOffset PublishedAt);
+    DateTimeOffset PublishedAt,
+    string? TeacherDisplayName = null);
 
 public sealed record CourseCatalogPage(
     IReadOnlyList<CourseCatalogItem> Items,

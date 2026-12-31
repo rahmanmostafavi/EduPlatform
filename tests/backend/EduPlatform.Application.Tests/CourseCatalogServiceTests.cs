@@ -72,6 +72,19 @@ public sealed class CourseCatalogServiceTests
     }
 
     [Fact]
+    public async Task PublishedTeacherDisplayNameIsPreservedInCatalogResults()
+    {
+        var teacherName = "مدرس ریاضی";
+        var repository = new FakeCatalogRepository(teacherDisplayName: teacherName);
+        var service = new CourseCatalogService(repository);
+
+        var result = await service.GetPublishedCoursesAsync(
+            new CourseCatalogQuery(null, null, null, 1, 20),
+            CancellationToken.None);
+
+        Assert.Equal(teacherName, Assert.Single(result.Items).TeacherDisplayName);
+    }
+    [Fact]
     public async Task EmptyCatalogHasNoPages()
     {
         var service = new CourseCatalogService(new FakeCatalogRepository(totalItems: 0));
@@ -85,7 +98,7 @@ public sealed class CourseCatalogServiceTests
         Assert.Equal(0, result.TotalPages);
     }
 
-    private sealed class FakeCatalogRepository(int totalItems = 1) : ICourseCatalogRepository
+    private sealed class FakeCatalogRepository(int totalItems = 1, string? teacherDisplayName = null) : ICourseCatalogRepository
     {
         public string? Search { get; private set; }
         public string? SubjectCode { get; private set; }
@@ -109,7 +122,7 @@ public sealed class CourseCatalogServiceTests
             Take = take;
             IReadOnlyList<CourseCatalogItem> items = totalItems == 0
                 ? []
-                : [new CourseCatalogItem(Guid.NewGuid(), Guid.NewGuid(), "ریاضی هفتم", "شرح", "MATHEMATICS", 7, DateTimeOffset.UtcNow)];
+                : [new CourseCatalogItem(Guid.NewGuid(), Guid.NewGuid(), "ریاضی هفتم", "شرح", "MATHEMATICS", 7, DateTimeOffset.UtcNow, teacherDisplayName)];
             return Task.FromResult((items, totalItems));
         }
     }
