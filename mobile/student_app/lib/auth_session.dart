@@ -58,6 +58,7 @@ class StudentAuthSession {
   final http.Client _client;
 
   static const _sessionIdKey = 'student.session_id';
+  static const _studentAccountIdKey = 'student.account_id';
   static const _refreshTokenKey = 'student.refresh_token';
   static const _refreshExpiresAtKey = 'student.refresh_expires_at';
   static const _accessTokenKey = 'student.access_token';
@@ -82,12 +83,15 @@ class StudentAuthSession {
 
   Future<void> saveFromSignIn(Map<String, dynamic> response) async {
     final sessionId = response['sessionId'] as String?;
+    final studentAccountId = response['studentAccountId'] as String?;
     final refreshToken = response['refreshToken'] as String?;
     final accessToken = response['accessToken'] as String?;
     final refreshExpiresAt = response['refreshTokenExpiresAt'] as String?;
     final accessExpiresAt = response['accessTokenExpiresAt'] as String?;
     if (sessionId == null ||
         sessionId.isEmpty ||
+        studentAccountId == null ||
+        !_guidPattern.hasMatch(studentAccountId) ||
         refreshToken == null ||
         refreshToken.isEmpty ||
         accessToken == null ||
@@ -101,6 +105,7 @@ class StudentAuthSession {
     await _withStorageLock(() async {
       if (generation != _credentialGeneration) return;
       await _storage.write(key: _sessionIdKey, value: sessionId);
+      await _storage.write(key: _studentAccountIdKey, value: studentAccountId.toLowerCase());
       await _storage.write(key: _refreshTokenKey, value: refreshToken);
       await _storage.write(key: _refreshExpiresAtKey, value: refreshExpiresAt!);
       await _storage.write(key: _accessTokenKey, value: accessToken);
@@ -108,6 +113,8 @@ class StudentAuthSession {
       await _storage.delete(key: _refreshRequestIdKey);
     });
   }
+
+  Future<String?> studentAccountId() => _storage.read(key: _studentAccountIdKey);
 
   Future<bool> hasSession() async {
     final refreshToken = await _storage.read(key: _refreshTokenKey);
@@ -240,6 +247,14 @@ class StudentAuthSession {
     final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
+
+  static final _guidPattern = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}
+    if (value == null || value.isEmpty) return false;
+    final parsed = DateTime.tryParse(value);
+    return parsed != null && parsed.isAfter(DateTime.now());
+  }
+}
+);
 
   static bool _isValidFutureTimestamp(String? value) {
     if (value == null || value.isEmpty) return false;
