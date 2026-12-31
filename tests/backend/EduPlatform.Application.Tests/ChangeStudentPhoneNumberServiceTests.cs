@@ -47,6 +47,21 @@ public sealed class ChangeStudentPhoneNumberServiceTests
     }
 
     [Fact]
+    public async Task RequestDoesNotInvalidateAnExistingChallengeWhenFirstIssuanceIsThrottled()
+    {
+        var account = ActiveAccount();
+        var repository = new FakeAccountRepository(account);
+        var otp = new PurposeBoundOtp { RequestFailureAt = 1 };
+        var service = new ChangeStudentPhoneNumberService(repository, otp, new FixedTimeProvider(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.RequestAsync(account.Id, NewPhone, CancellationToken.None));
+
+        Assert.Equal(new[] { CurrentPhone }, otp.RequestedPhones);
+        Assert.Empty(otp.InvalidatedPhones);
+    }
+
+    [Fact]
     public async Task RequestRejectsPhoneAlreadyOwnedByAnotherAccount()
     {
         var account = ActiveAccount();
