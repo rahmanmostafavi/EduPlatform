@@ -234,6 +234,7 @@ class StudentAuthSession {
     await _withStorageLock(() async {
       await Future.wait([
         _storage.delete(key: _sessionIdKey),
+        _storage.delete(key: _studentAccountIdKey),
         _storage.delete(key: _refreshTokenKey),
         _storage.delete(key: _refreshExpiresAtKey),
         _storage.delete(key: _accessTokenKey),
@@ -252,13 +253,9 @@ class StudentAuthSession {
     return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
-  static final _guidPattern = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}
-    if (value == null || value.isEmpty) return false;
-    final parsed = DateTime.tryParse(value);
-    return parsed != null && parsed.isAfter(DateTime.now());
-  }
-}
-);
+  static final _guidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
 
   static bool _isValidFutureTimestamp(String? value) {
     if (value == null || value.isEmpty) return false;
