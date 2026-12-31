@@ -29,17 +29,35 @@ public sealed class DistributedIdentityRateLimitFilter(IdentityRateLimitDescript
                 title: "Identity protection is temporarily unavailable.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
-        var buckets = new[]
+        var buckets = new List<IdentityRateLimitBucket>
         {
-            new IdentityRateLimitBucket("identity.network.v1", address.ToString(),
+            new("identity.network.v1", address.ToString(),
                 limits.NetworkWindowSeconds, limits.NetworkPermitLimit),
-            new IdentityRateLimitBucket("identity.identifier.v1", identifier,
+            new("identity.identifier.v1", identifier,
                 limits.IdentifierWindowSeconds, limits.IdentifierPermitLimit),
-            new IdentityRateLimitBucket("identity.action." + descriptor.ActionId, "all",
+            new("identity.action." + descriptor.ActionId, "all",
                 limits.ActionWindowSeconds, limits.ActionPermitLimit),
-            new IdentityRateLimitBucket("identity.global.v1", "all",
+            new("identity.global.v1", "all",
                 limits.GlobalWindowSeconds, limits.GlobalPermitLimit)
         };
+
+        if (descriptor.IsOtpIssuance)
+        {
+            var otpDestination = descriptor.OtpDestinationExtractor?.Invoke(context) ?? identifier;
+            if (string.IsNullOrWhiteSpace(otpDestination) || otpDestination.Length > 512)
+                return Results.Problem(
+                    title: "OTP protection is temporarily unavailable.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            buckets.Add(new("otp.phone.minute.v1", otpDestination, 60,
+                limits.OtpPhoneMinutePermitLimit));
+            buckets.Add(new("otp.phone.hour.v1", otpDestination, 3600,
+                limits.OtpPhoneHourPermitLimit));
+            buckets.Add(new("otp.phone.day.v1", otpDestination, 86400,
+                limits.OtpPhoneDayPermitLimit));
+            buckets.Add(new("otp.global.day.v1", "all", 86400,
+                limits.OtpGlobalDayRequestLimit));
+        }
 
         bool allowed;
         try
