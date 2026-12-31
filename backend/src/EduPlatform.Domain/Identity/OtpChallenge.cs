@@ -101,7 +101,7 @@ public sealed class OtpChallenge
         if (Attempts >= MaximumAttempts)
         {
             Status = OtpChallengeStatus.Locked;
-            CryptographicOperations.ZeroMemory(CodeHash);
+            EraseCodeHash();
         }
     }
 
@@ -110,7 +110,7 @@ public sealed class OtpChallenge
         if (Status is not OtpChallengeStatus.PendingDelivery and not OtpChallengeStatus.Active)
             return;
         Status = OtpChallengeStatus.Failed;
-        CryptographicOperations.ZeroMemory(CodeHash);
+        EraseCodeHash();
     }
 
     public void Expire(DateTimeOffset now)
@@ -118,7 +118,7 @@ public sealed class OtpChallenge
         if (Status != OtpChallengeStatus.Active || now < ExpiresAt)
             throw new InvalidOperationException("Only an expired active OTP challenge can be expired.");
         Status = OtpChallengeStatus.Failed;
-        CryptographicOperations.ZeroMemory(CodeHash);
+        EraseCodeHash();
     }
 
     public void Consume(DateTimeOffset now)
@@ -126,6 +126,6 @@ public sealed class OtpChallenge
         if (Status != OtpChallengeStatus.Active || now >= ExpiresAt)
             throw new InvalidOperationException("Only an active, unexpired OTP challenge can be consumed.");
         Status = OtpChallengeStatus.Consumed;
-        CryptographicOperations.ZeroMemory(CodeHash);
+        EraseCodeHash();
     }
 }
