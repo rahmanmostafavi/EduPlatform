@@ -184,7 +184,7 @@ public sealed class StudentAccountDeletionSqlServerTests
             foreach (var scriptName in scripts)
             {
                 var script = await File.ReadAllTextAsync(Path.Combine(directory, scriptName));
-                var batches = Regex.Split(script, @"^\\s*GO\\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+                var batches = Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase);
                 foreach (var batch in batches.Where(value => !string.IsNullOrWhiteSpace(value)))
                 {
                     await using var command = connection.CreateCommand();
