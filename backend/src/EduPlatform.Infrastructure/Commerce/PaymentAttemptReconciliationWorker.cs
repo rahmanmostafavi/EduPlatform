@@ -12,7 +12,9 @@ public sealed class PaymentAttemptReconciliationWorker(
     ILogger<PaymentAttemptReconciliationWorker> logger) : BackgroundService
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaximumRetryAge = TimeSpan.FromDays(7);
     private const int BatchSize = 50;
+    private const int MaximumProviderInquiries = 12;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -43,9 +45,8 @@ public sealed class PaymentAttemptReconciliationWorker(
                 var gateway=resolver.Resolve(attempt.ProviderCode);
                 if(gateway is not IPaymentGatewayInquiry inquiry)
                 {
-                    var unsupportedCheckedAt=clock.GetUtcNow();
-                    await repository.RecordInquiryAsync(attempt.AttemptId,"Unsupported",unsupportedCheckedAt,
-                        unsupportedCheckedAt.Add(RetryDelay(attempt.InquiryCount+1)),"InquiryNotSupported",ct);
+                    var checkedAt=clock.GetUtcNow();
+                    await RecordRetryOrReviewAsync(repository,attempt,checkedAt,"Unsupported","InquiryNotSupported",ct);
                     continue;
                 }
                 var result=await inquiry.InquiryAsync(new PaymentInquiryRequest(attempt.AttemptId,attempt.PurchaseId,
@@ -57,30 +58,49 @@ public sealed class PaymentAttemptReconciliationWorker(
                     logger.LogInformation("Reconciled payment attempt {AttemptId} as paid.",attempt.AttemptId);
                     continue;
                 }
-                var checkedAt=result.CheckedAt;
-                var next=checkedAt.Add(RetryDelay(attempt.InquiryCount+1));
-                await repository.RecordInquiryAsync(attempt.AttemptId,result.Outcome.ToString(),checkedAt,next,
+                await RecordRetryOrReviewAsync(repository,attempt,result.CheckedAt,result.Outcome.ToString(),
                     result.ProviderStatusCode,ct);
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested) { throw; }
             catch(Exception exception)
             {
                 var checkedAt=clock.GetUtcNow();
-                var next=checkedAt.Add(RetryDelay(attempt.InquiryCount+1));
                 var code=exception.GetType().Name;
                 if(code.Length>100) code=code[..100];
-                try { await repository.RecordInquiryAsync(attempt.AttemptId,"Unknown",checkedAt,next,code,ct); }
+                try { await RecordRetryOrReviewAsync(repository,attempt,checkedAt,"Unknown",code,ct); }
                 catch(Exception recordException) when(recordException is not OperationCanceledException)
                 { logger.LogError(recordException,"Could not persist inquiry retry for attempt {AttemptId}.",attempt.AttemptId); }
-                logger.LogWarning(exception,"Inquiry for payment attempt {AttemptId} failed; retry scheduled.",attempt.AttemptId);
+                logger.LogWarning(exception,"Inquiry for payment attempt {AttemptId} failed; retry scheduled or sent to manual review.",attempt.AttemptId);
             }
         }
     }
 
-    private static TimeSpan RetryDelay(int attemptNumber)
+    private async Task RecordRetryOrReviewAsync(
+        IPaymentAttemptRepository repository,
+        PaymentAttemptInquiryContext attempt,
+        DateTimeOffset checkedAt,
+        string outcome,
+        string? errorCode,
+        CancellationToken ct)
+    {
+        if(attempt.InquiryCount>=MaximumProviderInquiries || checkedAt-attempt.CreatedAt>=MaximumRetryAge)
+        {
+            await repository.RecordInquiryAsync(attempt.AttemptId,"ManualReviewRequired",checkedAt,null,
+                attempt.InquiryCount>=MaximumProviderInquiries ? "MaximumInquiryCountReached" : "MaximumInquiryAgeReached",ct);
+            logger.LogWarning("Payment attempt {AttemptId} reached automatic reconciliation limits and requires manual review.",
+                attempt.AttemptId);
+            return;
+        }
+
+        var next=checkedAt.Add(RetryDelayWithJitter(attempt.InquiryCount+1));
+        await repository.RecordInquiryAsync(attempt.AttemptId,outcome,checkedAt,next,errorCode,ct);
+    }
+
+    private static TimeSpan RetryDelayWithJitter(int attemptNumber)
     {
         var exponent=Math.Clamp(attemptNumber-1,0,8);
-        var minutes=Math.Min(360,5*Math.Pow(2,exponent));
-        return TimeSpan.FromMinutes(minutes);
+        var baseMinutes=Math.Min(360,5*Math.Pow(2,exponent));
+        var jitterFactor=0.8+Random.Shared.NextDouble()*0.4;
+        return TimeSpan.FromMinutes(Math.Min(360,baseMinutes*jitterFactor));
     }
 }
