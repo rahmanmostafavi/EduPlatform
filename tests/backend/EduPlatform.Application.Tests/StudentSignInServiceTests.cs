@@ -285,6 +285,28 @@ public sealed class StudentSignInServiceTests
             return Task.FromResult(true);
         }
 
+        public Task<bool> VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
+            StudentSession session, SecurityAuditEvent auditEvent, string expectedPhoneNumberE164,
+            int maximumActiveSessions, DateTimeOffset now, TimeSpan inactivityLimit,
+            Func<CancellationToken, Task<bool>> verifyOtp, CancellationToken cancellationToken)
+        {
+            var activeCount = AddedSessions.Count(x => x.StudentAccountId == session.StudentAccountId &&
+                x.RevokedAt is null && x.RefreshTokenExpiresAt > now && x.LastActivityAt > now - inactivityLimit);
+            if (activeCount >= maximumActiveSessions)
+                return Task.FromResult(false);
+
+            return AddAfterVerificationAsync();
+
+            async Task<bool> AddAfterVerificationAsync()
+            {
+                if (!await verifyOtp(cancellationToken))
+                    return false;
+                AddedSessions.Add(session);
+                AtomicCreateAuditEvents.Add(auditEvent);
+                return true;
+            }
+        }
+
         public Task<StudentSession?> GetByIdAsync(Guid sessionId, CancellationToken cancellationToken) =>
             Task.FromResult(AddedSessions.SingleOrDefault(x => x.Id == sessionId));
 
