@@ -85,7 +85,7 @@ class OfflineLicenseDeviceProofFactory {
   final Random _secureRandom;
   final DateTime Function() _clock;
 
-  Future<OfflineLicenseDeviceProof> create({
+  Future<String> deviceFingerprint() async =>\n      sha256.convert(await _keyProvider.getPublicKeySpki()).toString().toUpperCase();\n\n  Future<OfflineLicenseDeviceProof> create({
     required String studentId,
     required String entitlementId,
   }) async {
