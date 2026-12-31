@@ -4,7 +4,16 @@ public sealed class PaymentAttempt
 {
     private PaymentAttempt() { }
     private PaymentAttempt(Guid id, Guid purchaseId, string provider, string key, DateTimeOffset created, DateTimeOffset expires)
-    { Id=id; CoursePurchaseId=purchaseId; ProviderCode=provider; IdempotencyKey=key; CreatedAt=created; ExpiresAt=expires; Status=PaymentAttemptStatus.Initiating; }
+    {
+        Id=id;
+        CoursePurchaseId=purchaseId;
+        ProviderCode=provider;
+        IdempotencyKey=key;
+        CreatedAt=created;
+        ExpiresAt=expires;
+        Status=PaymentAttemptStatus.Initiating;
+        NextInquiryAt=created.AddMinutes(1);
+    }
     public Guid Id { get; private set; }
     public Guid CoursePurchaseId { get; private set; }
     public string ProviderCode { get; private set; } = null!;
@@ -61,9 +70,12 @@ public sealed class PaymentAttempt
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(verifiedReference);
         var reference=verifiedReference.Trim();
-        if(ProviderPaymentReference!=reference) throw new InvalidOperationException("Verified transaction does not match this payment attempt.");
+        if(ProviderPaymentReference is null && Status==PaymentAttemptStatus.Initiating)
+            ProviderPaymentReference=reference;
+        else if(!string.Equals(ProviderPaymentReference,reference,StringComparison.Ordinal))
+            throw new InvalidOperationException("Verified transaction does not match this payment attempt.");
         if(Status==PaymentAttemptStatus.Succeeded) return;
-        if(Status is not (PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
+        if(Status is not (PaymentAttemptStatus.Initiating or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
             throw new InvalidOperationException("Attempt cannot be completed from its current state.");
         SucceededAt=at; Status=PaymentAttemptStatus.Succeeded; NextInquiryAt=null;
     }
@@ -78,14 +90,24 @@ public sealed class PaymentAttempt
     public void RecordInquiry(string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode=null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outcome);
-        if(Status is not (PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
-            throw new InvalidOperationException("Only pending or expired attempts can be reconciled.");
+        if(Status is not (PaymentAttemptStatus.Initiating or PaymentAttemptStatus.Pending or PaymentAttemptStatus.Expired))
+            throw new InvalidOperationException("Only non-terminal payment attempts can be reconciled.");
         if(checkedAt<CreatedAt) throw new ArgumentOutOfRangeException(nameof(checkedAt));
         if(nextInquiryAt is not null && nextInquiryAt<=checkedAt) throw new ArgumentOutOfRangeException(nameof(nextInquiryAt));
         var normalized=outcome.Trim();
         if(normalized.Length>30) throw new ArgumentException("Inquiry outcome is too long.",nameof(outcome));
         if(errorCode is not null && errorCode.Trim().Length>100) throw new ArgumentException("Inquiry error code is too long.",nameof(errorCode));
         LastInquiryAt=checkedAt; InquiryCount=checked(InquiryCount+1); LastInquiryOutcome=normalized;
-        LastInquiryErrorCode=errorCode?.Trim(); NextInquiryAt=nextInquiryAt;
+        LastInquiryErrorCode=errorCode?.Trim();
+        if(string.Equals(normalized,"DefinitelyNotPaid",StringComparison.Ordinal))
+        {
+            var failure=string.IsNullOrWhiteSpace(errorCode) ? "ProviderConfirmedNotPaid" : errorCode.Trim();
+            FailureCode=failure[..Math.Min(failure.Length,100)];
+            FailedAt=checkedAt;
+            Status=PaymentAttemptStatus.Failed;
+            NextInquiryAt=null;
+            return;
+        }
+        NextInquiryAt=nextInquiryAt;
     }
 }
