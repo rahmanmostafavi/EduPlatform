@@ -63,10 +63,15 @@ WHERE [Status] IN ({(int)PaymentAttemptStatus.Initiating},{(int)PaymentAttemptSt
     }
     public async Task RecordInquiryAsync(Guid attemptId,Guid leaseId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode,CancellationToken ct)
     {
+        // Serialize lease-owner writes with payment confirmation. Without this transaction,
+        // a worker could read an active lease, lose it to a callback that marks the attempt
+        // succeeded, and then overwrite the terminal state with its stale retry result.
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
         var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId && x.InquiryLeaseId==leaseId,ct)
             ?? throw new InvalidOperationException("Inquiry lease expired or is no longer owned by this worker.");
         attempt.RecordInquiry(leaseId,outcome,checkedAt,nextInquiryAt,errorCode);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
     public Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken ct) =>
         db.PaymentAttempts
