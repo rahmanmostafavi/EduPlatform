@@ -1,13 +1,20 @@
 # Production startup readiness gate
 
-The API deliberately refuses to start in the Production environment until the identity infrastructure has its required production configuration and a real OTP delivery provider is registered.
+The API deliberately refuses to start in the Production environment until its identity infrastructure has the required production configuration and a real OTP delivery provider is registered.
 
 ## Configuration checked at startup
 
 - `ConnectionStrings:EduPlatform` must be present.
 - `Authentication:SigningKey` must contain at least 32 UTF-8 bytes.
 - `Authentication:Issuer` and `Authentication:Audience` must be present.
-- `Identity:Otp:HmacKey` must be valid base64 and decode to at least 32 random bytes.
+- `Identity:Otp:HmacKey` must be base64-encoded and contain at least 32 random bytes.
+- `IdentityRateLimiting:HmacKey` must be base64-encoded and contain at least 32 random bytes. If `IdentityRateLimiting:PreviousHmacKey` is supplied during rotation, it must also be valid and differ from the current key.
+- `AdminSecurity:TotpEncryptionKey` must be base64-encoded and decode to exactly 32 bytes.
+- `AdminSecurity:MfaRecoveryResultEncryption:ActiveKeyId` and its matching `Keys:<key-id>` entry must identify an available 32-byte AES-256 key.
+- `StudentSecurity:RefreshRecovery:ActiveKeyId` and its matching `Keys:<key-id>` entry must identify an available 32-byte AES-256 key.
+- Every configured key-ring entry must have a valid key identifier and decode to exactly 32 bytes.
+
+All secrets must be supplied by the deployment secret manager or equivalent protected configuration. They must not be committed to source control, placed in checked-in appsettings files, logged, or sent through chat. Staging and production must use independent keys.
 
 ## Current implementation boundary
 
