@@ -38,8 +38,10 @@ public sealed class ChangeStudentPhoneNumberService(
         }
         catch
         {
+            // The failed second issuance either self-invalidates on delivery failure
+            // or was throttled before creating a challenge. Do not invalidate the
+            // proposed phone's latest challenge: it may belong to another request.
             await TryInvalidateChallengeAsync(account.PhoneNumberE164);
-            await TryInvalidateChallengeAsync(newPhoneNumberE164);
             throw;
         }
     }
