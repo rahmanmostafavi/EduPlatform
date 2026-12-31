@@ -62,19 +62,6 @@ public sealed class StudentSessionCreationSqlServerTests
                 await setup.SaveChangesAsync();
             }
 
-            await using (var context = new EduPlatformDbContext(options))
-            {
-                var repository = new StudentSessionRepository(context);
-                var otp = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, hmacKey);
-                var invalidSession = StudentSession.Create(invalidAccount.Id, new string('f', 64), now, now.AddDays(30));
-                var invalidAudit = SecurityAuditEvent.Create(now, "session.created", invalidAccount.Id,
-                    invalidSession.Id, "success", "student");
-                Assert.False(await repository.VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
-                    invalidSession, invalidAudit, invalidPhone, 2, now, TimeSpan.FromDays(30),
-                    token => otp.VerifyCodeAsync(invalidPhone, DifferentCode(delivery.Codes[invalidPhone]), token),
-                    CancellationToken.None));
-            }
-
             var failingOptions = new DbContextOptionsBuilder<EduPlatformDbContext>()
                 .UseSqlServer(databaseBuilder.ConnectionString)
                 .AddInterceptors(new RejectAuditSaveInterceptor())
@@ -281,6 +268,20 @@ public sealed class StudentSessionCreationSqlServerTests
                 Assert.True(await repository.VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
                     session, audit, successPhone, 2, now, TimeSpan.FromDays(30),
                     token => otp.VerifyCodeAsync(successPhone, delivery.Codes[successPhone], token),
+                    CancellationToken.None));
+            }
+
+            
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentSessionRepository(context);
+                var otp = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, hmacKey);
+                var invalidSession = StudentSession.Create(invalidAccount.Id, new string('f', 64), now, now.AddDays(30));
+                var invalidAudit = SecurityAuditEvent.Create(now, "session.created", invalidAccount.Id,
+                    invalidSession.Id, "success", "student");
+                Assert.False(await repository.VerifyOtpAndAddWithinDeviceLimitAndAuditAsync(
+                    invalidSession, invalidAudit, invalidPhone, 2, now, TimeSpan.FromDays(30),
+                    token => otp.VerifyCodeAsync(invalidPhone, DifferentCode(delivery.Codes[invalidPhone]), token),
                     CancellationToken.None));
             }
 
