@@ -43,3 +43,22 @@ Status: engineering decomposition of the approved AUTH-000001 and DEV-000001 bas
 - **SEC-AC-002**: Audit records must not contain raw OTPs, access tokens, or refresh tokens.
 - **QA-AC-001**: Backend CI builds solution and runs automated identity/session tests on each change.
 - **QA-AC-002**: Before production readiness, verify OTP delivery with real provider, SQL Server persistence, rate-limit behavior, and two-device flows in staging.
+
+
+## Phone-number change protection
+- **AUTH-AC-013**: A phone-change request creates a pending security operation; it does not immediately alter the account phone number.
+- **AUTH-AC-014**: The application persists and presents an in-app security notification to the account's existing authenticated app sessions before the phone change can be completed. The notification identifies the request time and device context, masks the proposed new number, and explains how to reject an unrecognized request. It must not expose OTP values or full phone numbers.
+- **AUTH-AC-015**: A phone change requires successful, purpose-bound OTP verification sent independently to both the currently registered phone number and the proposed new phone number. Possession of the new number alone is never sufficient.
+- **AUTH-AC-016**: A rejection of the pending request invalidates its outstanding OTP challenges and prevents confirmation. Pending requests expire and are rate-limited; only one active phone-change request per account is allowed.
+- **AUTH-AC-017**: The pending request is bound to the authenticated account, current phone, proposed phone, and initiating session/device context. A stale request cannot be confirmed after another phone change, account suspension, or account deletion.
+- **AUTH-AC-018**: Phone update, consumption of both OTP challenges, revocation of all active sessions, and security audit append remain one atomic SQL transaction. Any persistence failure rolls back the entire operation.
+- **AUTH-AC-019**: After successful change, the application sends a security notification to the account's newly registered phone/account channel and requires sign-in again. Notification delivery failure must not silently report an uncompleted change as successful.
+
+## Privacy-preserving account recovery
+- **AUTH-AC-020**: The platform does not collect or use students' legal names, national identifiers, identity-document images, dates of birth, or other identity attributes to prove account ownership.
+- **AUTH-AC-021**: If the student has lost access to the currently registered phone, recovery is a separate, controlled process; the ordinary phone-change endpoint must never bypass current-phone OTP verification.
+- **AUTH-AC-022**: Exceptional recovery may proceed only when an authorized reviewer verifies sufficient pre-existing technical and/or financial evidence already held by the platform (for example, a payment record matched against the platform's own ledger), and a separate administrator approves the action. A claimant-supplied transaction reference alone is not proof until matched to authoritative records.
+- **AUTH-AC-023**: Recovery evidence must be minimized, access-controlled, retained only under an approved retention schedule, and fully audit-recorded. Support staff cannot directly change the account phone or approve their own request.
+- **AUTH-AC-024**: Recovery preserves the immutable student account identifier, course entitlements, purchases, learning progress, exam results, and teacher interactions. All active sessions and refresh-token families are revoked after approved recovery; pending phone-change/recovery challenges are invalidated.
+- **AUTH-AC-025**: If authoritative evidence is absent, insufficient, inconsistent, or cannot be independently verified, recovery is denied. A new phone number or possession of it alone cannot establish ownership.
+- **AUTH-AC-026**: Recovery requests are rate-limited, duplicate/concurrent requests are controlled, and security notifications are sent through available previously verified account channels without disclosing secrets.
