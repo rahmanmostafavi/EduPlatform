@@ -49,7 +49,7 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
 
         try
         {
-            var now = new DateTimeOffset(2026, 12, 31, 12, 0, 0, TimeSpan.Zero);
+            var now = DateTimeOffset.UtcNow;
             var student = StudentAccount.Create("+989123456789", now.AddDays(-2));
             student.VerifyPhone();
             var teacher = TeacherProfile.Create(Guid.NewGuid(), "Payment lease integration teacher", now.AddDays(-2));
