@@ -28,9 +28,20 @@ public sealed class ChangeStudentPhoneNumberService(
             return false;
 
         // Separate OTP purposes prevent login/registration codes from authorizing a phone change.
-        await oneTimePasswordService.RequestCodeAsync(account.PhoneNumberE164, OtpPurpose, cancellationToken);
-        await oneTimePasswordService.RequestCodeAsync(newPhoneNumberE164, OtpPurpose, cancellationToken);
-        return true;
+        // If either delivery fails, invalidate both sides so a half-created challenge
+        // cannot remain usable or be mistaken for a complete phone-change request.
+        try
+        {
+            await oneTimePasswordService.RequestCodeAsync(account.PhoneNumberE164, OtpPurpose, cancellationToken);
+            await oneTimePasswordService.RequestCodeAsync(newPhoneNumberE164, OtpPurpose, cancellationToken);
+            return true;
+        }
+        catch
+        {
+            await TryInvalidateChallengeAsync(account.PhoneNumberE164);
+            await TryInvalidateChallengeAsync(newPhoneNumberE164);
+            throw;
+        }
     }
 
     public async Task<bool> ConfirmAsync(
