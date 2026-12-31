@@ -51,3 +51,7 @@ The account/day quota currently follows `OtpPhoneDayPermitLimit`, so both are 10
 - Configure the rate-limit HMAC key as a secret with at least 32 random bytes, Base64 encoded. Rotate it using the existing current/previous-key overlap mechanism.
 - Review provider unit price, daily spend tolerance, expected peak registration/sign-in traffic, and legitimate shared-network behavior before changing defaults.
 - The global quota is a protective ceiling, not a guaranteed spending amount. Provider-side spending alerts or hard limits should also be configured where supported.
+
+## Atomic student sign-in
+
+Student sign-in uses one SQL Server serializable transaction for the registered account/phone re-check, active-device limit, purpose-bound OTP verification, session insert, and `session.created` audit event. The two-device limit is checked before OTP consumption. The SQL OTP service participates in the ambient EF Core transaction: invalid-code attempt counters are committed without a session, while a later session/audit persistence failure rolls back a successful OTP consumption. This requires the SQL-backed OTP service and session repository to share the request-scoped `EduPlatformDbContext`; Production remains fail-closed if required OTP configuration/provider readiness is absent.
