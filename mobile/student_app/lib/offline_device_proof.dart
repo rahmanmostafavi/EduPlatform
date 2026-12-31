@@ -85,7 +85,10 @@ class OfflineLicenseDeviceProofFactory {
   final Random _secureRandom;
   final DateTime Function() _clock;
 
-  Future<String> deviceFingerprint() async =>\n      sha256.convert(await _keyProvider.getPublicKeySpki()).toString().toUpperCase();\n\n  Future<OfflineLicenseDeviceProof> create({
+  Future<String> deviceFingerprint() async =>
+      sha256.convert(await _keyProvider.getPublicKeySpki()).toString().toUpperCase();
+
+  Future<OfflineLicenseDeviceProof> create({
     required String studentId,
     required String entitlementId,
   }) async {
@@ -107,7 +110,8 @@ class OfflineLicenseDeviceProofFactory {
       publicKeyHash,
       nonce,
       timestamp.toString(),
-    ].join('\n');
+    ].join('
+');
 
     final signature = await _keyProvider.sign(utf8.encode(canonical));
     if (signature.length < 64 || signature.length > 80) {
