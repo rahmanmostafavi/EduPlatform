@@ -2,8 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="EduPlatform"
-        android:name="${applicationName}"
->
+        android:name="${applicationName}">
         <activity
             android:name=".MainActivity"
             android:exported="true"
