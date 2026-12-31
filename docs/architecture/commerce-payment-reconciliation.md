@@ -36,13 +36,12 @@ Never create a course entitlement from an inquiry result unless it passes the sa
 
 ## Implementation sequence and status
 
-1. **Completed:** Add provider-neutral inquiry request/result contracts and the optional `IPaymentGatewayInquiry` adapter capability. Contracts distinguish `Pending`, `Paid`, `DefinitelyNotPaid`, and `Unknown`; paid outcomes require a complete verified provider result.
-2. **Completed:** Add durable inquiry scheduling/audit metadata (`NextInquiryAt`, `LastInquiryAt`, `InquiryCount`, `LastInquiryOutcome`, `LastInquiryErrorCode`) and migration `202612250008_AddPaymentInquiryMetadata.sql`. Pending checkout attempts schedule their first inquiry at local checkout expiry.
-3. **In progress:** Implement repository selection and conditional state updates for due reconciliation items. The repository interface does not yet expose a due-inquiry query or state-safe outcome update.
-4. **Not implemented:** Hosted inquiry worker with scoped dependencies, bounded retries, jitter, cancellation, and structured logs.
-5. **Not implemented:** Route verified paid outcomes through `ConfirmCoursePaymentService`; route definitive negative outcomes through conditional failure handling.
-6. **Not implemented:** Relational integration tests for callback/reconciliation races, uniqueness, retry metadata, and late paid outcomes.
-7. **Pending provider selection:** Adapter contract tests and staging validation after the first provider is selected.
+1. **Completed:** Provider-neutral inquiry contracts distinguish `Pending`, `Paid`, `DefinitelyNotPaid`, and `Unknown`; paid outcomes require complete provider-verified payment details.
+2. **Completed:** Durable inquiry scheduling metadata and SQL migration are present. New `Initiating` attempts are scheduled for their first recovery inquiry one minute after creation; existing ambiguous attempts are backfilled by the accompanying migration.
+3. **Completed:** Repository selection includes due `Initiating`, `Pending`, and `Expired` attempts.
+4. **Completed:** The hosted worker performs scoped inquiries, routes verified paid results through the atomic payment-confirmation repository, and records provider outcomes. A verified paid inquiry can now complete an `Initiating` attempt even when the original initiation response (and provider reference) was lost. A definitive `DefinitelyNotPaid` result transitions the attempt to `Failed`; `Pending` and `Unknown` remain retryable.
+5. **Still required:** Bounded retry count/age, jitter, distributed claim/lease protection against multiple workers processing the same attempt, and SQL integration tests for callback/reconciliation races and concurrent claims.
+6. **Pending provider selection:** Adapter contract tests and staging validation after a real provider is selected. No provider has been activated or validated in staging.
 
 The inquiry contracts and domain metadata currently compile and pass the repository's Backend CI. This does not mean the reconciliation worker or provider integration is operational.
 
