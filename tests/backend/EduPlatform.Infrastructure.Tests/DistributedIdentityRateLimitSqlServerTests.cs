@@ -113,7 +113,8 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
                 new IdentityRateLimitBucket("otp.account.day.v1", "account:otp", 86400, 10),
                 new IdentityRateLimitBucket("otp.global.day.v1", "all", 86400, 500)
             };
-            Assert.True(await ConsumeAsync(context, otpIssuanceBatch));
+            for (var request = 0; request < 5; request++)
+                Assert.True(await ConsumeAsync(context, otpIssuanceBatch));
             Assert.False(await ConsumeAsync(context, otpIssuanceBatch));
 
             var seedBucket = new IdentityRateLimitBucket("z-full", "network:seed", 60, 1);
