@@ -113,6 +113,7 @@ public static class IdentityEndpoints
             return Results.Ok(new
             {
                 session.SessionId,
+                studentAccountId = session.AccountId,
                 session.RefreshToken,
                 refreshTokenExpiresAt = session.ExpiresAt,
                 accessToken = accessToken.Token,
