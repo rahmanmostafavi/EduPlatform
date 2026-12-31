@@ -109,6 +109,7 @@ void main() {
       }),
     );
 
+    bool? deletionResult;
     await tester.pumpWidget(MaterialApp(
       home: Builder(builder: (context) => Scaffold(
         body: Center(
@@ -119,6 +120,7 @@ void main() {
                   builder: (_) => StudentAccountDeletionPage(client: client),
                 ),
               );
+              deletionResult = result;
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('deleted:$result')),
@@ -140,6 +142,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(storage.values, isEmpty);
-    expect(find.text('deleted:true'), findsOneWidget);
+    expect(deletionResult, isTrue);
   });
 }
