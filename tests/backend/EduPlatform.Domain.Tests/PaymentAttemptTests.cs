@@ -173,4 +173,43 @@ public sealed class PaymentAttemptTests
         Assert.Throws<ArgumentOutOfRangeException>(()=>attempt.RecordInquiry(leaseId,"Pending",now.AddMinutes(1),now.AddMinutes(1)));
     }
 
+    [Fact]
+    public void StaleWorkerCannotOverwritePaymentConfirmedByCallback()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+        var leaseId=Guid.NewGuid();
+        attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+
+        // A provider callback wins while the worker is still processing an older inquiry.
+        attempt.MarkSucceeded("provider-reference",now.AddMinutes(1));
+
+        Assert.Equal(PaymentAttemptStatus.Succeeded,attempt.Status);
+        Assert.Null(attempt.InquiryLeaseId);
+        Assert.Null(attempt.NextInquiryAt);
+        Assert.Throws<InvalidOperationException>(()=>
+            attempt.RecordInquiry(leaseId,"Pending",now.AddMinutes(2),now.AddMinutes(3),"stale-worker"));
+        Assert.Equal(PaymentAttemptStatus.Succeeded,attempt.Status);
+        Assert.Equal("provider-reference",attempt.ProviderPaymentReference);
+        Assert.Null(attempt.LastInquiryOutcome);
+    }
+
+    [Fact]
+    public void CallbackCanCompleteInitiatingAttemptAndInvalidateActiveWorkerLease()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+        var leaseId=Guid.NewGuid();
+        attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+
+        attempt.MarkSucceeded("provider-reference-from-callback",now.AddMinutes(1));
+
+        Assert.Equal(PaymentAttemptStatus.Succeeded,attempt.Status);
+        Assert.Equal("provider-reference-from-callback",attempt.ProviderPaymentReference);
+        Assert.Null(attempt.InquiryLeaseId);
+        Assert.Null(attempt.InquiryLeaseUntil);
+        Assert.Throws<InvalidOperationException>(()=>
+            attempt.RecordInquiry(leaseId,"Unknown",now.AddMinutes(2),now.AddMinutes(3),"timeout"));
+    }
+
 }
