@@ -18,8 +18,15 @@ public sealed class CoursePaymentConfirmationRepository(EduPlatformDbContext dbC
         await using var transaction=await dbContext.Database.BeginTransactionAsync(IsolationLevel.Serializable,cancellationToken);
         var attempt=await dbContext.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,cancellationToken)
             ?? throw new KeyNotFoundException("Payment attempt not found.");
-        if(!string.Equals(attempt.ProviderPaymentReference,verification.TransactionReference,StringComparison.Ordinal))
+        if(attempt.ProviderPaymentReference is null)
+        {
+            if(attempt.Status!=PaymentAttemptStatus.Initiating)
+                throw new InvalidOperationException("Payment attempt has no provider reference to verify.");
+        }
+        else if(!string.Equals(attempt.ProviderPaymentReference,verification.TransactionReference,StringComparison.Ordinal))
+        {
             throw new InvalidOperationException("Verified transaction does not match the payment attempt.");
+        }
         var purchase=await dbContext.CoursePurchases.SingleOrDefaultAsync(x=>x.Id==attempt.CoursePurchaseId,cancellationToken)
             ?? throw new KeyNotFoundException("Course purchase not found.");
         purchase.ConfirmVerifiedPayment(attempt.ProviderCode,verification.TransactionReference,verification.CurrencyCode,
