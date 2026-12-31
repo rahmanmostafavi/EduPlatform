@@ -40,10 +40,10 @@ Never create a course entitlement from an inquiry result unless it passes the sa
 2. **Completed:** Durable inquiry scheduling metadata and SQL migration are present. New `Initiating` attempts are scheduled for their first recovery inquiry one minute after creation; existing ambiguous attempts are backfilled by the accompanying migration.
 3. **Completed:** Repository selection includes due `Initiating`, `Pending`, and `Expired` attempts.
 4. **Completed:** The hosted worker performs scoped inquiries, routes verified paid results through the atomic payment-confirmation repository, and records provider outcomes. A verified paid inquiry can now complete an `Initiating` attempt even when the original initiation response (and provider reference) was lost. A definitive `DefinitelyNotPaid` result transitions the attempt to `Failed`; `Pending` and `Unknown` remain retryable.
-5. **Still required:** Bounded retry count/age, jitter, distributed claim/lease protection against multiple workers processing the same attempt, and SQL integration tests for callback/reconciliation races and concurrent claims.
+5. **Partially completed:** Automatic retries now stop after 12 provider inquiries or 7 days, whichever comes first, and mark the attempt `ManualReviewRequired` without changing payment/purchase status to failed. Exponential retry delays include ±20% jitter. Distributed claim/lease protection against multiple workers and SQL integration tests for callback/reconciliation races and concurrent claims remain required.
 6. **Pending provider selection:** Adapter contract tests and staging validation after a real provider is selected. No provider has been activated or validated in staging.
 
-The inquiry contracts and domain metadata currently compile and pass the repository's Backend CI. This does not mean the reconciliation worker or provider integration is operational.
+The inquiry contracts and domain metadata are covered by the repository's Backend CI. Retry bounds and jitter are implemented in the hosted worker; these controls do not mean the reconciliation worker or provider integration is operational.
 
 ## Open provider-specific details
 
