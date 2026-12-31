@@ -109,6 +109,32 @@ public sealed class PaymentAttemptTests
     }
 
     [Fact]
+    public void StaleWorkerCannotRecordInquiryAfterLeaseWasReassigned()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+        var firstLease=Guid.NewGuid();
+        attempt.AssignInquiryLease(firstLease,now.AddMinutes(5));
+        var replacementLease=Guid.NewGuid();
+        attempt.AssignInquiryLease(replacementLease,now.AddMinutes(10));
+        Assert.Throws<InvalidOperationException>(()=>attempt.RecordInquiry(firstLease,"Unknown",now.AddMinutes(1),now.AddMinutes(6)));
+        attempt.RecordInquiry(replacementLease,"Pending",now.AddMinutes(2),now.AddMinutes(3));
+        Assert.Null(attempt.InquiryLeaseId);
+        Assert.Null(attempt.InquiryLeaseUntil);
+    }
+
+    [Fact]
+    public void SuccessfulPaymentClearsInquiryLease()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        attempt.MarkSucceeded("provider-reference",now.AddMinutes(1));
+        Assert.Null(attempt.InquiryLeaseId);
+        Assert.Null(attempt.InquiryLeaseUntil);
+    }
+
+    [Fact]
     public void RecordInquiryNormalizesOutcomeAndErrorCode()
     {
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
