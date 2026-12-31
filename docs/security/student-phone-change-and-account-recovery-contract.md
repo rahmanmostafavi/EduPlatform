@@ -46,7 +46,7 @@ Recovery is a separate workflow. It must not weaken or bypass the normal phone-c
 
 ## 5. Implementation status
 
-The existing normal phone-change foundation issues purpose-bound OTPs to both current and proposed numbers and performs OTP consumption, phone update, session revocation, and audit append atomically. Partial issuance/delivery failures now trigger best-effort invalidation of both phone-bound challenges; SQL-backed invalidation erases the digest and marks the challenge unusable. Application and SQL Server tests cover partial-delivery cleanup, explicit challenge invalidation, successful atomic change, rollback on audit persistence failure, incorrect-code attempt persistence, and stale concurrent confirmation.
+The existing normal phone-change foundation issues purpose-bound OTPs to both current and proposed numbers and performs OTP consumption, phone update, session revocation, and audit append atomically. If issuance of the second OTP fails, the first (current-phone) challenge is best-effort invalidated. The second challenge is self-invalidated by the SQL OTP service when delivery fails; if issuance was throttled before creating a challenge, it is deliberately left untouched to avoid cancelling another concurrent request's challenge. SQL-backed invalidation erases the digest and marks the owned challenge unusable. Application and SQL Server tests cover partial-delivery cleanup, explicit challenge invalidation, successful atomic change, rollback on audit persistence failure, incorrect-code attempt persistence, and stale concurrent confirmation.
 
 The following work is still required before this contract can be claimed as fully implemented:
 
