@@ -108,9 +108,9 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
                 new IdentityRateLimitBucket("identity.identifier.v1", "phone:otp", 300, 5),
                 new IdentityRateLimitBucket("identity.action.student.register", "all", 60, 10),
                 new IdentityRateLimitBucket("identity.global.v1", "all", 60, 300),
-                new IdentityRateLimitBucket("otp.phone.minute.v1", "phone:otp", 60, 1),
                 new IdentityRateLimitBucket("otp.phone.hour.v1", "phone:otp", 3600, 5),
                 new IdentityRateLimitBucket("otp.phone.day.v1", "phone:otp", 86400, 10),
+                new IdentityRateLimitBucket("otp.account.day.v1", "account:otp", 86400, 10),
                 new IdentityRateLimitBucket("otp.global.day.v1", "all", 86400, 500)
             };
             Assert.True(await ConsumeAsync(context, otpIssuanceBatch));
