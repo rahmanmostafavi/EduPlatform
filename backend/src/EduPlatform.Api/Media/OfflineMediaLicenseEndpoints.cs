@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EduPlatform.Application.Commerce;
 using EduPlatform.Api.Auth;
+using EduPlatform.Api.Identity;
 
 namespace EduPlatform.Api.Media;
 
