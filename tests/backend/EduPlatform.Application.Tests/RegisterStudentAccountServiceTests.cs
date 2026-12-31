@@ -65,7 +65,7 @@ public sealed class RegisterStudentAccountServiceTests
         var account = StudentAccount.Create(PhoneNumber, FixedNow);
         repository.Accounts.Add(account);
         var otp = new FakeOneTimePasswordService { VerifyResult = true };
-        var service = new VerifyStudentPhoneService(repository, otp);
+        var service = new VerifyStudentPhoneService(repository, otp, TimeProvider.System);
 
         var result = await service.VerifyAsync(PhoneNumber, "123456", CancellationToken.None);
 
@@ -80,7 +80,7 @@ public sealed class RegisterStudentAccountServiceTests
         var repository = new FakeStudentAccountRepository();
         var account = StudentAccount.Create(PhoneNumber, FixedNow);
         repository.Accounts.Add(account);
-        var service = new VerifyStudentPhoneService(repository, new FakeOneTimePasswordService());
+        var service = new VerifyStudentPhoneService(repository, new FakeOneTimePasswordService(), TimeProvider.System);
 
         var result = await service.VerifyAsync(PhoneNumber, "wrong", CancellationToken.None);
 
