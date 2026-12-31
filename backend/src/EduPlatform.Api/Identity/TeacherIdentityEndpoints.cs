@@ -29,7 +29,7 @@ public static class TeacherIdentityEndpoints
             }
 
             return Results.Accepted(value: new { message = "If the teacher account is eligible, a code has been sent." });
-        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.TeacherPhone("teacher.sign-in.request-code")));
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(IdentityRateLimitDescriptors.TeacherOtpPhone("teacher.sign-in.request-code")));
 
         group.MapPost("/sign-in/verify-code", async Task<IResult> (
             TeacherSignInVerifyCode request,
