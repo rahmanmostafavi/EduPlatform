@@ -20,8 +20,7 @@ public interface IStudentAccountRepository
     /// and records the security audit event.
     /// </summary>
     Task<bool> VerifyPendingAccountAndConsumeOtpAsync(
-        Guid accountId,
-        string expectedPhoneNumberE164,
+        string phoneNumberE164,
         DateTimeOffset verifiedAt,
         Func<CancellationToken, Task<bool>> verifyOtp,
         CancellationToken cancellationToken) => Task.FromResult(false);
