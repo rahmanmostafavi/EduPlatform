@@ -28,7 +28,7 @@ public sealed class SmokeTests : IDisposable
     {
         var response = await _client.GetAsync("/api/v1/health");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"Health endpoint returned {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         using var payload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         var root = payload.RootElement;
         Assert.Equal("healthy", root.GetProperty("status").GetString());
@@ -41,7 +41,7 @@ public sealed class SmokeTests : IDisposable
     {
         var response = await _client.GetAsync("/health");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"Framework health endpoint returned {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
     }
 
     [Fact]
