@@ -89,6 +89,20 @@ public sealed class PaymentAttemptTests
         Assert.Throws<InvalidOperationException>(()=>attempt.RecordInquiry("Paid",now.AddSeconds(2),null));
     }
     [Fact]
+    public void ManualReviewStopsAutomaticRetriesWithoutCountingAsProviderInquiry()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
+        attempt.RecordInquiry("Unknown",now.AddMinutes(1),now.AddMinutes(6),"Timeout");
+        attempt.RecordInquiry("ManualReviewRequired",now.AddDays(7),null,"RetryLimitReached");
+        Assert.Equal(1,attempt.InquiryCount);
+        Assert.Equal("ManualReviewRequired",attempt.LastInquiryOutcome);
+        Assert.Equal("RetryLimitReached",attempt.LastInquiryErrorCode);
+        Assert.Null(attempt.NextInquiryAt);
+        Assert.Equal(PaymentAttemptStatus.Initiating,attempt.Status);
+    }
+
+    [Fact]
     public void RecordInquiryNormalizesOutcomeAndErrorCode()
     {
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
