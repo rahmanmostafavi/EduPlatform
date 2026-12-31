@@ -33,6 +33,8 @@ This index is the entry point for the documentation currently maintained in this
 
 ## Security and operations
 
+- [OTP abuse prevention and SMS cost controls](security/otp-abuse-and-sms-cost-controls.md) — layered per-phone, per-account, per-network, and global quotas.
+
 - [Student phone change and privacy-preserving account recovery](security/student-phone-change-and-account-recovery-contract.md) — approved policy; in-app notification/cancellation and exceptional recovery workflow remain to be implemented.
 
 - [Administrator bootstrap and first-time setup](operations/admin-bootstrap.md)
