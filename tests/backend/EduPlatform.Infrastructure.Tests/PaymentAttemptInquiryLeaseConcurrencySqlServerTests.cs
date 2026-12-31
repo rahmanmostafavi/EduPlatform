@@ -148,6 +148,54 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
                 Assert.Single(await finalCheck.CourseEntitlements.AsNoTracking()
                     .Where(item => item.CoursePurchaseId == purchase.Id).ToListAsync());
             }
+
+            // Worker-first ordering: a valid inquiry result is committed before the provider callback.
+            // The later verified callback must still complete the purchase and grant exactly one entitlement.
+            var secondPurchase = CoursePurchase.Create(
+                student.Id, course.Id, version.Id, teacher.Id, "Mathematics 7", 1,
+                "IRR", 120_000, 0, now.AddMinutes(-2));
+            var secondAttempt = PaymentAttempt.Create(
+                secondPurchase.Id, "test-provider", "lease-race-worker-first", now.AddMinutes(-1), now.AddMinutes(30));
+            await using (var seedSecond = new EduPlatformDbContext(options))
+            {
+                seedSecond.CoursePurchases.Add(secondPurchase);
+                seedSecond.PaymentAttempts.Add(secondAttempt);
+                await seedSecond.SaveChangesAsync();
+            }
+
+            var workerLease = Guid.NewGuid();
+            IReadOnlyList<PaymentAttemptInquiryContext> workerClaim;
+            await using (var worker = new EduPlatformDbContext(options))
+            {
+                workerClaim = await new PaymentAttemptRepository(worker).ClaimDueForInquiryAsync(
+                    now, workerLease, now.AddMinutes(10), 1, CancellationToken.None);
+                Assert.Contains(workerClaim, item => item.AttemptId == secondAttempt.Id);
+                await new PaymentAttemptRepository(worker).RecordInquiryAsync(
+                    secondAttempt.Id, workerLease, "Pending", now.AddMinutes(1),
+                    now.AddMinutes(3), "provider-still-pending", CancellationToken.None);
+            }
+
+            var secondVerification = new PaymentVerificationResult(
+                true, "verified-worker-first-reference", "IRR", 120_000, 2_400, now.AddMinutes(2), null);
+            await using (var callbackAfterWorker = new EduPlatformDbContext(options))
+            {
+                await new CoursePaymentConfirmationRepository(callbackAfterWorker)
+                    .ConfirmVerifiedPaymentAsync(secondAttempt.Id, secondVerification, CancellationToken.None);
+            }
+
+            await using (var workerFirstCheck = new EduPlatformDbContext(options))
+            {
+                var completedAttempt = await workerFirstCheck.PaymentAttempts.AsNoTracking()
+                    .SingleAsync(item => item.Id == secondAttempt.Id);
+                var completedPurchase = await workerFirstCheck.CoursePurchases.AsNoTracking()
+                    .SingleAsync(item => item.Id == secondPurchase.Id);
+                Assert.Equal(PaymentAttemptStatus.Succeeded, completedAttempt.Status);
+                Assert.Null(completedAttempt.InquiryLeaseId);
+                Assert.Equal("Pending", completedAttempt.LastInquiryOutcome);
+                Assert.Equal(CoursePurchaseStatus.Paid, completedPurchase.Status);
+                Assert.Single(await workerFirstCheck.CourseEntitlements.AsNoTracking()
+                    .Where(item => item.CoursePurchaseId == secondPurchase.Id).ToListAsync());
+            }
         }
         finally
         {
