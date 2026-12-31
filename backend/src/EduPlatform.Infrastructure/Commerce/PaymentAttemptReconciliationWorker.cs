@@ -13,6 +13,7 @@ public sealed class PaymentAttemptReconciliationWorker(
 {
     private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan MaximumRetryAge = TimeSpan.FromDays(7);
+    private static readonly TimeSpan InquiryLeaseDuration = TimeSpan.FromMinutes(10);
     private const int BatchSize = 50;
     private const int MaximumProviderInquiries = 12;
 
@@ -36,7 +37,9 @@ public sealed class PaymentAttemptReconciliationWorker(
         var resolver=services.GetService<IPaymentGatewayResolver>();
         if(resolver is null) return; // No provider resolver configured yet.
         var confirmations=services.GetRequiredService<ICoursePaymentConfirmationRepository>();
-        var due=await repository.GetDueForInquiryAsync(clock.GetUtcNow(),BatchSize,ct);
+        var claimTime=clock.GetUtcNow();
+        var leaseId=Guid.NewGuid();
+        var due=await repository.ClaimDueForInquiryAsync(claimTime,leaseId,claimTime.Add(InquiryLeaseDuration),BatchSize,ct);
         foreach(var attempt in due)
         {
             ct.ThrowIfCancellationRequested();
@@ -46,7 +49,7 @@ public sealed class PaymentAttemptReconciliationWorker(
                 if(gateway is not IPaymentGatewayInquiry inquiry)
                 {
                     var checkedAt=clock.GetUtcNow();
-                    await RecordRetryOrReviewAsync(repository,attempt,checkedAt,"Unsupported","InquiryNotSupported",ct);
+                    await RecordRetryOrReviewAsync(repository,attempt,leaseId,checkedAt,"Unsupported","InquiryNotSupported",ct);
                     continue;
                 }
                 var result=await inquiry.InquiryAsync(new PaymentInquiryRequest(attempt.AttemptId,attempt.PurchaseId,
@@ -58,7 +61,7 @@ public sealed class PaymentAttemptReconciliationWorker(
                     logger.LogInformation("Reconciled payment attempt {AttemptId} as paid.",attempt.AttemptId);
                     continue;
                 }
-                await RecordRetryOrReviewAsync(repository,attempt,result.CheckedAt,result.Outcome.ToString(),
+                await RecordRetryOrReviewAsync(repository,attempt,leaseId,result.CheckedAt,result.Outcome.ToString(),
                     result.ProviderStatusCode,ct);
             }
             catch(OperationCanceledException) when(ct.IsCancellationRequested) { throw; }
@@ -67,7 +70,7 @@ public sealed class PaymentAttemptReconciliationWorker(
                 var checkedAt=clock.GetUtcNow();
                 var code=exception.GetType().Name;
                 if(code.Length>100) code=code[..100];
-                try { await RecordRetryOrReviewAsync(repository,attempt,checkedAt,"Unknown",code,ct); }
+                try { await RecordRetryOrReviewAsync(repository,attempt,leaseId,checkedAt,"Unknown",code,ct); }
                 catch(Exception recordException) when(recordException is not OperationCanceledException)
                 { logger.LogError(recordException,"Could not persist inquiry retry for attempt {AttemptId}.",attempt.AttemptId); }
                 logger.LogWarning(exception,"Inquiry for payment attempt {AttemptId} failed; retry scheduled or sent to manual review.",attempt.AttemptId);
@@ -78,6 +81,7 @@ public sealed class PaymentAttemptReconciliationWorker(
     private async Task RecordRetryOrReviewAsync(
         IPaymentAttemptRepository repository,
         PaymentAttemptInquiryContext attempt,
+        Guid leaseId,
         DateTimeOffset checkedAt,
         string outcome,
         string? errorCode,
@@ -85,7 +89,7 @@ public sealed class PaymentAttemptReconciliationWorker(
     {
         if(attempt.InquiryCount>=MaximumProviderInquiries || checkedAt-attempt.CreatedAt>=MaximumRetryAge)
         {
-            await repository.RecordInquiryAsync(attempt.AttemptId,"ManualReviewRequired",checkedAt,null,
+            await repository.RecordInquiryAsync(attempt.AttemptId,leaseId,"ManualReviewRequired",checkedAt,null,
                 attempt.InquiryCount>=MaximumProviderInquiries ? "MaximumInquiryCountReached" : "MaximumInquiryAgeReached",ct);
             logger.LogWarning("Payment attempt {AttemptId} reached automatic reconciliation limits and requires manual review.",
                 attempt.AttemptId);
@@ -93,7 +97,7 @@ public sealed class PaymentAttemptReconciliationWorker(
         }
 
         var next=checkedAt.Add(RetryDelayWithJitter(attempt.InquiryCount+1));
-        await repository.RecordInquiryAsync(attempt.AttemptId,outcome,checkedAt,next,errorCode,ct);
+        await repository.RecordInquiryAsync(attempt.AttemptId,leaseId,outcome,checkedAt,next,errorCode,ct);
     }
 
     private static TimeSpan RetryDelayWithJitter(int attemptNumber)
