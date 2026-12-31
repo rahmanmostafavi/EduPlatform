@@ -124,6 +124,16 @@ public sealed class PaymentAttemptTests
     }
 
     [Fact]
+    public void ExpiredLeaseCannotRecordInquiryEvenBeforeAnotherWorkerReclaimsIt()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
+        var leaseId=Guid.NewGuid();
+        attempt.AssignInquiryLease(leaseId,now.AddMinutes(1));
+        Assert.Throws<InvalidOperationException>(()=>attempt.RecordInquiry(leaseId,"Unknown",now.AddMinutes(2),now.AddMinutes(3)));
+    }
+
+    [Fact]
     public void SuccessfulPaymentClearsInquiryLease()
     {
         var now=DateTimeOffset.UtcNow;
