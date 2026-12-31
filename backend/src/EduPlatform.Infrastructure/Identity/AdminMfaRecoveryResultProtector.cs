@@ -19,8 +19,8 @@ public sealed class AdminMfaRecoveryResultProtector(IConfiguration configuration
             var id = configuration[ActiveKeyIdPath];
             if (!IsValidKeyId(id))
                 throw new InvalidOperationException($"{ActiveKeyIdPath} must be configured with a key ID containing only letters, digits, dot, underscore, or hyphen (max 100 characters).");
-            _ = GetKey(id);
-            return id;
+            _ = GetKey(id!);
+            return id!;
         }
     }
 
