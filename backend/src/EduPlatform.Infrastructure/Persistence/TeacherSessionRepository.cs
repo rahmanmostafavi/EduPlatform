@@ -24,7 +24,7 @@ public sealed class TeacherSessionRepository(EduPlatformDbContext dbContext) : I
 
         var activeCount = await dbContext.TeacherSessions
             .Where(x => x.TeacherAccountId == session.TeacherAccountId && x.RevokedAt == null)
-            .Where(x => x.RefreshTokenExpiresAt > now && x.LastActivityAt + inactivityLimit > now)
+            .Where(x => x.RefreshTokenExpiresAt > now && x.LastActivityAt > now - inactivityLimit)
             .CountAsync(cancellationToken);
 
         if (activeCount >= maximumActiveSessions)
