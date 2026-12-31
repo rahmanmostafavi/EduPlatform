@@ -74,7 +74,7 @@ public sealed class IdentityEndpointRateLimitCoverageTests
 
         Assert.Equal(requests.Length, store.CallCount);
         var otpIssuanceIndexes = new HashSet<int> { 0, 2, 6 };
-        for (var index = 0; index < store.Batches.Count; index++)
+        for (var index = 0; index < store.Batches.Length; index++)
         {
             var buckets = store.Batches[index];
             Assert.Equal(otpIssuanceIndexes.Contains(index) ? 8 : 4, buckets.Length);
