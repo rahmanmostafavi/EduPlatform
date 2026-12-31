@@ -49,11 +49,15 @@ public sealed class DistributedIdentityRateLimitFilter(IdentityRateLimitDescript
                     title: "OTP protection is temporarily unavailable.",
                     statusCode: StatusCodes.Status503ServiceUnavailable);
 
-            buckets.Add(new("otp.phone.minute.v1", otpDestination, 60,
-                limits.OtpPhoneMinutePermitLimit));
+            // SqlOneTimePasswordService independently enforces the 60-second
+            // per-phone cooldown. These extra shared quotas cover longer windows.
             buckets.Add(new("otp.phone.hour.v1", otpDestination, 3600,
                 limits.OtpPhoneHourPermitLimit));
             buckets.Add(new("otp.phone.day.v1", otpDestination, 86400,
+                limits.OtpPhoneDayPermitLimit));
+            // For phone-change, the base identifier is the authenticated student
+            // account, preventing repeated two-recipient sends to different numbers.
+            buckets.Add(new("otp.account.day.v1", identifier, 86400,
                 limits.OtpPhoneDayPermitLimit));
             buckets.Add(new("otp.global.day.v1", "all", 86400,
                 limits.OtpGlobalDayRequestLimit));
