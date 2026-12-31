@@ -44,6 +44,7 @@ http.Response _refreshResponse({
     http.Response(
       jsonEncode({
         'sessionId': _sessionId,
+        'studentAccountId': '11111111-2222-3333-4444-555555555555',
         'refreshToken': refreshToken,
         'refreshTokenExpiresAt': _future,
         'accessToken': accessToken,
