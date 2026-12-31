@@ -50,7 +50,7 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
         if(leaseId==Guid.Empty) throw new ArgumentException("Lease id is required.",nameof(leaseId));
         if(leaseUntil<=now) throw new ArgumentOutOfRangeException(nameof(leaseUntil));
         await db.Database.ExecuteSqlInterpolatedAsync($@"
-UPDATE TOP ({batchSize}) [commerce].[PaymentAttempts] WITH (UPDLOCK, READPAST, ROWLOCK)
+UPDATE TOP ({batchSize}) [commerce].[PaymentAttempts] WITH (UPDLOCK, READPAST, ROWLOCK, READCOMMITTEDLOCK)
 SET [InquiryLeaseId]={leaseId}, [InquiryLeaseUntil]={leaseUntil}
 WHERE [Status] IN ({(int)PaymentAttemptStatus.Initiating},{(int)PaymentAttemptStatus.Pending},{(int)PaymentAttemptStatus.Expired})
   AND [NextInquiryAt] IS NOT NULL AND [NextInquiryAt]<={now}
