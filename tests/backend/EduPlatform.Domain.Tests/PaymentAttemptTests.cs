@@ -22,7 +22,9 @@ public sealed class PaymentAttemptTests
         var now=DateTimeOffset.UtcNow;
         var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
 
-        attempt.RecordInquiry("Unknown",now.AddMinutes(1),now.AddMinutes(6),"Timeout");
+        var leaseId=Guid.NewGuid();
+        attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        attempt.RecordInquiry(leaseId,"Unknown",now.AddMinutes(1),now.AddMinutes(6),"Timeout");
 
         Assert.Equal(PaymentAttemptStatus.Initiating,attempt.Status);
         Assert.Equal(1,attempt.InquiryCount);
@@ -48,7 +50,8 @@ public sealed class PaymentAttemptTests
         var now=DateTimeOffset.UtcNow;
         var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(15));
 
-        attempt.RecordInquiry("DefinitelyNotPaid",now.AddMinutes(2),now.AddMinutes(7),"DECLINED");
+        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        attempt.RecordInquiry(leaseId,"DefinitelyNotPaid",now.AddMinutes(2),now.AddMinutes(7),"DECLINED");
 
         Assert.Equal(PaymentAttemptStatus.Failed,attempt.Status);
         Assert.Equal("DECLINED",attempt.FailureCode);
@@ -73,7 +76,8 @@ public sealed class PaymentAttemptTests
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
         attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
         attempt.Expire(now.AddMinutes(2));
-        attempt.RecordInquiry("Pending",now.AddMinutes(2),now.AddMinutes(3),"pending");
+        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        attempt.RecordInquiry(leaseId,"Pending",now.AddMinutes(2),now.AddMinutes(3),"pending");
         Assert.Equal(1,attempt.InquiryCount);
         Assert.Equal(now.AddMinutes(2),attempt.LastInquiryAt);
         Assert.Equal(now.AddMinutes(3),attempt.NextInquiryAt);
@@ -86,15 +90,18 @@ public sealed class PaymentAttemptTests
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
         attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
         attempt.MarkSucceeded("provider-ref",now.AddSeconds(1));
-        Assert.Throws<InvalidOperationException>(()=>attempt.RecordInquiry("Paid",now.AddSeconds(2),null));
+        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        Assert.Throws<InvalidOperationException>(()=>attempt.RecordInquiry(leaseId,"Paid",now.AddSeconds(2),null));
     }
     [Fact]
     public void ManualReviewStopsAutomaticRetriesWithoutCountingAsProviderInquiry()
     {
         var now=DateTimeOffset.UtcNow;
         var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
-        attempt.RecordInquiry("Unknown",now.AddMinutes(1),now.AddMinutes(6),"Timeout");
-        attempt.RecordInquiry("ManualReviewRequired",now.AddDays(7),null,"RetryLimitReached");
+        var firstLease=Guid.NewGuid(); attempt.AssignInquiryLease(firstLease,now.AddMinutes(5));
+        attempt.RecordInquiry(firstLease,"Unknown",now.AddMinutes(1),now.AddMinutes(6),"Timeout");
+        var reviewLease=Guid.NewGuid(); attempt.AssignInquiryLease(reviewLease,now.AddDays(7).AddMinutes(5));
+        attempt.RecordInquiry(reviewLease,"ManualReviewRequired",now.AddDays(7),null,"RetryLimitReached");
         Assert.Equal(1,attempt.InquiryCount);
         Assert.Equal("ManualReviewRequired",attempt.LastInquiryOutcome);
         Assert.Equal("RetryLimitReached",attempt.LastInquiryErrorCode);
@@ -107,7 +114,8 @@ public sealed class PaymentAttemptTests
     {
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
         attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
-        attempt.RecordInquiry(" Pending ",now.AddMinutes(1),now.AddMinutes(2)," temporary ");
+        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        attempt.RecordInquiry(leaseId," Pending ",now.AddMinutes(1),now.AddMinutes(2)," temporary ");
         Assert.Equal("Pending",attempt.LastInquiryOutcome);
         Assert.Equal("temporary",attempt.LastInquiryErrorCode);
     }
@@ -117,7 +125,8 @@ public sealed class PaymentAttemptTests
     {
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
         attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
-        Assert.Throws<ArgumentOutOfRangeException>(()=>attempt.RecordInquiry("Pending",now.AddTicks(-1),now.AddMinutes(2)));
+        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>attempt.RecordInquiry(leaseId,"Pending",now.AddTicks(-1),now.AddMinutes(2)));
     }
 
     [Fact]
@@ -125,7 +134,8 @@ public sealed class PaymentAttemptTests
     {
         var now=DateTimeOffset.UtcNow; var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddMinutes(1));
         attempt.MarkInitiated("provider-ref",new Uri("https://gateway.example/checkout"),now);
-        Assert.Throws<ArgumentOutOfRangeException>(()=>attempt.RecordInquiry("Pending",now.AddMinutes(1),now.AddMinutes(1)));
+        var leaseId=Guid.NewGuid(); attempt.AssignInquiryLease(leaseId,now.AddMinutes(5));
+        Assert.Throws<ArgumentOutOfRangeException>(()=>attempt.RecordInquiry(leaseId,"Pending",now.AddMinutes(1),now.AddMinutes(1)));
     }
 
 }
