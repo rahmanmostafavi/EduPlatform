@@ -97,7 +97,10 @@ public sealed class PaymentAttempt
         var normalized=outcome.Trim();
         if(normalized.Length>30) throw new ArgumentException("Inquiry outcome is too long.",nameof(outcome));
         if(errorCode is not null && errorCode.Trim().Length>100) throw new ArgumentException("Inquiry error code is too long.",nameof(errorCode));
-        LastInquiryAt=checkedAt; InquiryCount=checked(InquiryCount+1); LastInquiryOutcome=normalized;
+        LastInquiryAt=checkedAt;
+        if(!string.Equals(normalized,"ManualReviewRequired",StringComparison.Ordinal))
+            InquiryCount=checked(InquiryCount+1);
+        LastInquiryOutcome=normalized;
         LastInquiryErrorCode=errorCode?.Trim();
         if(string.Equals(normalized,"DefinitelyNotPaid",StringComparison.Ordinal))
         {
