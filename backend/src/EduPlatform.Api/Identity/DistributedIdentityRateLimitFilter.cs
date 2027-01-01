@@ -29,6 +29,13 @@ public sealed class DistributedIdentityRateLimitFilter(IdentityRateLimitDescript
                 title: "Identity protection is temporarily unavailable.",
                 statusCode: StatusCodes.Status503ServiceUnavailable);
 
+        var actionWindowSeconds = descriptor.IsPaymentCallback
+            ? limits.PaymentCallbackWindowSeconds
+            : limits.ActionWindowSeconds;
+        var actionPermitLimit = descriptor.IsPaymentCallback
+            ? limits.PaymentCallbackPermitLimit
+            : limits.ActionPermitLimit;
+
         var buckets = new List<IdentityRateLimitBucket>
         {
             new("identity.network.v1", address.ToString(),
@@ -36,7 +43,7 @@ public sealed class DistributedIdentityRateLimitFilter(IdentityRateLimitDescript
             new("identity.identifier.v1", identifier,
                 limits.IdentifierWindowSeconds, limits.IdentifierPermitLimit),
             new("identity.action." + descriptor.ActionId, "all",
-                limits.ActionWindowSeconds, limits.ActionPermitLimit),
+                actionWindowSeconds, actionPermitLimit),
             new("identity.global.v1", "all",
                 limits.GlobalWindowSeconds, limits.GlobalPermitLimit)
         };
