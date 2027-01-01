@@ -9,16 +9,9 @@ public sealed class CoursePurchase
     private CoursePurchase() { }
 
     private CoursePurchase(
-        Guid id,
-        Guid studentAccountId,
-        Guid courseId,
-        Guid courseVersionId,
-        Guid teacherId,
-        string courseTitle,
-        int courseVersionNumber,
-        string currencyCode,
-        long listPriceAmount,
-        long discountAmount,
+        Guid id, Guid studentAccountId, Guid courseId, Guid courseVersionId, Guid teacherId,
+        string courseTitle, int courseVersionNumber, string currencyCode,
+        long listPriceAmount, long discountAmount, int teacherRevenueShareBasisPoints,
         DateTimeOffset createdAt)
     {
         Id = id;
@@ -32,10 +25,9 @@ public sealed class CoursePurchase
         ListPriceAmount = listPriceAmount;
         DiscountAmount = discountAmount;
         AmountDue = listPriceAmount - discountAmount;
+        TeacherRevenueShareBasisPoints = teacherRevenueShareBasisPoints;
         CreatedAt = createdAt;
-        Status = AmountDue == 0
-            ? CoursePurchaseStatus.PendingCompletion
-            : CoursePurchaseStatus.PendingPayment;
+        Status = AmountDue == 0 ? CoursePurchaseStatus.PendingCompletion : CoursePurchaseStatus.PendingPayment;
     }
 
     public Guid Id { get; private set; }
@@ -49,6 +41,8 @@ public sealed class CoursePurchase
     public long ListPriceAmount { get; private set; }
     public long DiscountAmount { get; private set; }
     public long AmountDue { get; private set; }
+    /// <summary>Teacher share in basis points (100 = 1%, 10,000 = 100%), frozen at purchase time.</summary>
+    public int TeacherRevenueShareBasisPoints { get; private set; }
     public CoursePurchaseStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -56,28 +50,29 @@ public sealed class CoursePurchase
     public string? ProviderTransactionReference { get; private set; }
     public long? GatewayFeeAmount { get; private set; }
 
-    /// <summary>
-    /// The amount remaining after the gateway fee, before applying the separately approved
-    /// teacher/platform revenue split percentage.
-    /// </summary>
     public long? NetRevenueAfterGatewayFeeAmount =>
         Status == CoursePurchaseStatus.Paid && GatewayFeeAmount.HasValue
             ? AmountDue - GatewayFeeAmount.Value
+            : null;
+
+    /// <summary>Floor-rounded teacher allocation; the platform receives the exact remainder.</summary>
+    public long? TeacherRevenueShareAmount =>
+        NetRevenueAfterGatewayFeeAmount is long net
+            ? (long)(((decimal)net * TeacherRevenueShareBasisPoints) / 10_000m)
+            : null;
+
+    public long? PlatformRevenueShareAmount =>
+        NetRevenueAfterGatewayFeeAmount is long net && TeacherRevenueShareAmount is long teacherShare
+            ? net - teacherShare
             : null;
 
     public bool GrantsCourseEntitlement =>
         Status is CoursePurchaseStatus.Paid or CoursePurchaseStatus.CompletedWithoutPayment;
 
     public static CoursePurchase Create(
-        Guid studentAccountId,
-        Guid courseId,
-        Guid courseVersionId,
-        Guid teacherId,
-        string courseTitle,
-        int courseVersionNumber,
-        string currencyCode,
-        long listPriceAmount,
-        long discountAmount,
+        Guid studentAccountId, Guid courseId, Guid courseVersionId, Guid teacherId,
+        string courseTitle, int courseVersionNumber, string currencyCode,
+        long listPriceAmount, long discountAmount, int teacherRevenueShareBasisPoints,
         DateTimeOffset createdAt)
     {
         RequireId(studentAccountId, nameof(studentAccountId));
@@ -97,28 +92,18 @@ public sealed class CoursePurchase
             throw new ArgumentOutOfRangeException(nameof(listPriceAmount), "List price must be positive.");
         if (discountAmount < 0 || discountAmount > listPriceAmount)
             throw new ArgumentOutOfRangeException(nameof(discountAmount), "Discount must be between zero and the list price.");
+        if (teacherRevenueShareBasisPoints is < 0 or > 10_000)
+            throw new ArgumentOutOfRangeException(nameof(teacherRevenueShareBasisPoints),
+                "Teacher revenue share must be between 0 and 10,000 basis points.");
 
-        return new CoursePurchase(
-            Guid.NewGuid(),
-            studentAccountId,
-            courseId,
-            courseVersionId,
-            teacherId,
-            courseTitle.Trim(),
-            courseVersionNumber,
-            normalizedCurrency,
-            listPriceAmount,
-            discountAmount,
-            createdAt);
+        return new CoursePurchase(Guid.NewGuid(), studentAccountId, courseId, courseVersionId, teacherId,
+            courseTitle.Trim(), courseVersionNumber, normalizedCurrency, listPriceAmount, discountAmount,
+            teacherRevenueShareBasisPoints, createdAt);
     }
 
     public void ConfirmVerifiedPayment(
-        string paymentProviderCode,
-        string providerTransactionReference,
-        string verifiedCurrencyCode,
-        long chargedAmount,
-        long gatewayFeeAmount,
-        DateTimeOffset verifiedAt)
+        string paymentProviderCode, string providerTransactionReference, string verifiedCurrencyCode,
+        long chargedAmount, long gatewayFeeAmount, DateTimeOffset verifiedAt)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(paymentProviderCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(providerTransactionReference);
@@ -142,7 +127,6 @@ public sealed class CoursePurchase
                 ProviderTransactionReference == transactionReference &&
                 GatewayFeeAmount == gatewayFeeAmount)
                 return;
-
             throw new InvalidOperationException("A different payment has already been confirmed for this purchase.");
         }
 
@@ -160,7 +144,6 @@ public sealed class CoursePurchase
     {
         if (Status != CoursePurchaseStatus.PendingCompletion || AmountDue != 0)
             throw new InvalidOperationException("Only a fully discounted purchase can be completed without payment.");
-
         CompletedAt = completedAt;
         Status = CoursePurchaseStatus.CompletedWithoutPayment;
     }
@@ -169,7 +152,6 @@ public sealed class CoursePurchase
     {
         if (Status is not (CoursePurchaseStatus.PendingPayment or CoursePurchaseStatus.PendingCompletion))
             throw new InvalidOperationException("Only an incomplete purchase can be cancelled.");
-
         Status = CoursePurchaseStatus.Cancelled;
     }
 
