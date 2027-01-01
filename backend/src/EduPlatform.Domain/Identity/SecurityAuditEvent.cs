@@ -48,6 +48,39 @@ public sealed class SecurityAuditEvent
         return new SecurityAuditEvent(Guid.NewGuid(), occurredAt, eventType, accountId, sessionId, outcome, source);
     }
 
+    public static SecurityAuditEvent CreateAdminCourseOfferMutation(
+        DateTimeOffset occurredAt,
+        Guid actorAdminAccountId,
+        Guid actorSessionId,
+        Guid courseId,
+        bool created)
+    {
+        if (actorAdminAccountId == Guid.Empty)
+            throw new ArgumentException("Actor account ID is required.", nameof(actorAdminAccountId));
+        if (actorSessionId == Guid.Empty)
+            throw new ArgumentException("Actor session ID is required.", nameof(actorSessionId));
+        if (courseId == Guid.Empty)
+            throw new ArgumentException("Course ID is required.", nameof(courseId));
+
+        var operation = created ? "admin.course.offer.create" : "admin.course.offer.update";
+        return new SecurityAuditEvent(
+            Guid.NewGuid(),
+            occurredAt,
+            created ? "admin.course.offer.created" : "admin.course.offer.updated",
+            null,
+            actorSessionId,
+            "success",
+            "admin")
+        {
+            ActorAdminAccountId = actorAdminAccountId,
+            ActorSessionId = actorSessionId,
+            Operation = operation,
+            ResourceType = "course-offer",
+            ResourceId = courseId,
+            Reason = created ? "Course offer created." : "Course offer terms updated."
+        };
+    }
+
     public static SecurityAuditEvent CreateAdminAccountSuspension(
         DateTimeOffset occurredAt,
         Guid actorAdminAccountId,
