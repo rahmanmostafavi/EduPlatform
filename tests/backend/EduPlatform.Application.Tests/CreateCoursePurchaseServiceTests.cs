@@ -67,7 +67,7 @@ public sealed class CreateCoursePurchaseServiceTests
 
     private static PublishedCourseOffer CreateOffer(long listPrice, long discount) =>
         new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "ریاضی هفتم", 1,
-            "XXX", listPrice, discount, true);
+            "XXX", listPrice, discount, 8_000, true);
 
     private sealed class FakeOfferRepository(PublishedCourseOffer offer) : ICourseOfferRepository
     {
