@@ -53,6 +53,19 @@ public sealed class ExceptionalRecoveryCaseTests
     }
 
     [Fact]
+    public void ReviewerCannotOverwriteRecordedRecommendation()
+    {
+        var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
+        item.StartReview(Reviewer, Submitted.AddMinutes(1));
+        item.RecordReview("insufficient-evidence");
+
+        Assert.Throws<InvalidOperationException>(() => item.RecordReview("evidence-verified"));
+        Assert.Equal("insufficient-evidence", item.ReviewDecisionCode);
+        Assert.Null(item.ApproverAdminAccountId);
+        Assert.Equal(ExceptionalRecoveryStatus.UnderReview, item.Status);
+    }
+
+    [Fact]
     public void ReviewerCannotApproveOwnReview()
     {
         var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);

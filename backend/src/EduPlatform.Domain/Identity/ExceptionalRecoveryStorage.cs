@@ -43,8 +43,9 @@ public sealed class ExceptionalRecoveryCase
     }
     public void RecordReview(string code)
     {
-        if(Status!=ExceptionalRecoveryStatus.UnderReview) throw new InvalidOperationException("Case is not under review.");
-        ReviewDecisionCode=Code(code);
+        if (Status != ExceptionalRecoveryStatus.UnderReview || ReviewDecisionCode is not null)
+            throw new InvalidOperationException("The review is not open for a new recommendation.");
+        ReviewDecisionCode = Code(code);
     }
     public void Decide(Guid approver,string code,DateTimeOffset at)
     {
