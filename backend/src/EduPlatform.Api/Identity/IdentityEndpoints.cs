@@ -344,7 +344,8 @@ public static class IdentityEndpoints
     public sealed record LogoutSessionRequest(string RefreshToken);
     public sealed record ChangeStudentPhoneRequestCode(string NewPhoneNumberE164, string? DeviceLabel);
     public sealed record ConfirmStudentPhoneChangeRequest(
-        string NewPhoneNumberE164,
+        Guid RequestId,
         string CurrentPhoneCode,
         string NewPhoneCode);
+    public sealed record CancelStudentPhoneChangeRequest(Guid RequestId);
 }
