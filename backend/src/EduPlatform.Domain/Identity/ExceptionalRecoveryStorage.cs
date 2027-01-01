@@ -2,7 +2,7 @@ namespace EduPlatform.Domain.Identity;
 
 public enum ExceptionalRecoveryStatus { Submitted=1, UnderReview=2, Rejected=3, Approved=4, Completed=5, Closed=6 }
 public enum RecoveryEvidenceCategory { PaymentLedger=1, PurchaseRecord=2, SessionHistory=3, SecurityEvent=4 }
-public enum RecoveryEvidenceAction { View=1, Verify=2, Export=3, Delete=4, HoldPlaced=5, HoldReleased=6, Decision=7 }
+public enum RecoveryEvidenceAction { View=1, Verify=2, Export=3, Delete=4, HoldPlaced=5, HoldReleased=6, Decision=7, Capture=8 }
 
 /// <summary>Privacy-minimized exceptional recovery case. Student identity documents are prohibited.</summary>
 public sealed class ExceptionalRecoveryCase
