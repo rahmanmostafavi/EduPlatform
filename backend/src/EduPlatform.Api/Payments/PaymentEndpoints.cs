@@ -106,7 +106,9 @@ public static class PaymentEndpoints
             }
         }).RequireAuthorization(policy => policy
             .RequireAuthenticatedUser()
-            .RequireClaim("account_type", "student"));
+            .RequireClaim("account_type", "student"))
+            .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+                IdentityRateLimitDescriptors.StudentSubject("payment.start")));
 
         group.MapPost("/attempts/{attemptId:guid}/confirm", async Task<IResult> (
             Guid attemptId,
