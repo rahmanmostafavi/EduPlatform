@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Application.Commerce;
+using EduPlatform.Api.Identity;
 using EduPlatform.Domain.Commerce;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
@@ -75,7 +76,9 @@ public static class CoursePurchaseEndpoints
         .WithTags("Course Purchases")
         .RequireAuthorization(policy => policy
             .RequireAuthenticatedUser()
-            .RequireClaim("account_type", "student"));
+            .RequireClaim("account_type", "student"))
+        .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("commerce.purchase.create")));
 
         return endpoints;
     }
