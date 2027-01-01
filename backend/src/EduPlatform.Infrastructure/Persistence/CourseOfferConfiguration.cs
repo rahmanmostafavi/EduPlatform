@@ -25,6 +25,7 @@ public sealed class CourseOfferConfiguration : IEntityTypeConfiguration<CourseOf
         entity.Property(x => x.TeacherRevenueShareBasisPoints).IsRequired();
         entity.Property(x => x.IsAvailable).IsRequired();
         entity.Property(x => x.UpdatedAt).IsRequired();
+        entity.Property(x => x.RowVersion).IsRowVersion().IsConcurrencyToken();
         entity.HasIndex(x => x.CourseVersionId).IsUnique();
         entity.HasOne<Course>().WithMany().HasForeignKey(x => x.CourseId).OnDelete(DeleteBehavior.Restrict);
         entity.HasOne<CourseVersion>().WithMany().HasForeignKey(x => x.CourseVersionId).OnDelete(DeleteBehavior.Restrict);
