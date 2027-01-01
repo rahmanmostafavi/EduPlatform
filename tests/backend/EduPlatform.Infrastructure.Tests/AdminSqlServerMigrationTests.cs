@@ -141,6 +141,19 @@ public sealed class AdminSqlServerMigrationTests
                     .SingleAsync();
                 Assert.Equal(4, tableCount);
 
+                var courseOfferTableCount = await context.Database.SqlQueryRaw<int>(
+                    "SELECT COUNT(*) AS [Value] FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = 'commerce' AND TABLE_NAME = 'CourseOffers'")
+                    .SingleAsync();
+                Assert.Equal(1, courseOfferTableCount);
+
+                var offerConstraints = await context.Database.SqlQueryRaw<string>(
+                    "SELECT [name] AS [Value] FROM sys.check_constraints WHERE [parent_object_id] = OBJECT_ID(N'[commerce].[CourseOffers]')")
+                    .ToListAsync();
+                Assert.Contains("CK_CourseOffers_ListPrice", offerConstraints);
+                Assert.Contains("CK_CourseOffers_Discount", offerConstraints);
+                Assert.Contains("CK_CourseOffers_TeacherShare", offerConstraints);
+                Assert.Contains("CK_CourseOffers_Currency", offerConstraints);
+
                 // Roll back the complete schema to the initial database state, then re-apply every migration.
                 // Using EF Core's documented initial-database target avoids relying on migration-name lookup.
                 var migrator = context.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
