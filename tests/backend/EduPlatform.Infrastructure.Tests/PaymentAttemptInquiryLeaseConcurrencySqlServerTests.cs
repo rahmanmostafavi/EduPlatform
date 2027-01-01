@@ -193,6 +193,20 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
                         .Where(item => item.TransactionId == ledger.Id)
                         .ExecuteDeleteAsync());
                 }
+
+                // Repeated provider confirmation must reuse the original allocation, not append another one.
+                await using (var duplicateCallback = new EduPlatformDbContext(options))
+                {
+                    await new CoursePaymentConfirmationRepository(duplicateCallback)
+                        .ConfirmVerifiedPaymentAsync(callbackAttemptId, verification, CancellationToken.None);
+                }
+                await using (var duplicateCheck = new EduPlatformDbContext(options))
+                {
+                    Assert.Equal(1, await duplicateCheck.CourseRevenueLedgerTransactions
+                        .CountAsync(item => item.CoursePurchaseId == purchase.Id));
+                    Assert.Equal(3, await duplicateCheck.CourseRevenueLedgerLines
+                        .CountAsync(item => item.TransactionId == ledger.Id));
+                }
             }
 
             // Worker-first ordering: a valid inquiry result is committed before the provider callback.
