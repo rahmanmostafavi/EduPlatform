@@ -28,7 +28,7 @@ public static class AdminCourseOfferEndpoints
             [FromServices] TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
-            if (courseId == Guid.Empty)
+            if (request is null || courseId == Guid.Empty)
                 return Results.BadRequest(new { error = "A valid course identifier is required." });
 
             if (request.ListPriceToman <= 0 || request.DiscountToman < 0 ||
