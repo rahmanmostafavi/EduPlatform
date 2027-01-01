@@ -254,6 +254,7 @@ public static class IdentityEndpoints
                 {
                     pending.Id,
                     newPhoneNumberE164 = MaskPhoneNumber(pending.NewPhoneNumberE164),
+                    deviceLabel = pending.DeviceLabel,
                     pending.RequestedAt,
                     pending.ExpiresAt,
                     status = pending.Status.ToString()
@@ -281,6 +282,7 @@ public static class IdentityEndpoints
                 {
                     pending.Id,
                     newPhoneNumberE164 = MaskPhoneNumber(pending.NewPhoneNumberE164),
+                    deviceLabel = pending.DeviceLabel,
                     pending.RequestedAt,
                     pending.ExpiresAt,
                     status = pending.Status.ToString()
