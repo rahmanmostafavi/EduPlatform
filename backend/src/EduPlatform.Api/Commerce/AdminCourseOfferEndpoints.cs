@@ -7,6 +7,7 @@ using EduPlatform.Domain.Content;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Api.Commerce;
@@ -77,7 +78,18 @@ public static class AdminCourseOfferEndpoints
             db.SecurityAuditEvents.Add(SecurityAuditEvent.CreateAdminCourseOfferMutation(
                 now, adminId, sessionId, courseId, created));
 
-            await db.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Results.Conflict(new { error = "The course offer changed concurrently. Reload the current terms before retrying." });
+            }
+            catch (DbUpdateException exception) when (exception.GetBaseException() is SqlException { Number: 2601 or 2627 })
+            {
+                return Results.Conflict(new { error = "A course offer was created concurrently. Reload the current terms before retrying." });
+            }
 
             return Results.Ok(new
             {
