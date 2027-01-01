@@ -598,4 +598,144 @@ public sealed class StudentPhoneChangeSqlServerTests
         }
     }
 
+
+    [Fact]
+    public async Task PersistedPhoneChangeRequestLifecycleEnforcesPendingOwnershipAndAtomicCompletion()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformPhoneChangeLifecycle_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString)
+            .Options;
+
+        try
+        {
+            var now = new DateTimeOffset(2027, 1, 1, 10, 0, 0, TimeSpan.Zero);
+            const string currentPhone = "+989123456789";
+            const string firstNewPhone = "+989123456780";
+            const string secondNewPhone = "+989123456781";
+            var account = StudentAccount.Create(currentPhone, now.AddDays(-1));
+            account.VerifyPhone();
+            var session = StudentSession.Create(
+                account.Id, new string('c', 64), now.AddMinutes(-1), now.AddDays(30), "Android");
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.StudentAccounts.Add(account);
+                setup.StudentSessions.Add(session);
+                await setup.SaveChangesAsync();
+            }
+
+            var firstRequest = StudentPhoneChangeRequest.Create(
+                account.Id, currentPhone, firstNewPhone, session.Id, "Android",
+                now, now.AddMinutes(10));
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                Assert.True(await repository.CreatePendingAsync(firstRequest, now, CancellationToken.None));
+            }
+
+            var competingRequest = StudentPhoneChangeRequest.Create(
+                account.Id, currentPhone, secondNewPhone, session.Id, "Android",
+                now.AddSeconds(1), now.AddMinutes(10).AddSeconds(1));
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                Assert.False(await repository.CreatePendingAsync(
+                    competingRequest, now.AddSeconds(1), CancellationToken.None));
+            }
+
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                var pending = await repository.GetPendingAsync(
+                    account.Id, firstRequest.Id, now.AddSeconds(2), CancellationToken.None);
+                Assert.NotNull(pending);
+                Assert.Equal(StudentPhoneChangeRequestStatus.Pending, pending.Status);
+                Assert.True(await repository.CancelPendingAsync(
+                    account.Id, firstRequest.Id, now.AddSeconds(3), CancellationToken.None));
+            }
+
+            var completionRequest = StudentPhoneChangeRequest.Create(
+                account.Id, currentPhone, secondNewPhone, session.Id, "Android",
+                now.AddMinutes(1), now.AddMinutes(11));
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                Assert.True(await repository.CreatePendingAsync(
+                    completionRequest, now.AddMinutes(1), CancellationToken.None));
+            }
+
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                var rejected = await repository.CompleteAsync(
+                    account.Id, completionRequest.Id, now.AddMinutes(2),
+                    (_, _) => Task.FromResult(false), CancellationToken.None);
+                Assert.False(rejected);
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verification.StudentAccounts.AsNoTracking()
+                    .SingleAsync(x => x.Id == account.Id);
+                var persistedSession = await verification.StudentSessions.AsNoTracking()
+                    .SingleAsync(x => x.Id == session.Id);
+                var pending = await verification.StudentPhoneChangeRequests.AsNoTracking()
+                    .SingleAsync(x => x.Id == completionRequest.Id);
+                Assert.Equal(currentPhone, persistedAccount.PhoneNumberE164);
+                Assert.Null(persistedSession.RevokedAt);
+                Assert.Equal(StudentPhoneChangeRequestStatus.Pending, pending.Status);
+            }
+
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                Assert.True(await repository.CompleteAsync(
+                    account.Id, completionRequest.Id, now.AddMinutes(3),
+                    (_, _) => Task.FromResult(true), CancellationToken.None));
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var persistedAccount = await verification.StudentAccounts.AsNoTracking()
+                    .SingleAsync(x => x.Id == account.Id);
+                var persistedSession = await verification.StudentSessions.AsNoTracking()
+                    .SingleAsync(x => x.Id == session.Id);
+                var completed = await verification.StudentPhoneChangeRequests.AsNoTracking()
+                    .SingleAsync(x => x.Id == completionRequest.Id);
+                Assert.Equal(secondNewPhone, persistedAccount.PhoneNumberE164);
+                Assert.Equal(now.AddMinutes(3), persistedSession.RevokedAt);
+                Assert.Equal(StudentPhoneChangeRequestStatus.Completed, completed.Status);
+                Assert.Contains(await verification.SecurityAuditEvents.AsNoTracking().ToListAsync(),
+                    audit => audit.EventType == "student.phone.changed" && audit.AccountId == account.Id);
+                Assert.Contains(await verification.SecurityAuditEvents.AsNoTracking().ToListAsync(),
+                    audit => audit.EventType == "student.phone_change.cancelled" && audit.AccountId == account.Id);
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText =
+                $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
 }
