@@ -137,6 +137,36 @@ public sealed class IdentityEndpointRateLimitCoverageTests
         });
     }
 
+    [Fact]
+    public async Task AnonymousPaymentCallbackUsesTheDistributedRateLimitStore()
+    {
+        var store = new RecordingRateLimitStore();
+        using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IIdentityRateLimitStore>(store);
+                services.AddSingleton<IStartupFilter, LoopbackAddressStartupFilter>();
+            }));
+        using var client = factory.CreateClient();
+
+        var attemptId = Guid.NewGuid();
+        using var response = await client.PostAsJsonAsync(
+            $"/api/v1/payments/attempts/{attemptId:D}/confirm",
+            new { callbackData = new Dictionary<string, string>() });
+
+        // The test host has no payment database/provider registration, so the endpoint
+        // returns 503 after the rate-limit filter has successfully consumed its buckets.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(1, store.CallCount);
+        var buckets = Assert.Single(store.Batches);
+        Assert.Equal(4, buckets.Length);
+        Assert.Equal("identity.network.v1", buckets[0].PolicyId);
+        Assert.Equal("identity.identifier.v1", buckets[1].PolicyId);
+        Assert.Equal(attemptId.ToString("N"), buckets[1].PartitionKey);
+        Assert.Equal("identity.action.payment.confirm", buckets[2].PolicyId);
+        Assert.Equal("identity.global.v1", buckets[3].PolicyId);
+    }
+
     private sealed class TestAuthorizationPolicyProvider(IOptions<AuthorizationOptions> options)
         : DefaultAuthorizationPolicyProvider(options)
     {
