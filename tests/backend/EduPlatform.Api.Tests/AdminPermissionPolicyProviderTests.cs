@@ -14,6 +14,7 @@ public sealed class AdminPermissionPolicyProviderTests
 
     [Theory]
     [InlineData("courses.publish")]
+    [InlineData("admin.commerce.manage")]
     [InlineData("teachers:approve")]
     [InlineData("reports_export")]
     public async Task BuildsAuthenticatedPermissionPolicy(string permissionCode)
