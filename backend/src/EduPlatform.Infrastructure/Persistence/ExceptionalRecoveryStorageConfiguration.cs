@@ -26,12 +26,13 @@ public sealed class ExceptionalRecoveryEvidenceConfiguration:IEntityTypeConfigur
  {
   e.ToTable("ExceptionalRecoveryEvidence","identity",t=>{
    t.HasCheckConstraint("CK_RecoveryEvidence_Category","[Category] IN (1,2,3,4)");
-   t.HasCheckConstraint("CK_RecoveryEvidence_Digest","DATALENGTH([Sha256Digest])=32");
-   t.HasCheckConstraint("CK_RecoveryEvidence_Nonce","DATALENGTH([Nonce])=12");
-   t.HasCheckConstraint("CK_RecoveryEvidence_Tag","DATALENGTH([AuthenticationTag])=16");
-   t.HasCheckConstraint("CK_RecoveryEvidence_Ciphertext","DATALENGTH([EncryptedSnapshot]) BETWEEN 1 AND 1048576");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Digest","([DeletedAt] IS NULL AND DATALENGTH([Sha256Digest])=32) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([Sha256Digest])=0)");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Nonce","([DeletedAt] IS NULL AND DATALENGTH([Nonce])=12) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([Nonce])=0)");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Tag","([DeletedAt] IS NULL AND DATALENGTH([AuthenticationTag])=16) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([AuthenticationTag])=0)");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Ciphertext","([DeletedAt] IS NULL AND DATALENGTH([EncryptedSnapshot]) BETWEEN 1 AND 1048576) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([EncryptedSnapshot])=0)");
+   t.HasCheckConstraint("CK_RecoveryEvidence_KeyId","([DeletedAt] IS NULL AND LEN([EncryptionKeyId]) BETWEEN 1 AND 80) OR ([DeletedAt] IS NOT NULL AND [EncryptionKeyId]=N'')");
   });
-  e.HasKey(x=>x.Id);e.Property(x=>x.Id).ValueGeneratedNever();e.Property(x=>x.Category).HasConversion<int>();e.Property(x=>x.SourceType).HasMaxLength(40);e.Property(x=>x.SourceRecordId).HasMaxLength(128);e.Property(x=>x.Sha256Digest).HasColumnType("binary(32)");e.Property(x=>x.EncryptedSnapshot).HasColumnType("varbinary(max)");e.Property(x=>x.Nonce).HasColumnType("binary(12)");e.Property(x=>x.AuthenticationTag).HasColumnType("binary(16)");e.Property(x=>x.EncryptionKeyId).HasMaxLength(80);
+  e.HasKey(x=>x.Id);e.Property(x=>x.Id).ValueGeneratedNever();e.Property(x=>x.Category).HasConversion<int>();e.Property(x=>x.SourceType).HasMaxLength(40);e.Property(x=>x.SourceRecordId).HasMaxLength(128);e.Property(x=>x.Sha256Digest).HasColumnType("varbinary(32)");e.Property(x=>x.EncryptedSnapshot).HasColumnType("varbinary(max)");e.Property(x=>x.Nonce).HasColumnType("varbinary(12)");e.Property(x=>x.AuthenticationTag).HasColumnType("varbinary(16)");e.Property(x=>x.EncryptionKeyId).HasMaxLength(80);
   e.HasOne<ExceptionalRecoveryCase>().WithMany().HasForeignKey(x=>x.CaseId).OnDelete(DeleteBehavior.Restrict);e.HasIndex(x=>new{x.CaseId,x.CapturedAt});
  }
 }

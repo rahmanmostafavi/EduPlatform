@@ -79,6 +79,27 @@ public sealed class ExceptionalRecoveryCaseTests
     }
 
     [Fact]
+    public void MarkDeletedErasesEveryCryptographicMaterialAndIsIdempotent()
+    {
+        var captured = ExceptionalRecoveryEvidence.Create(
+            Guid.NewGuid(), RecoveryEvidenceCategory.PaymentLedger, "payment", "p-erase",
+            Submitted, new byte[32], new byte[24], new byte[12], new byte[16], "kms-v1");
+        var deletedAt = Submitted.AddYears(5);
+
+        captured.MarkDeleted(deletedAt);
+        captured.MarkDeleted(deletedAt.AddDays(1));
+
+        Assert.Equal(deletedAt, captured.DeletedAt);
+        Assert.Empty(captured.Sha256Digest);
+        Assert.Empty(captured.EncryptedSnapshot);
+        Assert.Empty(captured.Nonce);
+        Assert.Empty(captured.AuthenticationTag);
+        Assert.Empty(captured.EncryptionKeyId);
+        Assert.Equal("payment", captured.SourceType);
+        Assert.Equal("p-erase", captured.SourceRecordId);
+    }
+
+    [Fact]
     public void EvidenceRejectsMalformedEncryptionEnvelope()
     {
         Assert.Throws<ArgumentException>(() => ExceptionalRecoveryEvidence.Create(

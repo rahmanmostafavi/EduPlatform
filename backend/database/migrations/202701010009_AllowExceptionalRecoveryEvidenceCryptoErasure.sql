@@ -1,0 +1,15 @@
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] DROP CONSTRAINT [CK_RecoveryEvidence_Digest];
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] DROP CONSTRAINT [CK_RecoveryEvidence_Nonce];
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] DROP CONSTRAINT [CK_RecoveryEvidence_Tag];
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] DROP CONSTRAINT [CK_RecoveryEvidence_Cipher];
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ALTER COLUMN [Sha256Digest] varbinary(32) NOT NULL;
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ALTER COLUMN [Nonce] varbinary(12) NOT NULL;
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ALTER COLUMN [AuthenticationTag] varbinary(16) NOT NULL;
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ADD CONSTRAINT [CK_RecoveryEvidence_Digest] CHECK (([DeletedAt] IS NULL AND DATALENGTH([Sha256Digest])=32) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([Sha256Digest])=0));
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ADD CONSTRAINT [CK_RecoveryEvidence_Nonce] CHECK (([DeletedAt] IS NULL AND DATALENGTH([Nonce])=12) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([Nonce])=0));
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ADD CONSTRAINT [CK_RecoveryEvidence_Tag] CHECK (([DeletedAt] IS NULL AND DATALENGTH([AuthenticationTag])=16) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([AuthenticationTag])=0));
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ADD CONSTRAINT [CK_RecoveryEvidence_Cipher] CHECK (([DeletedAt] IS NULL AND DATALENGTH([EncryptedSnapshot]) BETWEEN 1 AND 1048576) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([EncryptedSnapshot])=0));
+ALTER TABLE [identity].[ExceptionalRecoveryEvidence] ADD CONSTRAINT [CK_RecoveryEvidence_KeyId] CHECK (([DeletedAt] IS NULL AND LEN([EncryptionKeyId]) BETWEEN 1 AND 80) OR ([DeletedAt] IS NOT NULL AND [EncryptionKeyId]=N''));
+COMMIT TRANSACTION;

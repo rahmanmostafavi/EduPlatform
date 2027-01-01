@@ -109,7 +109,16 @@ public sealed class ExceptionalRecoveryEvidence
         if(sourceType.Length>40||sourceId.Length>128||keyId.Length>80||digest.Length!=32||ciphertext.Length is 0 or >1048576||nonce.Length!=12||tag.Length!=16)throw new ArgumentException("Invalid encrypted evidence envelope.");
         return new(){Id=Guid.NewGuid(),CaseId=caseId,Category=category,SourceType=sourceType,SourceRecordId=sourceId,CapturedAt=captured,Sha256Digest=digest.ToArray(),EncryptedSnapshot=ciphertext.ToArray(),Nonce=nonce.ToArray(),AuthenticationTag=tag.ToArray(),EncryptionKeyId=keyId};
     }
-    public void MarkDeleted(DateTimeOffset at){if(DeletedAt is not null)return;DeletedAt=at;EncryptedSnapshot=[];Nonce=[];AuthenticationTag=[];}
+    public void MarkDeleted(DateTimeOffset at)
+    {
+        if (DeletedAt is not null) return;
+        DeletedAt = at;
+        Sha256Digest = [];
+        EncryptedSnapshot = [];
+        Nonce = [];
+        AuthenticationTag = [];
+        EncryptionKeyId = "";
+    }
 }
 
 /// <summary>Append-only metadata for evidence access; contains no evidence payload.</summary>
