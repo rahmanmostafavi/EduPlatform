@@ -18,7 +18,7 @@
 - Allocation is calculated only after verified payment, from amount paid after discount and gateway fee.
 - **V1 canonical amount unit is Toman.** All `long` amount fields in offers, purchases, payment attempts, and revenue-allocation ledger represent whole Toman; fractional Toman values are not accepted.
 - `CurrencyCode` remains `IRR` to identify the underlying Iranian currency; it does not mean amount fields are Rial-denominated. API responses and student/admin displays must label amounts as Toman.
-- A future gateway adapter must explicitly convert Toman to Rial at the provider boundary (10 Toman = 1 Rial), and normalize verified provider amounts and fees back to Toman before calling application/domain services. No implicit conversion is permitted in domain logic or persistence.
+- A future gateway adapter must explicitly convert Toman to Rial at the provider boundary (1 Toman = 10 Rial), and normalize verified provider amounts and fees back to Toman before calling application/domain services. No implicit conversion is permitted in domain logic or persistence.
 - Teacher allocation is rounded down to one whole Toman; the platform receives the exact remainder, so allocations always sum to net revenue.
 - A NULL share on a legacy purchase means the historic rate is unknown. It is deliberately not inferred or backfilled.
 - Verified payment confirmation posts an immutable double-entry revenue-allocation transaction in the same SQL transaction as purchase payment status, payment-attempt success, and entitlement creation.
