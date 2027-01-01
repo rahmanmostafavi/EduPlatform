@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using EduPlatform.Domain.Commerce;
 using EduPlatform.Domain.Content;
 using EduPlatform.Domain.Identity;
@@ -135,6 +136,37 @@ public sealed class CoursePurchaseRepositorySqlServerTests
             context.StudentAccounts.Add(concurrentStudent);
             context.Courses.Add(concurrentCourse);
             await context.SaveChangesAsync();
+
+            // Checkout idempotency returns the original purchase on replay, rejects a
+            // changed canonical request, and permanently rejects the key after expiry.
+            var checkoutKeyHash = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("integration-idempotency-key"));
+            var checkoutFingerprint = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("checkout:v1"));
+            var idempotentPurchase = CoursePurchase.Create(
+                freeStudent.Id, concurrentCourse.Id, concurrentVersion.Id, teacher.Id,
+                concurrentVersion.Title, concurrentVersion.VersionNumber, "IRR", 100_000, 0, 8_000, now);
+            var firstIdempotentResult = await repository.CreateIdempotentlyAsync(
+                idempotentPurchase, checkoutKeyHash, checkoutFingerprint, now, CancellationToken.None);
+
+            var retryCandidate = CoursePurchase.Create(
+                freeStudent.Id, concurrentCourse.Id, concurrentVersion.Id, teacher.Id,
+                concurrentVersion.Title, concurrentVersion.VersionNumber, "IRR", 100_000, 0, 8_000, now.AddSeconds(1));
+            var replayedResult = await repository.CreateIdempotentlyAsync(
+                retryCandidate, checkoutKeyHash, checkoutFingerprint, now.AddSeconds(1), CancellationToken.None);
+            Assert.Equal(firstIdempotentResult.Id, replayedResult.Id);
+            Assert.NotEqual(retryCandidate.Id, replayedResult.Id);
+
+            var changedFingerprint = SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("checkout:v2"));
+            var changedRequest = CoursePurchase.Create(
+                freeStudent.Id, concurrentCourse.Id, concurrentVersion.Id, teacher.Id,
+                concurrentVersion.Title, concurrentVersion.VersionNumber, "IRR", 100_000, 0, 8_000, now.AddSeconds(2));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.CreateIdempotentlyAsync(
+                changedRequest, checkoutKeyHash, changedFingerprint, now.AddSeconds(2), CancellationToken.None));
+
+            var expiredRetry = CoursePurchase.Create(
+                freeStudent.Id, concurrentCourse.Id, concurrentVersion.Id, teacher.Id,
+                concurrentVersion.Title, concurrentVersion.VersionNumber, "IRR", 100_000, 0, 8_000, now.AddHours(24));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => repository.CreateIdempotentlyAsync(
+                expiredRetry, checkoutKeyHash, checkoutFingerprint, now.AddHours(24), CancellationToken.None));
 
             var firstConcurrentPurchase = CoursePurchase.Create(
                 concurrentStudent.Id, concurrentCourse.Id, concurrentVersion.Id, teacher.Id,
