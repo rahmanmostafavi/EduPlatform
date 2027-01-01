@@ -31,8 +31,9 @@ public sealed class ExceptionalRecoveryEvidenceSource(EduPlatformDbContext dbCon
             return null;
         }
 
+        var studentAccountId = recoveryCase.StudentAccountId;
         var purchases = await dbContext.CoursePurchases.AsNoTracking()
-            .Where(item => item.StudentAccountId == recoveryCase.StudentAccountId)
+            .Where(item => item.StudentAccountId == studentAccountId)
             .OrderBy(item => item.CreatedAt)
             .Select(item => new RecoveryPurchaseSource(
                 item.Id, item.CourseId, item.CourseVersionId, item.CreatedAt, item.CompletedAt,
@@ -41,10 +42,11 @@ public sealed class ExceptionalRecoveryEvidenceSource(EduPlatformDbContext dbCon
                 item.GatewayFeeAmount, item.TeacherRevenueShareBasisPoints))
             .ToListAsync(cancellationToken);
 
-        var purchaseIds = purchases.Select(item => item.PurchaseId).ToArray();
-
+        // Correlated EXISTS avoids materializing an unbounded purchase-ID list and
+        // avoids SQL Server's 2,100-parameter limit for large student accounts.
         var attempts = await dbContext.PaymentAttempts.AsNoTracking()
-            .Where(item => purchaseIds.Contains(item.CoursePurchaseId))
+            .Where(item => dbContext.CoursePurchases.Any(purchase =>
+                purchase.Id == item.CoursePurchaseId && purchase.StudentAccountId == studentAccountId))
             .OrderBy(item => item.CreatedAt)
             .Select(item => new RecoveryPaymentAttemptSource(
                 item.Id, item.CoursePurchaseId, item.ProviderCode, item.ProviderPaymentReference,
@@ -53,7 +55,8 @@ public sealed class ExceptionalRecoveryEvidenceSource(EduPlatformDbContext dbCon
             .ToListAsync(cancellationToken);
 
         var ledger = await dbContext.CourseRevenueLedgerTransactions.AsNoTracking()
-            .Where(item => purchaseIds.Contains(item.CoursePurchaseId))
+            .Where(item => dbContext.CoursePurchases.Any(purchase =>
+                purchase.Id == item.CoursePurchaseId && purchase.StudentAccountId == studentAccountId))
             .OrderBy(item => item.PostedAt)
             .Select(item => new RecoveryRevenueLedgerSource(
                 item.Id, item.CoursePurchaseId, item.SourceReference, item.CurrencyCode,
@@ -65,7 +68,7 @@ public sealed class ExceptionalRecoveryEvidenceSource(EduPlatformDbContext dbCon
             .ToListAsync(cancellationToken);
 
         var sessions = await dbContext.StudentSessions.AsNoTracking()
-            .Where(item => item.StudentAccountId == recoveryCase.StudentAccountId)
+            .Where(item => item.StudentAccountId == studentAccountId)
             .OrderBy(item => item.CreatedAt)
             .Select(item => new RecoverySessionSource(
                 item.Id, item.CreatedAt, item.LastActivityAt, item.RefreshTokenExpiresAt,
@@ -73,7 +76,7 @@ public sealed class ExceptionalRecoveryEvidenceSource(EduPlatformDbContext dbCon
             .ToListAsync(cancellationToken);
 
         var securityEvents = await dbContext.SecurityAuditEvents.AsNoTracking()
-            .Where(item => item.AccountId == recoveryCase.StudentAccountId)
+            .Where(item => item.AccountId == studentAccountId)
             .OrderBy(item => item.OccurredAt)
             .Select(item => new RecoverySecurityEventSource(
                 item.Id, item.OccurredAt, item.EventType, item.Outcome))
@@ -82,7 +85,6 @@ public sealed class ExceptionalRecoveryEvidenceSource(EduPlatformDbContext dbCon
         await transaction.CommitAsync(cancellationToken);
 
         return new ExceptionalRecoverySourceSnapshot(
-            recoveryCase.Id, recoveryCase.StudentAccountId,
-            purchases, attempts, ledger, sessions, securityEvents);
+            recoveryCase.Id, studentAccountId, purchases, attempts, ledger, sessions, securityEvents);
     }
 }
