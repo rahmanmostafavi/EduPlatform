@@ -32,6 +32,9 @@ public sealed class CourseOffer
     public bool IsAvailable { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
+    /// <summary>SQL Server rowversion used to reject stale concurrent offer updates.</summary>
+    public byte[] RowVersion { get; private set; } = [];
+
     public static CourseOffer Create(
         Guid courseId, Guid courseVersionId, long listPriceToman, long discountToman,
         int teacherRevenueShareBasisPoints, DateTimeOffset now, bool isAvailable = true)
