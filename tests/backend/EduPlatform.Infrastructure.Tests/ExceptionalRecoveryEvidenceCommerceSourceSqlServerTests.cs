@@ -79,7 +79,7 @@ public sealed class ExceptionalRecoveryEvidenceCommerceSourceSqlServerTests
                 {
                     await migrationConnection.OpenAsync();
                     foreach (var batch in Regex.Split(leaseScript,
-                        @"^\\s*GO\\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)
+                        @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase)
                         .Where(batch => !string.IsNullOrWhiteSpace(batch)))
                     {
                         await using var migrationCommand = migrationConnection.CreateCommand();
