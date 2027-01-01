@@ -128,7 +128,8 @@ public sealed class ExceptionalRecoveryEvidenceAccess
     public Guid Id{get;private set;}
     public Guid CaseId{get;private set;}
     public Guid? EvidenceId{get;private set;}
-    public Guid ActorAdminAccountId{get;private set;}
+    public Guid? ActorAdminAccountId{get;private set;}
+    public bool IsSystemActor{get;private set;}
     public RecoveryEvidenceAction Action{get;private set;}
     public DateTimeOffset OccurredAt{get;private set;}
     public bool Succeeded{get;private set;}
@@ -137,7 +138,14 @@ public sealed class ExceptionalRecoveryEvidenceAccess
     {
         if(caseId==Guid.Empty||actor==Guid.Empty||!Enum.IsDefined(action))throw new ArgumentException("Invalid audit identity/action.");
         ArgumentException.ThrowIfNullOrWhiteSpace(correlation);if(correlation.Length>80)throw new ArgumentOutOfRangeException(nameof(correlation));
-        return new(){Id=Guid.NewGuid(),CaseId=caseId,EvidenceId=evidenceId,ActorAdminAccountId=actor,Action=action,OccurredAt=at,Succeeded=succeeded,CorrelationId=correlation};
+        return new(){Id=Guid.NewGuid(),CaseId=caseId,EvidenceId=evidenceId,ActorAdminAccountId=actor,IsSystemActor=false,Action=action,OccurredAt=at,Succeeded=succeeded,CorrelationId=correlation};
+    }
+    public static ExceptionalRecoveryEvidenceAccess CreateSystem(Guid caseId, Guid? evidenceId, RecoveryEvidenceAction action, DateTimeOffset at, string correlation)
+    {
+        if (caseId == Guid.Empty || !Enum.IsDefined(action)) throw new ArgumentException("Invalid audit identity/action.");
+        ArgumentException.ThrowIfNullOrWhiteSpace(correlation);
+        if (correlation.Length > 80) throw new ArgumentOutOfRangeException(nameof(correlation));
+        return new() { Id = Guid.NewGuid(), CaseId = caseId, EvidenceId = evidenceId, ActorAdminAccountId = null, IsSystemActor = true, Action = action, OccurredAt = at, Succeeded = true, CorrelationId = correlation };
     }
 }
 

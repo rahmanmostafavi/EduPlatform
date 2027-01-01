@@ -40,7 +40,7 @@ public sealed class ExceptionalRecoveryEvidenceAccessConfiguration:IEntityTypeCo
 {
  public void Configure(EntityTypeBuilder<ExceptionalRecoveryEvidenceAccess> e)
  {
-  e.ToTable("ExceptionalRecoveryEvidenceAccess","identity");e.HasKey(x=>x.Id);e.Property(x=>x.Id).ValueGeneratedNever();e.Property(x=>x.Action).HasConversion<int>();e.Property(x=>x.CorrelationId).HasMaxLength(80);
+  e.ToTable("ExceptionalRecoveryEvidenceAccess","identity",t=>t.HasCheckConstraint("CK_RecoveryEvidenceAccess_Actor","([IsSystemActor]=1 AND [ActorAdminAccountId] IS NULL) OR ([IsSystemActor]=0 AND [ActorAdminAccountId] IS NOT NULL)"));e.HasKey(x=>x.Id);e.Property(x=>x.Id).ValueGeneratedNever();e.Property(x=>x.Action).HasConversion<int>();e.Property(x=>x.CorrelationId).HasMaxLength(80);
   e.HasOne<ExceptionalRecoveryCase>().WithMany().HasForeignKey(x=>x.CaseId).OnDelete(DeleteBehavior.Restrict);e.HasOne<ExceptionalRecoveryEvidence>().WithMany().HasForeignKey(x=>x.EvidenceId).OnDelete(DeleteBehavior.Restrict);e.HasOne<AdminAccount>().WithMany().HasForeignKey(x=>x.ActorAdminAccountId).OnDelete(DeleteBehavior.Restrict);e.HasIndex(x=>new{x.CaseId,x.OccurredAt});
  }
 }
