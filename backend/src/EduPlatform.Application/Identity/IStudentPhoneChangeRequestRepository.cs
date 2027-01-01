@@ -6,7 +6,8 @@ namespace EduPlatform.Application.Identity;
 public interface IStudentPhoneChangeRequestRepository
 {
     Task<bool> CreatePendingAsync(StudentPhoneChangeRequest request, DateTimeOffset now, CancellationToken cancellationToken);
-    Task<StudentPhoneChangeRequest?> GetPendingAsync(Guid accountId, Guid requestId, DateTimeOffset now, CancellationToken cancellationToken);\n    Task<StudentPhoneChangeRequest?> GetLatestPendingAsync(Guid accountId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<StudentPhoneChangeRequest?> GetPendingAsync(Guid accountId, Guid requestId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<StudentPhoneChangeRequest?> GetLatestPendingAsync(Guid accountId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> CancelPendingAsync(Guid accountId, Guid requestId, DateTimeOffset now, CancellationToken cancellationToken);
     Task<bool> CompleteAsync(
         Guid accountId,
