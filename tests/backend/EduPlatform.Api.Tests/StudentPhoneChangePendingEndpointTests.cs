@@ -32,7 +32,9 @@ public sealed class StudentPhoneChangePendingEndpointTests
         using var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
-                services.AddSingleton<IIdentityRateLimitStore, IdentityRateLimitStore>();
+                services.AddSingleton<IIdentityRateLimitStore, AllowAllRateLimitStore>();
+                services.AddSingleton<IOptions<IdentityRateLimitOptions>>(
+                    Options.Create(new IdentityRateLimitOptions()));
                 services.AddSingleton<IStudentPhoneChangeRequestRepository>(repository);
                 services.AddScoped(provider => new ChangeStudentPhoneNumberService(
                     null!,
@@ -60,6 +62,13 @@ public sealed class StudentPhoneChangePendingEndpointTests
         Assert.Equal("Android SM-A556E", payload.GetProperty("deviceLabel").GetString());
         Assert.Equal("+989******780", payload.GetProperty("newPhoneNumberE164").GetString());
         Assert.Equal(request.Id, payload.GetProperty("id").GetGuid());
+    }
+
+    private sealed class AllowAllRateLimitStore : IIdentityRateLimitStore
+    {
+        public Task<bool> TryConsumeAsync(
+            IReadOnlyCollection<IdentityRateLimitBucket> buckets,
+            CancellationToken cancellationToken) => Task.FromResult(true);
     }
 
     private sealed class StubPhoneChangeRepository(StudentPhoneChangeRequest request)
