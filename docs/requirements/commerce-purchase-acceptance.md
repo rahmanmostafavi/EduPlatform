@@ -46,7 +46,7 @@ Scope: student-owned course purchases, server-verified payment, and entitlement 
 ## Decisions intentionally left open
 
 - The initial payment provider and its API contract.
-- The canonical stored/display unit for Iranian prices (Rial versus Toman); amounts must not be converted implicitly.
+- Retention and cleanup policy for expired checkout idempotency-key records (the 24-hour validity window is approved; post-expiry record retention remains open).
 - The teacher revenue-share percentage and settlement schedule.
 - Refund and chargeback policy details.
 - Retention and cleanup policy for expired checkout idempotency-key records (the 24-hour validity window is approved; post-expiry record retention remains open).
