@@ -42,7 +42,7 @@ public sealed class CoursePurchase
     public long DiscountAmount { get; private set; }
     public long AmountDue { get; private set; }
     /// <summary>Teacher share in basis points (100 = 1%, 10,000 = 100%), frozen at purchase time.</summary>
-    public int TeacherRevenueShareBasisPoints { get; private set; }
+    public int? TeacherRevenueShareBasisPoints { get; private set; }
     public CoursePurchaseStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -57,8 +57,8 @@ public sealed class CoursePurchase
 
     /// <summary>Floor-rounded teacher allocation; the platform receives the exact remainder.</summary>
     public long? TeacherRevenueShareAmount =>
-        NetRevenueAfterGatewayFeeAmount is long net
-            ? (long)(((decimal)net * TeacherRevenueShareBasisPoints) / 10_000m)
+        NetRevenueAfterGatewayFeeAmount is long net && TeacherRevenueShareBasisPoints is int share
+            ? (long)(((decimal)net * share) / 10_000m)
             : null;
 
     public long? PlatformRevenueShareAmount =>
