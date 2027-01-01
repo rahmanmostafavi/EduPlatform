@@ -48,9 +48,12 @@ public sealed class ExceptionalRecoveryCase
     }
     public void Decide(Guid approver,string code,DateTimeOffset at)
     {
+        var decisionCode = Code(code);
+        if (decisionCode is not ("approve" or "reject"))
+            throw new ArgumentException("Final decision must be approve or reject.", nameof(code));
         if(approver==Guid.Empty || approver==ReviewerAdminAccountId || Status!=ExceptionalRecoveryStatus.UnderReview || ReviewDecisionCode is null || at<ReviewedAt) throw new InvalidOperationException("Independent review and approval are required.");
-        FinalDecisionCode=Code(code);ApproverAdminAccountId=approver;FinalDecisionAt=at;
-        Status=FinalDecisionCode=="approve"?ExceptionalRecoveryStatus.Approved:ExceptionalRecoveryStatus.Rejected;
+        FinalDecisionCode=decisionCode;ApproverAdminAccountId=approver;FinalDecisionAt=at;
+        Status=decisionCode=="approve"?ExceptionalRecoveryStatus.Approved:ExceptionalRecoveryStatus.Rejected;
     }
     public void Complete(DateTimeOffset at)
     {

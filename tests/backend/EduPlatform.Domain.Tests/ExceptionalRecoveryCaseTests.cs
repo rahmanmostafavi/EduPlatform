@@ -62,6 +62,26 @@ public sealed class ExceptionalRecoveryCaseTests
         Assert.Throws<InvalidOperationException>(() => item.Decide(Reviewer, "approve", Submitted.AddHours(1)));
     }
 
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("APPROVE")]
+    [InlineData("reject-case")]
+    public void FinalDecisionRejectsAnyCodeOutsideTheExplicitAllowlist(string decisionCode)
+    {
+        var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
+        item.StartReview(Reviewer, Submitted.AddMinutes(1));
+        item.RecordReview("evidence-reviewed");
+
+        Assert.Throws<ArgumentException>(() =>
+            item.Decide(Approver, decisionCode, Submitted.AddHours(1)));
+
+        Assert.Equal(ExceptionalRecoveryStatus.UnderReview, item.Status);
+        Assert.Null(item.ApproverAdminAccountId);
+        Assert.Null(item.FinalDecisionAt);
+        Assert.Null(item.FinalDecisionCode);
+    }
+
     [Fact]
     public void LegalHoldPausesDueRetentionWithoutResettingDeadline()
     {
