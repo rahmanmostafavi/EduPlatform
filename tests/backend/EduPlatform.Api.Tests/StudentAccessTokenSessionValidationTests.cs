@@ -5,6 +5,7 @@ using EduPlatform.Domain.Commerce;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Api.Auth;
+using EduPlatform.Api.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
