@@ -9,7 +9,7 @@ public sealed class CourseEntitlementTests
 
     private static CoursePurchase CreatePurchase(long listPrice = 1_000, long discount = 0) =>
         CoursePurchase.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
-            "Mathematics Grade 7", 1, "IRR", listPrice, discount, CreatedAt);
+            "Mathematics Grade 7", 1, "IRR", listPrice, discount, 8_000, CreatedAt);
 
     [Fact]
     public void PaidPurchaseCanGrantEntitlementWithMatchingOwnershipAndVersion()
