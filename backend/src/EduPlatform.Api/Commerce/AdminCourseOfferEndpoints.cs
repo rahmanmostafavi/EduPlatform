@@ -74,13 +74,8 @@ public static class AdminCourseOfferEndpoints
                     request.IsAvailable, now);
             }
 
-            db.SecurityAuditEvents.Add(SecurityAuditEvent.Create(
-                now,
-                created ? "admin.course.offer.created" : "admin.course.offer.updated",
-                adminId,
-                sessionId,
-                "success",
-                "admin"));
+            db.SecurityAuditEvents.Add(SecurityAuditEvent.CreateAdminCourseOfferMutation(
+                now, adminId, sessionId, courseId, created));
 
             await db.SaveChangesAsync(cancellationToken);
 
