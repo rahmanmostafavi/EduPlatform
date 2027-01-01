@@ -55,9 +55,27 @@ Use `identity.SecurityAuditEvents` filtered by `AccountId = case.StudentAccountI
 5. Add SQL Server integration tests for cross-record consistency, duplicate/retry behavior, concurrent collection, source-record mutation, and no source-table writes.
 6. Keep reviewer/approver independence and the final recovery mutation in a separate atomic workflow. Until that workflow is implemented and tested, exceptional recovery remains disabled.
 
+## Implemented evidence-storage and retention controls
+
+The backend currently implements the evidence-capture and retention foundation:
+
+- `ExceptionalRecoveryEvidenceSource` derives the student account exclusively from the persisted recovery case and reads purchases, payment attempts, revenue ledger, sessions, and security events with no-tracking projections. It uses a serializable transaction when no ambient transaction exists.
+- `ExceptionalRecoveryEvidenceCaptureRepository` locks the recovery-case row, requires an active database-authorized administrator session with the dedicated capture permission, and restricts capture to the assigned reviewer while the case is under review.
+- The collector validates cross-record purchase/payment/ledger consistency before producing four allow-listed encrypted snapshots. It binds the envelope to case/category/source/timestamp, stores a SHA-256 digest, and records a capture audit in the same transaction. Duplicate capture is idempotently rejected and audited.
+- SQL Server integration coverage exercises encrypted snapshot integrity, excluded raw account/credential values, duplicate capture, concurrent capture, retention deadlines, legal holds, bounded retention batches, audit-failure rollback, and the legal-hold/erasure race.
+- Retention is five years from final closure. The worker erases evidence in batches of at most 100, clears ciphertext and cryptographic metadata, and writes a system audit atomically. Legal-hold transitions serialize against erasure; release preserves the original retention deadline.
+- These are infrastructure/application services only. No exceptional-recovery API or UI is exposed, and no account recovery mutation is enabled.
+
+## Remaining controls before exceptional recovery can be enabled
+
+1. Implement separately authorized evidence viewing/export with append-only access auditing and fail-closed behavior on audit failure.
+2. Complete the independent reviewer/approver decision workflow and the final phone/account mutation as one atomic, auditable operation.
+3. Add end-to-end API authorization and abuse/rate-limit tests before any endpoint is exposed.
+4. Complete deployment controls for encryption-key provisioning, rotation, backup/recovery, and operational monitoring of retention failures.
+5. Reconcile this document and the production readiness gate whenever a control changes; keep recovery disabled until every item is implemented and verified.
+
 ## Known limitations in the current schema
 
 - `PaymentAttempt` stores provider reference and reconciliation summaries, not the full provider verification response. The collector can rely on the successful state only because the existing confirmation service verifies the provider and commits payment state atomically. It must not claim to independently re-verify the provider transaction.
 - `StudentSession` stores current session lifecycle state, not a complete per-refresh activity timeline. The evidence must be described as session lifecycle history, not a complete device activity log.
 - `SecurityAuditEvent.Source` and `Reason` are free-form bounded strings. Only the allow-listed event type/outcome and normalized source category may be collected; arbitrary text is excluded.
-- The current recovery storage entities and encryption primitive exist, but there is no implemented authoritative evidence collector, persistence repository, collection authorization boundary, or end-to-end recovery workflow. No API/UI route may be added until those controls are complete.
