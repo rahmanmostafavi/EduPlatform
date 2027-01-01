@@ -151,7 +151,8 @@ public sealed class StudentAccessTokenSessionValidationTests
 
     private static WebApplicationFactory<Program> CreateFactory(
         TestStudentAccountRepository accounts,
-        TestStudentSessionRepository sessions) =>
+        TestStudentSessionRepository sessions,
+        Action<IServiceCollection>? configureAdditionalServices = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, configuration) =>
@@ -184,6 +185,7 @@ public sealed class StudentAccessTokenSessionValidationTests
                 services.AddSingleton<IStudentAccountRepository>(accounts);
                 services.AddSingleton<IStudentSessionRepository>(sessions);
                 services.AddScoped<StudentSessionAuthorizationService>();
+                configureAdditionalServices?.Invoke(services);
             });
         });
 
