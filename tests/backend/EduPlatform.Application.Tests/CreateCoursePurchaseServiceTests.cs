@@ -25,6 +25,27 @@ public sealed class CreateCoursePurchaseServiceTests
         Assert.Same(purchase, Assert.Single(purchases.Items));
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task RejectsMissingAuthenticatedStudentOrCourseBeforeAnyRepositoryAccess(
+        bool missingStudentId, bool missingCourseId)
+    {
+        var offer = CreateOffer(listPrice: 10_000, discount: 0);
+        var offers = new FakeOfferRepository(offer);
+        var purchases = new FakePurchaseRepository();
+        var service = new CreateCoursePurchaseService(offers, purchases, TimeProvider.System);
+
+        var studentId = missingStudentId ? Guid.Empty : Guid.NewGuid();
+        var courseId = missingCourseId ? Guid.Empty : offer.CourseId;
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateAsync(studentId, courseId, CancellationToken.None));
+
+        Assert.Equal(0, offers.LookupCount);
+        Assert.Empty(purchases.Items);
+    }
+
     [Fact]
     public async Task FullyDiscountedOfferGrantsEntitlementWithoutGatewayPayment()
     {
@@ -71,9 +92,12 @@ public sealed class CreateCoursePurchaseServiceTests
 
     private sealed class FakeOfferRepository(PublishedCourseOffer offer) : ICourseOfferRepository
     {
+        public int LookupCount { get; private set; }
+
         public Task<PublishedCourseOffer?> GetCurrentOfferAsync(Guid courseId, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            LookupCount++;
             return Task.FromResult<PublishedCourseOffer?>(courseId == offer.CourseId ? offer : null);
         }
     }
