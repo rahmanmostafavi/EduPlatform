@@ -725,6 +725,46 @@ public sealed class StudentPhoneChangeSqlServerTests
                 Assert.Contains(await verification.SecurityAuditEvents.AsNoTracking().ToListAsync(),
                     audit => audit.EventType == "student.phone_change.cancelled" && audit.AccountId == account.Id);
             }
+
+            // Two independent requests racing for the same account must never create
+            // two pending operations, even when their destination numbers differ.
+            var racingAccount = StudentAccount.Create("+989123456782", now.AddDays(-1));
+            racingAccount.VerifyPhone();
+            var racingSession = StudentSession.Create(
+                racingAccount.Id, new string('d', 64), now.AddMinutes(-1), now.AddDays(30), "Android");
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                setup.StudentAccounts.Add(racingAccount);
+                setup.StudentSessions.Add(racingSession);
+                await setup.SaveChangesAsync();
+            }
+
+            var racingRequestA = StudentPhoneChangeRequest.Create(
+                racingAccount.Id, racingAccount.PhoneNumberE164, "+989123456783",
+                racingSession.Id, "Android", now.AddMinutes(5), now.AddMinutes(15));
+            var racingRequestB = StudentPhoneChangeRequest.Create(
+                racingAccount.Id, racingAccount.PhoneNumberE164, "+989123456784",
+                racingSession.Id, "Android", now.AddMinutes(5), now.AddMinutes(15));
+
+            async Task<bool> CreateRacingRequest(StudentPhoneChangeRequest request)
+            {
+                await using var context = new EduPlatformDbContext(options);
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                return await repository.CreatePendingAsync(
+                    request, now.AddMinutes(5), CancellationToken.None);
+            }
+
+            var racingResults = await Task.WhenAll(
+                CreateRacingRequest(racingRequestA),
+                CreateRacingRequest(racingRequestB));
+            Assert.Single(racingResults.Where(created => created));
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                Assert.Equal(1, await verification.StudentPhoneChangeRequests.AsNoTracking()
+                    .CountAsync(x => x.StudentAccountId == racingAccount.Id &&
+                        x.Status == StudentPhoneChangeRequestStatus.Pending));
+            }
         }
         finally
         {
