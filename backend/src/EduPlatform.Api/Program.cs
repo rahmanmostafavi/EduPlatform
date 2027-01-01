@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using EduPlatform.Api.Identity;
 using EduPlatform.Api.Catalog;
 using EduPlatform.Api.Payments;
+using EduPlatform.Api.Commerce;
 using EduPlatform.Api.Media;
 using EduPlatform.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
@@ -138,6 +139,7 @@ app.MapStudentAccountDeletionEndpoints();
 app.MapTeacherIdentityEndpoints();
 app.MapAdminIdentityEndpoints();
 app.MapCatalogEndpoints();
+app.MapAdminCourseOfferEndpoints();
 app.MapPaymentEndpoints();
 app.MapOfflineMediaLicenseEndpoints();
 
