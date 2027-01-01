@@ -15,6 +15,13 @@ public sealed class IdentityRateLimitOptions
     public int GlobalWindowSeconds { get; set; } = 60;
     public int GlobalPermitLimit { get; set; } = 300;
 
+    // Payment callbacks have a separate action bucket so gateway traffic can be
+    // tuned independently of interactive identity endpoints. Defaults preserve
+    // the previous effective callback limit until deployment-specific capacity
+    // has been established from provider retry behavior and measured traffic.
+    public int PaymentCallbackWindowSeconds { get; set; } = 60;
+    public int PaymentCallbackPermitLimit { get; set; } = 10;
+
     // Additional quotas apply only to endpoints that can initiate SMS delivery.
     public int OtpPhoneHourPermitLimit { get; set; } = 5;
     public int OtpPhoneDayPermitLimit { get; set; } = 10;
@@ -31,6 +38,8 @@ public sealed class IdentityRateLimitOptions
         IsValidLimit(ActionPermitLimit) &&
         IsValidWindow(GlobalWindowSeconds) &&
         IsValidLimit(GlobalPermitLimit) &&
+        IsValidWindow(PaymentCallbackWindowSeconds) &&
+        IsValidLimit(PaymentCallbackPermitLimit) &&
         IsValidLimit(OtpPhoneHourPermitLimit) &&
         IsValidLimit(OtpPhoneDayPermitLimit) &&
         IsValidLimit(OtpGlobalDayRequestLimit);
