@@ -68,6 +68,36 @@ public sealed class StudentAccessTokenSessionValidationTests
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("teacher")]
+    public async Task NonStudentAccessTokensCannotCreateStudentPurchases(string accountType)
+    {
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow.AddDays(-1));
+        account.VerifyPhone();
+        var accounts = new TestStudentAccountRepository(account);
+        var sessions = new TestStudentSessionRepository { IsActive = true };
+        using var factory = CreateFactory(accounts, sessions);
+        using var client = factory.CreateClient();
+        var issuer = new AccessTokenIssuer(factory.Services.GetRequiredService<IConfiguration>(), TimeProvider.System);
+        var accountId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var token = accountType switch
+        {
+            "admin" => issuer.IssueAdmin(accountId, sessionId).Token,
+            "teacher" => issuer.IssueTeacher(accountId, sessionId).Token,
+            _ => throw new ArgumentOutOfRangeException(nameof(accountType))
+        };
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/purchases",
+            new { courseId = Guid.NewGuid(), studentAccountId = account.Id, amountDue = 1 });
+
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(
         TestStudentAccountRepository accounts,
         TestStudentSessionRepository sessions) =>
