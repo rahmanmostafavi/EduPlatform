@@ -26,31 +26,19 @@ public sealed class CreateCoursePurchaseService(
 
         if (!offer.IsAvailable)
             throw new InvalidOperationException("This course is not currently available for purchase.");
-
         if (offer.CourseId != courseId)
             throw new InvalidOperationException("The resolved offer does not match the requested course.");
 
         var alreadyOwnedOrPending = await purchases.HasEntitlementOrOpenPurchaseAsync(
-            authenticatedStudentAccountId,
-            offer.CourseId,
-            offer.CourseVersionId,
-            cancellationToken);
-
+            authenticatedStudentAccountId, offer.CourseId, offer.CourseVersionId, cancellationToken);
         if (alreadyOwnedOrPending)
             throw new InvalidOperationException("The student already owns this course version or has an incomplete purchase.");
 
         var now = timeProvider.GetUtcNow();
         var purchase = CoursePurchase.Create(
-            authenticatedStudentAccountId,
-            offer.CourseId,
-            offer.CourseVersionId,
-            offer.TeacherId,
-            offer.CourseTitle,
-            offer.CourseVersionNumber,
-            offer.CurrencyCode,
-            offer.ListPriceAmount,
-            offer.DiscountAmount,
-            now);
+            authenticatedStudentAccountId, offer.CourseId, offer.CourseVersionId, offer.TeacherId,
+            offer.CourseTitle, offer.CourseVersionNumber, offer.CurrencyCode,
+            offer.ListPriceAmount, offer.DiscountAmount, offer.TeacherRevenueShareBasisPoints, now);
 
         if (purchase.Status == CoursePurchaseStatus.PendingCompletion)
             purchase.CompleteWithoutPayment(now);
