@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using EduPlatform.Application.Identity;
+using EduPlatform.Application.Commerce;
+using EduPlatform.Domain.Commerce;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -98,6 +100,55 @@ public sealed class StudentAccessTokenSessionValidationTests
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
     }
 
+    [Fact]
+    public async Task StudentPurchaseUsesAuthenticatedAccountAndServerOfferInsteadOfClientSuppliedValues()
+    {
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow.AddDays(-1));
+        account.VerifyPhone();
+        var accounts = new TestStudentAccountRepository(account);
+        var sessions = new TestStudentSessionRepository { IsActive = true };
+        var courseId = Guid.NewGuid();
+        var offer = new PublishedCourseOffer(
+            courseId, Guid.NewGuid(), Guid.NewGuid(), "ریاضی پایه هفتم", 1,
+            "IRR", 50_000, 10_000, 8_000, true);
+        var offers = new TestCourseOfferRepository(offer);
+        var purchases = new TestCoursePurchaseRepository();
+        using var factory = CreateFactory(accounts, sessions, services =>
+        {
+            services.AddSingleton<ICourseOfferRepository>(offers);
+            services.AddSingleton<ICoursePurchaseRepository>(purchases);
+            services.AddScoped<CreateCoursePurchaseService>();
+        });
+        using var client = factory.CreateClient();
+        var issuer = new AccessTokenIssuer(factory.Services.GetRequiredService<IConfiguration>(), TimeProvider.System);
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Bearer", issuer.Issue(account.Id, Guid.NewGuid()).Token);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/purchases",
+            new
+            {
+                courseId,
+                studentAccountId = Guid.NewGuid(),
+                amountDue = 1,
+                listPriceAmount = 1,
+                discountAmount = 0,
+                teacherRevenueShareBasisPoints = 10_000
+            });
+
+        Assert.Equal(System.Net.HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(purchases.CreatedPurchase);
+        Assert.Equal(account.Id, purchases.CreatedPurchase.StudentAccountId);
+        Assert.Equal(courseId, purchases.CreatedPurchase.CourseId);
+        Assert.Equal(50_000, purchases.CreatedPurchase.ListPriceAmount);
+        Assert.Equal(10_000, purchases.CreatedPurchase.DiscountAmount);
+        Assert.Equal(40_000, purchases.CreatedPurchase.AmountDue);
+        Assert.Equal(8_000, purchases.CreatedPurchase.TeacherRevenueShareBasisPoints);
+        Assert.Equal(CoursePurchaseStatus.PendingPayment, purchases.CreatedPurchase.Status);
+        Assert.False(purchases.CreatedPurchase.GrantsCourseEntitlement);
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(
         TestStudentAccountRepository accounts,
         TestStudentSessionRepository sessions) =>
@@ -135,6 +186,27 @@ public sealed class StudentAccessTokenSessionValidationTests
                 services.AddScoped<StudentSessionAuthorizationService>();
             });
         });
+
+    private sealed class TestCourseOfferRepository(PublishedCourseOffer offer) : ICourseOfferRepository
+    {
+        public Task<PublishedCourseOffer?> GetCurrentOfferAsync(Guid courseId, CancellationToken cancellationToken) =>
+            Task.FromResult<PublishedCourseOffer?>(courseId == offer.CourseId ? offer : null);
+    }
+
+    private sealed class TestCoursePurchaseRepository : ICoursePurchaseRepository
+    {
+        public CoursePurchase? CreatedPurchase { get; private set; }
+
+        public Task<bool> HasEntitlementOrOpenPurchaseAsync(
+            Guid studentAccountId, Guid courseId, Guid courseVersionId, CancellationToken cancellationToken) =>
+            Task.FromResult(false);
+
+        public Task AddAsync(CoursePurchase purchase, CancellationToken cancellationToken)
+        {
+            CreatedPurchase = purchase;
+            return Task.CompletedTask;
+        }
+    }
 
     private sealed class TestStudentAccountRepository(StudentAccount account) : IStudentAccountRepository
     {
