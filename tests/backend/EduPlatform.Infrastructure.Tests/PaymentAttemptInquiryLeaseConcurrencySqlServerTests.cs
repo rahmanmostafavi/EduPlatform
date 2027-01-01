@@ -167,6 +167,32 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
                 Assert.Equal(CoursePurchaseStatus.Paid, paidPurchase.Status);
                 Assert.Single(await finalCheck.CourseEntitlements.AsNoTracking()
                     .Where(item => item.CoursePurchaseId == purchase.Id).ToListAsync());
+
+                var ledger = await finalCheck.CourseRevenueLedgerTransactions.AsNoTracking()
+                    .Include(item => item.Lines)
+                    .SingleAsync(item => item.CoursePurchaseId == purchase.Id);
+                Assert.Equal(100_000, ledger.GrossAmount);
+                Assert.Equal(2_000, ledger.GatewayFeeAmount);
+                Assert.Equal(98_000, ledger.NetAmount);
+                Assert.Equal(3, ledger.Lines.Count);
+                Assert.Equal(78_400, ledger.Lines.Single(line => line.AccountCode == "teacher-payable").Amount);
+                Assert.Equal(19_600, ledger.Lines.Single(line => line.AccountCode == "platform-revenue").Amount);
+                Assert.Equal(98_000, ledger.Lines.Where(line => line.Direction == LedgerEntryDirection.Debit).Sum(line => line.Amount));
+                Assert.Equal(98_000, ledger.Lines.Where(line => line.Direction == LedgerEntryDirection.Credit).Sum(line => line.Amount));
+
+                // SQL triggers enforce append-only behavior even when callers bypass EF tracking.
+                await using (var mutation = new EduPlatformDbContext(options))
+                {
+                    await Assert.ThrowsAsync<SqlException>(() => mutation.CourseRevenueLedgerTransactions
+                        .Where(item => item.Id == ledger.Id)
+                        .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.NetAmount, 1L)));
+                }
+                await using (var deletion = new EduPlatformDbContext(options))
+                {
+                    await Assert.ThrowsAsync<SqlException>(() => deletion.CourseRevenueLedgerLines
+                        .Where(item => item.TransactionId == ledger.Id)
+                        .ExecuteDeleteAsync());
+                }
             }
 
             // Worker-first ordering: a valid inquiry result is committed before the provider callback.
