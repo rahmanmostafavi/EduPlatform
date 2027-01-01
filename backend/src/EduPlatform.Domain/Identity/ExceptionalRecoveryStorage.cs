@@ -77,7 +77,7 @@ public sealed class ExceptionalRecoveryCase
         if(admin==Guid.Empty || !IsUnderLegalHold || at<LegalHoldPlacedAt)throw new InvalidOperationException("No active legal hold.");
         IsUnderLegalHold=false;LegalHoldReleasedAt=at;LegalHoldReleasedByAdminAccountId=admin;
     }
-    public bool IsRetentionDue(DateTimeOffset now)=>FinalDecisionAt is not null && RetentionDeadline<=now && !IsUnderLegalHold;
+    public bool IsRetentionDue(DateTimeOffset now)=>ClosedAt is not null && RetentionDeadline is not null && RetentionDeadline<=now && !IsUnderLegalHold;
     private static string Code(string value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(value);
