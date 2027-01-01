@@ -46,14 +46,12 @@ Recovery is a separate workflow. It must not weaken or bypass the normal phone-c
 
 ## 5. Implementation status
 
-The existing normal phone-change foundation issues purpose-bound OTPs to both current and proposed numbers and performs OTP consumption, phone update, session revocation, and audit append atomically. If issuance of the second OTP fails, the first (current-phone) challenge is best-effort invalidated. The second challenge is self-invalidated by the SQL OTP service when delivery fails; if issuance was throttled before creating a challenge, it is deliberately left untouched to avoid cancelling another concurrent request's challenge. SQL-backed invalidation erases the digest and marks the owned challenge unusable. Application and SQL Server tests cover partial-delivery cleanup, explicit challenge invalidation, successful atomic change, rollback on audit persistence failure, incorrect-code attempt persistence, and stale concurrent confirmation.
+The normal phone-change flow now has a persisted, ten-minute pending request bound to the student account and initiating active session. Each request receives a unique OTP purpose, and both phone challenges are issued under that purpose. The API supports account-level pending-request lookup for other authenticated sessions, returns the proposed phone masked with device context, and supports cancellation. Cancellation invalidates both request-scoped OTP challenges. Expired requests are transitioned when accessed or when a new request conflicts with the same account or destination phone.
 
-The following work is still required before this contract can be claimed as fully implemented:
+Confirmation uses one SQL transaction for OTP pair verification/consumption, account phone update, pending-request completion, revocation of all active student sessions, and the security audit event. Failed OTP attempts are committed without changing the account or completing the request. A new request cannot be created from an inactive or unrelated session, and overlapping pending requests are protected by serializable transactions and filtered unique indexes.
 
-- Persisted in-app security notification, including delivery/read state and a reject/cancel action.
-- Explicit persisted pending phone-change lifecycle, expiry, user rejection/cancellation, and invalidation of both OTP challenges when rejected or expired.
-- The separate recovery request/reviewer/administrator approval workflow and its evidence-verification rules.
-- SQL Server concurrency, failure-injection, API authorization, rate-limit, and end-to-end tests for these workflows.
-- Production notification delivery/monitoring and operational review procedures.
+The account-level pending-request endpoint is a server-side notification feed, not a completed mobile notification experience. The mobile UI, persistent notification read/delivery state, push/SMS notification delivery, and operational monitoring remain unimplemented. The exceptional account-recovery workflow (when the old phone is unavailable) is also not implemented.
 
-Until those controls and tests are complete, the exceptional recovery workflow is not available and the in-app warning/cancellation behavior is not implemented. Existing dual-OTP normal phone change must remain fail-closed and must not be weakened.
+Before this contract can be claimed as fully implemented, add and pass SQL Server integration tests for the new request repository, including concurrent request creation, concurrent confirmation, expiry/cancellation invalidation, and rollback on audit persistence failure. Add API authorization and end-to-end tests for the new request-ID contract, and implement the mobile notification experience only after the required UI design discussion and approval. Production notification delivery/monitoring and operational review procedures remain required.
+
+Until those controls and tests are complete, the exceptional recovery workflow is not available and the mobile in-app warning experience is incomplete. The normal dual-OTP phone-change flow must remain fail-closed and must not be weakened.
