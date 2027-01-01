@@ -2,6 +2,8 @@
 
 ## Purchase creation boundary
 
+- Checkout idempotency requirements are defined in [the checkout idempotency contract](checkout-idempotency-contract.md). The 24-hour validity window is approved; durable idempotency persistence and atomic replay handling are implementation work and must not be considered complete until database and concurrency tests pass.
+
 - The Application layer resolves a published offer through `ICourseOfferRepository`.
 - The offer supplies course/version/teacher snapshots, currency, list price, discount, teacher revenue share, and availability.
 - The student client supplies only the course identifier. The authenticated API boundary supplies the student account ID from its validated principal.
