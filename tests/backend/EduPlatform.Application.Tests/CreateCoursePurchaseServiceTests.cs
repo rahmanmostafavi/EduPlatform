@@ -27,6 +27,24 @@ public sealed class CreateCoursePurchaseServiceTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("short")]
+    [InlineData("contains spaces and punctuation!")]
+    public async Task RejectsMissingOrMalformedIdempotencyKeyBeforeOfferLookup(string? key)
+    {
+        var offer = CreateOffer(listPrice: 10_000, discount: 0);
+        var offers = new FakeOfferRepository(offer);
+        var purchases = new FakePurchaseRepository();
+        var service = new CreateCoursePurchaseService(offers, purchases, TimeProvider.System);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateAsync(Guid.NewGuid(), offer.CourseId, key, CancellationToken.None));
+
+        Assert.Equal(0, offers.LookupCount);
+        Assert.Empty(purchases.Items);
+    }
+
+    [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]
     public async Task RejectsMissingAuthenticatedStudentOrCourseBeforeAnyRepositoryAccess(
