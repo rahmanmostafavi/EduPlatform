@@ -101,4 +101,84 @@ public sealed class CourseOfferRepositorySqlServerTests
             await drop.ExecuteNonQueryAsync();
         }
     }
+
+    [Fact]
+    public async Task ConcurrentOfferUpdatesRejectTheStaleWriterWithoutOverwritingNewTerms()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString))
+            return;
+
+        var databaseName = $"EduPlatformCourseOfferRace_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString)
+            .Options;
+
+        try
+        {
+            var now = new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+            var teacher = TeacherProfile.Create(Guid.NewGuid(), "Concurrency Teacher", now);
+            var course = Course.Create(teacher.Id, "math", 7, "ریاضی هفتم", "دوره آزمون هم‌زمانی", now);
+            var version = course.Versions.Single();
+            var sectionId = version.AddSection("فصل اول", 0, now);
+            version.AddLesson(sectionId, "درس اول", LessonContentKind.Text, "محتوای نمونه", null, 0, now);
+            course.SubmitVersion(version.Id, now);
+            course.ApproveVersion(version.Id, Guid.NewGuid(), now);
+            var offer = CourseOffer.Create(course.Id, version.Id, 100_000, 10_000, 8_000, now);
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.TeacherProfiles.Add(teacher);
+                setup.Courses.Add(course);
+                setup.CourseOffers.Add(offer);
+                await setup.SaveChangesAsync();
+            }
+
+            byte[] originalVersion;
+            await using (var first = new EduPlatformDbContext(options))
+            await using (var second = new EduPlatformDbContext(options))
+            {
+                var firstOffer = await first.CourseOffers.SingleAsync(x => x.CourseId == course.Id);
+                var staleOffer = await second.CourseOffers.SingleAsync(x => x.CourseId == course.Id);
+                originalVersion = staleOffer.RowVersion.ToArray();
+                Assert.NotEmpty(originalVersion);
+
+                firstOffer.UpdateTerms(version.Id, 120_000, 10_000, 7_500, true, now.AddMinutes(1));
+                await first.SaveChangesAsync();
+
+                staleOffer.UpdateTerms(version.Id, 140_000, 20_000, 7_000, true, now.AddMinutes(2));
+                await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
+            }
+
+            await using (var verify = new EduPlatformDbContext(options))
+            {
+                var persisted = await verify.CourseOffers.AsNoTracking().SingleAsync(x => x.CourseId == course.Id);
+                Assert.Equal(120_000, persisted.ListPriceAmount);
+                Assert.Equal(10_000, persisted.DiscountAmount);
+                Assert.Equal(7_500, persisted.TeacherRevenueShareBasisPoints);
+                Assert.NotEqual(originalVersion, persisted.RowVersion);
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
 }
