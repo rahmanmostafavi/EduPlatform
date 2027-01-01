@@ -52,7 +52,13 @@ public sealed class ExceptionalRecoveryCase
         var decisionCode = Code(code);
         if (decisionCode is not ("approve" or "reject"))
             throw new ArgumentException("Final decision must be approve or reject.", nameof(code));
-        if(approver==Guid.Empty || approver==ReviewerAdminAccountId || Status!=ExceptionalRecoveryStatus.UnderReview || ReviewDecisionCode is null || at<ReviewedAt) throw new InvalidOperationException("Independent review and approval are required.");
+        var recommendationMatchesDecision =
+            decisionCode == "approve" && ReviewDecisionCode == "evidence-verified" ||
+            decisionCode == "reject" && ReviewDecisionCode == "insufficient-evidence";
+        if (approver == Guid.Empty || approver == ReviewerAdminAccountId ||
+            Status != ExceptionalRecoveryStatus.UnderReview || !recommendationMatchesDecision ||
+            at < ReviewedAt)
+            throw new InvalidOperationException("The independent final decision must match the recorded evidence recommendation.");
         FinalDecisionCode=decisionCode;ApproverAdminAccountId=approver;FinalDecisionAt=at;
         Status=decisionCode=="approve"?ExceptionalRecoveryStatus.Approved:ExceptionalRecoveryStatus.Rejected;
     }

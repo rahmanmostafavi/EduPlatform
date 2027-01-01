@@ -14,7 +14,7 @@ public sealed class ExceptionalRecoveryCaseTests
     {
         var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
         item.StartReview(Reviewer, Submitted.AddHours(1));
-        item.RecordReview("evidence-reviewed");
+        item.RecordReview("evidence-verified");
         item.Decide(Approver, "approve", Submitted.AddHours(2));
         return item;
     }
@@ -65,12 +65,28 @@ public sealed class ExceptionalRecoveryCaseTests
         Assert.Equal(ExceptionalRecoveryStatus.UnderReview, item.Status);
     }
 
+
+    [Fact]
+    public void FinalDecisionMustMatchTheImmutableEvidenceRecommendation()
+    {
+        var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
+        item.StartReview(Reviewer, Submitted.AddMinutes(1));
+        item.RecordReview("evidence-verified");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            item.Decide(Approver, "reject", Submitted.AddHours(1)));
+
+        Assert.Equal(ExceptionalRecoveryStatus.UnderReview, item.Status);
+        Assert.Null(item.ApproverAdminAccountId);
+        Assert.Null(item.FinalDecisionAt);
+    }
+
     [Fact]
     public void ReviewerCannotApproveOwnReview()
     {
         var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
         item.StartReview(Reviewer, Submitted.AddMinutes(1));
-        item.RecordReview("reviewed");
+        item.RecordReview("evidence-verified");
 
         Assert.Throws<InvalidOperationException>(() => item.Decide(Reviewer, "approve", Submitted.AddHours(1)));
     }
@@ -84,7 +100,7 @@ public sealed class ExceptionalRecoveryCaseTests
     {
         var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
         item.StartReview(Reviewer, Submitted.AddMinutes(1));
-        item.RecordReview("evidence-reviewed");
+        item.RecordReview("evidence-verified");
 
         Assert.Throws<ArgumentException>(() =>
             item.Decide(Approver, decisionCode, Submitted.AddHours(1)));
