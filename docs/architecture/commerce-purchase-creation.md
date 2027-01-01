@@ -9,7 +9,9 @@
 - A fully discounted offer is completed without contacting a payment gateway.
 - A positive amount creates a `PendingPayment` purchase. It does not grant entitlement.
 - `CoursePurchaseRepository` is implemented and registered in infrastructure. It persists purchases and zero-payable entitlements transactionally, with database uniqueness constraints protecting concurrent requests.
-- The published-offer repository and authenticated purchase API boundary remain unimplemented.
+- `CourseOffer` persistence now stores one server-owned offer per course, tied to a specific course version; `CourseOfferRepository` resolves only the current published version of a non-archived course and is registered in infrastructure.
+- Offer database constraints validate positive Toman list price, discount bounds, teacher share basis points, and the IRR currency identifier.
+- `CreateCoursePurchaseService` is registered with the repository dependencies. The authenticated purchase API boundary and an admin-authorized offer-management workflow are still unimplemented.
 
 ## Teacher/platform allocation
 
@@ -29,8 +31,8 @@
 
 ## Deliberate limitations
 
-- No offer persistence or management API/UI exists yet; no course price or teacher share is invented or seeded.
-- The published-offer repository is not implemented or registered. Consequently, `CreateCoursePurchaseService` is not yet registered as a usable application workflow.
+- No offer-management API/UI exists yet; offers are not seeded with invented prices or teacher shares. An authorized management workflow must create/update the persisted offer before a course can be purchased.
+- A persisted offer is required before the purchase service can resolve a purchasable course. The service is registered, but no student-facing authenticated purchase endpoint is exposed yet.
 - No payment initiation endpoint or provider adapter is activated.
 - The V1 unit is fixed to Toman as described above. Any future multi-currency or Rial-denominated integration requires an explicit amount-unit contract and tests; changing the unit in-place is not allowed.
 - Refund reversals, payout/settlement, reconciliation reporting, and compensating-entry workflows remain outstanding.
