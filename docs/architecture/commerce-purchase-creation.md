@@ -17,7 +17,12 @@
 - Allocation is calculated only after verified payment, from amount paid after discount and gateway fee.
 - Teacher allocation is rounded down to the smallest currency unit; the platform receives the exact remainder, so allocations always sum to net revenue.
 - A NULL share on a legacy purchase means the historic rate is unknown. It is deliberately not inferred or backfilled.
-- The purchase entity exposes allocation amounts as calculated values; a durable financial ledger and payout/settlement workflow remain separate required work.
+- Verified payment confirmation now posts an immutable double-entry revenue-allocation transaction in the same SQL transaction as purchase payment status, payment-attempt success, and entitlement creation.
+- Each allocation has one debit to `course-revenue-clearing` and credits to `teacher-payable` and `platform-revenue`; the three lines balance exactly in integer minor units.
+- Gross charge, gateway fee, and net proceeds are retained on the ledger transaction for reconciliation. This is a course-revenue allocation subledger, not a complete cash/bank/general ledger.
+- A unique purchase reference and unique source reference prevent duplicate allocations. SQL Server triggers reject UPDATE and DELETE on ledger headers and lines; corrections must be represented by future compensating entries.
+- Historical purchases with unknown share rates remain unallocated rather than guessed.
+- Refund reversals, payout/settlement, reconciliation reporting, and compensating-entry workflows remain outstanding.
 
 ## Deliberate limitations
 
