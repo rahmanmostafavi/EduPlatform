@@ -5,6 +5,7 @@ using EduPlatform.Domain.Commerce;
 using EduPlatform.Domain.Content;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Api.Commerce;
@@ -23,8 +24,8 @@ public static class AdminCourseOfferEndpoints
             Guid courseId,
             UpdateCourseOfferRequest request,
             ClaimsPrincipal user,
-            EduPlatformDbContext db,
-            TimeProvider clock,
+            [FromServices] EduPlatformDbContext db,
+            [FromServices] TimeProvider clock,
             CancellationToken cancellationToken) =>
         {
             if (courseId == Guid.Empty)
