@@ -34,3 +34,14 @@ Status: approved 24-hour validity; implementation contract for V1.
 - Once the key is accepted, retrying the same request must resolve to the same purchase outcome, including a pending-payment purchase. It must never silently start another payment attempt.
 - A replay must be authorized against the current authenticated account before returning purchase details.
 - Expired-key and payload-mismatch conflicts must use stable machine-readable error codes; error responses must not disclose whether another student's key or purchase exists.
+
+## Implementation status (2027-01-01)
+
+- `POST /api/v1/purchases` requires the `Idempotency-Key` request header. The client key must be 43–128 base64url characters; clients should generate 32 cryptographically random bytes and encode them as unpadded base64url.
+- The application hashes the key with SHA-256 and computes a versioned canonical fingerprint from the authenticated student account and course identifier. Raw keys are not persisted.
+- SQL Server stores the unique key digest, account/course scope, fingerprint, purchase ID, creation time, and 24-hour expiry in `commerce.CheckoutIdempotencyRecords`.
+- The purchase and idempotency row are written in one serializable transaction. SQL Server key-range locking (`UPDLOCK, HOLDLOCK`) and the primary-key constraint arbitrate concurrent first requests.
+- Existing valid keys are checked before current-offer lookup, so a retry can retrieve its original purchase even if the offer has subsequently changed or become unavailable.
+- Expired records are retained as tombstones; no cleanup worker is enabled because the post-expiry retention period has not been approved.
+- EF Core migration and SQL deployment script are both present. SQL Server integration coverage exercises same-key replay, fingerprint mismatch, and expiry rejection.
+- Production confidence remains conditional on the matching GitHub Actions run completing successfully; do not treat implementation as validated until that result is visible.
