@@ -139,6 +139,22 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
+    public async Task StudentPurchaseHistoryRequiresStudentAuthentication()
+    {
+        var response = await _client.GetAsync("/api/v1/purchases");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task StudentPurchaseDetailsRequireStudentAuthentication()
+    {
+        var response = await _client.GetAsync($"/api/v1/purchases/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task PaymentCallbackFailsClosedWhenProviderAndPersistenceAreNotConfigured()
     {
         var response = await _client.PostAsJsonAsync(
