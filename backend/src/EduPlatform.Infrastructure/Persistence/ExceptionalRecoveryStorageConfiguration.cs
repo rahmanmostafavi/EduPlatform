@@ -25,6 +25,7 @@ public sealed class ExceptionalRecoveryEvidenceConfiguration:IEntityTypeConfigur
  public void Configure(EntityTypeBuilder<ExceptionalRecoveryEvidence> e)
  {
   e.ToTable("ExceptionalRecoveryEvidence","identity",t=>{
+   t.UseSqlOutputClause(false);
    t.HasCheckConstraint("CK_RecoveryEvidence_Category","[Category] IN (1,2,3,4)");
    t.HasCheckConstraint("CK_RecoveryEvidence_Digest","([DeletedAt] IS NULL AND DATALENGTH([Sha256Digest])=32) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([Sha256Digest])=0)");
    t.HasCheckConstraint("CK_RecoveryEvidence_Nonce","([DeletedAt] IS NULL AND DATALENGTH([Nonce])=12) OR ([DeletedAt] IS NOT NULL AND DATALENGTH([Nonce])=0)");
