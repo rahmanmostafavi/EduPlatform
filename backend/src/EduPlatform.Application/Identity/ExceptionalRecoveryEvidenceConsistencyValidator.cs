@@ -12,6 +12,34 @@ public static class ExceptionalRecoveryEvidenceConsistencyValidator
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var issues = new List<string>();
+        if (snapshot.CaseId == Guid.Empty || snapshot.StudentAccountId == Guid.Empty)
+            issues.Add("snapshot-identity-missing");
+
+        var purchaseIds = snapshot.Purchases.Select(item => item.PurchaseId).ToHashSet();
+        foreach (var duplicate in snapshot.Purchases.GroupBy(item => item.PurchaseId).Where(group => group.Count() > 1))
+            issues.Add($"purchase:{duplicate.Key:N}:duplicate-purchase-record");
+
+        foreach (var duplicate in snapshot.PaymentAttempts.GroupBy(item => item.AttemptId).Where(group => group.Count() > 1))
+            issues.Add($"attempt:{duplicate.Key:N}:duplicate-attempt-record");
+        foreach (var attempt in snapshot.PaymentAttempts)
+        {
+            var prefix = $"attempt:{attempt.AttemptId:N}:";
+            if (!purchaseIds.Contains(attempt.PurchaseId))
+                issues.Add(prefix + "orphan-payment-attempt");
+            if (attempt.ExpiresAt < attempt.CreatedAt ||
+                attempt.InitiatedAt is DateTimeOffset initiatedAt && initiatedAt < attempt.CreatedAt ||
+                attempt.SucceededAt is DateTimeOffset succeededAt &&
+                    (succeededAt < attempt.CreatedAt || attempt.InitiatedAt is DateTimeOffset start && succeededAt < start) ||
+                attempt.InquiryCount < 0 ||
+                attempt.LastInquiryAt is DateTimeOffset lastInquiryAt &&
+                    (lastInquiryAt < attempt.CreatedAt || attempt.InquiryCount == 0))
+                issues.Add(prefix + "invalid-payment-attempt-chronology");
+        }
+
+        foreach (var duplicate in snapshot.RevenueLedger.GroupBy(item => item.LedgerId).Where(group => group.Count() > 1))
+            issues.Add($"ledger:{duplicate.Key:N}:duplicate-ledger-record");
+        foreach (var ledger in snapshot.RevenueLedger.Where(item => !purchaseIds.Contains(item.PurchaseId)))
+            issues.Add($"ledger:{ledger.LedgerId:N}:orphan-ledger-record");
 
         foreach (var purchase in snapshot.Purchases)
         {
@@ -40,7 +68,11 @@ public static class ExceptionalRecoveryEvidenceConsistencyValidator
             }
 
             if (purchase.Status != CoursePurchaseStatus.Paid)
+            {
+                if (ledgerEntries.Length != 0)
+                    issues.Add(prefix + "non-paid-purchase-has-ledger");
                 continue;
+            }
 
             if (purchase.AmountDueToman <= 0 || purchase.CompletedAt is null)
                 issues.Add(prefix + "paid-purchase-state-mismatch");
@@ -59,7 +91,8 @@ public static class ExceptionalRecoveryEvidenceConsistencyValidator
                     !string.Equals(attempt.ProviderPaymentReference, purchase.ProviderTransactionReference, StringComparison.Ordinal) ||
                     attempt.SucceededAt is not DateTimeOffset succeededAt ||
                     attempt.CreatedAt < purchase.CreatedAt ||
-                    succeededAt < attempt.CreatedAt)
+                    succeededAt < attempt.CreatedAt ||
+                    purchase.CompletedAt is DateTimeOffset completed && completed < succeededAt)
                     issues.Add(prefix + "payment-attempt-mismatch");
             }
 
