@@ -297,8 +297,11 @@ public static class IdentityEndpoints
             if (!TryGetStudentAccountId(httpContext.User, out var accountId))
                 return Results.Unauthorized();
 
-            var cancelled = await services.GetRequiredService<ChangeStudentPhoneNumberService>()
-                .CancelAsync(accountId, request.RequestId, cancellationToken);
+            var service = services.GetService<ChangeStudentPhoneNumberService>();
+            if (service is null)
+                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            var cancelled = await service.CancelAsync(accountId, request.RequestId, cancellationToken);
             return cancelled ? Results.NoContent() : Results.Conflict(
                 new { message = "The phone-change request is unavailable or has expired." });
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
