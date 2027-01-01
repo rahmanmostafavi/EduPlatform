@@ -90,6 +90,13 @@ public static class IdentityRateLimitDescriptors
             return Guid.TryParse(subject, out var id) && id != Guid.Empty ? id.ToString("N") : null;
         });
 
+    public static IdentityRateLimitDescriptor PaymentAttempt(string actionId) =>
+        new(actionId, context =>
+        {
+            var attemptId = context.Arguments.OfType<Guid>().SingleOrDefault();
+            return attemptId == Guid.Empty ? null : attemptId.ToString("N");
+        });
+
     private static T? FindRequest<T>(EndpointFilterInvocationContext context) where T : class =>
         context.Arguments.OfType<T>().SingleOrDefault();
 }
