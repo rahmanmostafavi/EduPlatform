@@ -235,6 +235,32 @@ public static class IdentityEndpoints
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
             IdentityRateLimitDescriptors.StudentPhoneChangeOtp("student.phone-change.request-code")));
 
+        phoneChange.MapGet("/pending", async Task<IResult> (
+            HttpContext httpContext,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId))
+                return Results.Unauthorized();
+
+            var service = services.GetService<ChangeStudentPhoneNumberService>();
+            if (service is null)
+                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            var pending = await service.GetLatestPendingAsync(accountId, cancellationToken);
+            return pending is null
+                ? Results.NoContent()
+                : Results.Ok(new
+                {
+                    pending.Id,
+                    pending.NewPhoneNumberE164,
+                    pending.RequestedAt,
+                    pending.ExpiresAt,
+                    status = pending.Status.ToString()
+                });
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("student.phone-change.pending-current")));
+
         phoneChange.MapGet("/pending/{requestId:guid}", async Task<IResult> (
             Guid requestId,
             HttpContext httpContext,
