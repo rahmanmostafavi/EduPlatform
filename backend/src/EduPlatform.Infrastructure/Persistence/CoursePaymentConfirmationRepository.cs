@@ -31,6 +31,34 @@ public sealed class CoursePaymentConfirmationRepository(EduPlatformDbContext dbC
             ?? throw new KeyNotFoundException("Course purchase not found.");
         purchase.ConfirmVerifiedPayment(attempt.ProviderCode,verification.TransactionReference,verification.CurrencyCode,
             verification.ChargedAmount.Value,verification.GatewayFeeAmount.Value,verification.VerifiedAt.Value);
+
+        // Legacy purchases with an unknown historical share rate are deliberately not allocated.
+        // New purchases always carry a server-owned rate snapshot.
+        if (purchase.TeacherRevenueShareBasisPoints.HasValue)
+        {
+            var expectedLedger = CourseRevenueLedgerTransaction.AllocateVerifiedPayment(
+                purchase, verification.VerifiedAt.Value);
+            var existingLedger = await dbContext.CourseRevenueLedgerTransactions
+                .Include(item => item.Lines)
+                .SingleOrDefaultAsync(item => item.CoursePurchaseId == purchase.Id, cancellationToken);
+
+            if (existingLedger is null)
+            {
+                await dbContext.CourseRevenueLedgerTransactions.AddAsync(expectedLedger, cancellationToken);
+            }
+            else if (existingLedger.SourceReference != expectedLedger.SourceReference ||
+                     existingLedger.CurrencyCode != expectedLedger.CurrencyCode ||
+                     existingLedger.GrossAmount != expectedLedger.GrossAmount ||
+                     existingLedger.GatewayFeeAmount != expectedLedger.GatewayFeeAmount ||
+                     existingLedger.NetAmount != expectedLedger.NetAmount ||
+                     !existingLedger.Lines.OrderBy(line => line.LineNumber).SequenceEqual(
+                         expectedLedger.Lines.OrderBy(line => line.LineNumber),
+                         CourseRevenueLedgerLineComparer.Instance))
+            {
+                throw new InvalidOperationException("An existing revenue ledger allocation conflicts with the verified purchase.");
+            }
+        }
+
         attempt.MarkSucceeded(verification.TransactionReference,verification.VerifiedAt.Value);
 
         if(purchase.GrantsCourseEntitlement)
@@ -42,4 +70,15 @@ public sealed class CoursePaymentConfirmationRepository(EduPlatformDbContext dbC
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
+}
+
+
+internal sealed class CourseRevenueLedgerLineComparer : IEqualityComparer<CourseRevenueLedgerLine>
+{
+    public static CourseRevenueLedgerLineComparer Instance { get; } = new();
+    public bool Equals(CourseRevenueLedgerLine? x, CourseRevenueLedgerLine? y) =>
+        x is not null && y is not null && x.LineNumber == y.LineNumber &&
+        x.AccountCode == y.AccountCode && x.Direction == y.Direction && x.Amount == y.Amount;
+    public int GetHashCode(CourseRevenueLedgerLine obj) =>
+        HashCode.Combine(obj.LineNumber, obj.AccountCode, obj.Direction, obj.Amount);
 }
