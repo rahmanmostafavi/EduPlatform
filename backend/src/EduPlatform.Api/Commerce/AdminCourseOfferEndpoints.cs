@@ -18,7 +18,9 @@ public static class AdminCourseOfferEndpoints
         var group = endpoints.MapGroup("/api/v1/admin/courses")
             .WithTags("Administrator Course Commerce")
             .RequireAuthorization()
-            .RequireAdminPermission("admin.commerce.manage");
+            .RequireAdminPermission("admin.commerce.manage")
+            .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+                IdentityRateLimitDescriptors.AdminSubject("commerce.offer.update")));
 
         group.MapPut("/{courseId:guid}/offer", async Task<IResult> (
             Guid courseId,
