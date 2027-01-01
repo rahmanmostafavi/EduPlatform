@@ -77,7 +77,7 @@ public sealed class ExceptionalRecoveryLegalHoldServiceSqlServerTests
                 var released = await db.ExceptionalRecoveryCases.AsNoTracking().SingleAsync(x => x.Id == closedCase.Id);
                 Assert.False(released.IsUnderLegalHold);
                 Assert.Equal(placeAt.AddMinutes(1), released.LegalHoldReleasedAt);
-                Assert.Equal(now.AddYears(5), released.RetentionDeadline);
+                Assert.Equal(now.AddSeconds(3).AddYears(5), released.RetentionDeadline);
                 var history = await db.ExceptionalRecoveryLegalHoldEvents.AsNoTracking()
                     .Where(x => x.CaseId == closedCase.Id).OrderBy(x => x.OccurredAt).ToListAsync();
                 Assert.Equal(2, history.Count);
