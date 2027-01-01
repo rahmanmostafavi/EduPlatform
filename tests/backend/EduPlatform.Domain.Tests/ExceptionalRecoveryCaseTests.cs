@@ -3,46 +3,86 @@ using Xunit;
 
 namespace EduPlatform.Domain.Tests;
 
-public sealed class ExceptionalRecoveryLegalHoldHistoryTests
+public sealed class ExceptionalRecoveryCaseTests
 {
-    [Fact]
-    public void HoldHistoryRecordsEveryPlacementAndReleaseWithoutOverwritingPriorEvents()
+    private static readonly DateTimeOffset Submitted = new(2027, 1, 1, 10, 0, 0, TimeSpan.Zero);
+    private static readonly Guid Student = Guid.NewGuid();
+    private static readonly Guid Reviewer = Guid.NewGuid();
+    private static readonly Guid Approver = Guid.NewGuid();
+
+    private static ExceptionalRecoveryCase ApprovedCase()
     {
-        var caseId = Guid.NewGuid();
-        var firstAdmin = Guid.NewGuid();
-        var secondAdmin = Guid.NewGuid();
-        var placedAt = new DateTimeOffset(2027, 1, 1, 10, 0, 0, TimeSpan.Zero);
-        var releasedAt = placedAt.AddDays(2);
-        var placedAgainAt = releasedAt.AddDays(3);
-
-        var firstPlacement = ExceptionalRecoveryLegalHoldEvent.Place(caseId, firstAdmin, "legal-reference-001", placedAt);
-        var release = ExceptionalRecoveryLegalHoldEvent.Release(caseId, secondAdmin, releasedAt);
-        var secondPlacement = ExceptionalRecoveryLegalHoldEvent.Place(caseId, firstAdmin, "legal-reference-002", placedAgainAt);
-
-        Assert.Equal(ExceptionalRecoveryLegalHoldAction.Placed, firstPlacement.Action);
-        Assert.Equal("legal-reference-001", firstPlacement.Reference);
-        Assert.Equal(ExceptionalRecoveryLegalHoldAction.Released, release.Action);
-        Assert.Null(release.Reference);
-        Assert.Equal(ExceptionalRecoveryLegalHoldAction.Placed, secondPlacement.Action);
-        Assert.Equal("legal-reference-002", secondPlacement.Reference);
-        Assert.NotEqual(firstPlacement.Id, secondPlacement.Id);
-        Assert.Equal(caseId, firstPlacement.CaseId);
-        Assert.Equal(caseId, release.CaseId);
-        Assert.Equal(caseId, secondPlacement.CaseId);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void PlacementRequiresLegalReference(string reference)
-    {
-        Assert.Throws<ArgumentException>(() => ExceptionalRecoveryLegalHoldEvent.Place(Guid.NewGuid(), Guid.NewGuid(), reference, DateTimeOffset.UtcNow));
+        var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
+        item.StartReview(Reviewer, Submitted.AddHours(1));
+        item.RecordReview("evidence-reviewed");
+        item.Decide(Approver, "approve", Submitted.AddHours(2));
+        return item;
     }
 
     [Fact]
-    public void HoldHistoryRejectsMissingActorsAndOversizedReferences()
+    public void RetentionStartsOnlyWhenApprovedCaseIsCompleted()
     {
-        Assert.Throws<ArgumentException>(() => ExceptionalRecoveryLegalHoldEvent.Release(Guid.NewGuid(), Guid.Empty, DateTimeOffset.UtcNow));
-        Assert.Throws<ArgumentException>(() => ExceptionalRecoveryLegalHoldEvent.Place(Guid.NewGuid(), Guid.NewGuid(), new string('x', 161), DateTimeOffset.UtcNow));
+        var item = ApprovedCase();
+        Assert.Null(item.ClosedAt);
+        Assert.Null(item.RetentionDeadline);
+        Assert.False(item.IsRetentionDue(Submitted.AddYears(6)));
+
+        var closed = Submitted.AddDays(2);
+        item.Complete(closed);
+
+        Assert.Equal(closed, item.ClosedAt);
+        Assert.Equal(closed.AddYears(5), item.RetentionDeadline);
+        Assert.False(item.IsRetentionDue(closed.AddYears(5).AddTicks(-1)));
+        Assert.True(item.IsRetentionDue(closed.AddYears(5)));
+    }
+
+    [Fact]
+    public void RejectedCaseRetentionStartsWhenItIsClosed()
+    {
+        var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
+        item.StartReview(Reviewer, Submitted.AddMinutes(1));
+        item.RecordReview("insufficient-evidence");
+        item.Decide(Approver, "reject", Submitted.AddHours(1));
+
+        Assert.Null(item.RetentionDeadline);
+        var closed = Submitted.AddDays(1);
+        item.CloseRejected(closed);
+
+        Assert.Equal(closed.AddYears(5), item.RetentionDeadline);
+        Assert.Equal(ExceptionalRecoveryStatus.Closed, item.Status);
+    }
+
+    [Fact]
+    public void ReviewerCannotApproveOwnReview()
+    {
+        var item = ExceptionalRecoveryCase.Submit(Student, "+989121234567", Submitted);
+        item.StartReview(Reviewer, Submitted.AddMinutes(1));
+        item.RecordReview("reviewed");
+
+        Assert.Throws<InvalidOperationException>(() => item.Decide(Reviewer, "approve", Submitted.AddHours(1)));
+    }
+
+    [Fact]
+    public void LegalHoldPausesDueRetentionWithoutResettingDeadline()
+    {
+        var item = ApprovedCase();
+        var closed = Submitted.AddDays(1);
+        item.Complete(closed);
+        var deadline = item.RetentionDeadline;
+
+        item.PlaceLegalHold(Approver, "legal-case-2027-01", deadline!.Value.AddDays(1));
+        Assert.False(item.IsRetentionDue(deadline.Value.AddDays(30)));
+
+        item.ReleaseLegalHold(Approver, deadline.Value.AddDays(60));
+        Assert.Equal(deadline, item.RetentionDeadline);
+        Assert.True(item.IsRetentionDue(deadline.Value.AddDays(60)));
+    }
+
+    [Fact]
+    public void EvidenceRejectsMalformedEncryptionEnvelope()
+    {
+        Assert.Throws<ArgumentException>(() => ExceptionalRecoveryEvidence.Create(
+            Guid.NewGuid(), RecoveryEvidenceCategory.PaymentLedger, "payment", "p-1",
+            Submitted, new byte[31], new byte[16], new byte[12], new byte[16], "kms-v1"));
     }
 }
