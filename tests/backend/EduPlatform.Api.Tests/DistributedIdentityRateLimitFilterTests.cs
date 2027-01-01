@@ -69,6 +69,33 @@ public sealed class DistributedIdentityRateLimitFilterTests
     }
 
     [Fact]
+    public async Task PaymentCallbackUsesItsDedicatedConfigurableActionBucket()
+    {
+        var limits = new IdentityRateLimitOptions
+        {
+            ActionWindowSeconds = 60,
+            ActionPermitLimit = 10,
+            PaymentCallbackWindowSeconds = 120,
+            PaymentCallbackPermitLimit = 17
+        };
+        var attemptId = Guid.NewGuid();
+        var store = new RecordingRateLimitStore(allowed: true);
+        var context = CreateContext(store, IPAddress.Loopback, limits, attemptId);
+        var filter = new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.PaymentAttempt("payment.confirm"));
+
+        await filter.InvokeAsync(context, _ => ValueTask.FromResult<object?>(Results.Ok()));
+
+        Assert.Equal(4, store.Buckets.Length);
+        Assert.Equal("identity.action.payment.confirm", store.Buckets[2].PolicyId);
+        Assert.Equal(120, store.Buckets[2].WindowSeconds);
+        Assert.Equal(17, store.Buckets[2].PermitLimit);
+        Assert.Equal("identity.global.v1", store.Buckets[3].PolicyId);
+        Assert.Equal(60, store.Buckets[3].WindowSeconds);
+        Assert.Equal(300, store.Buckets[3].PermitLimit);
+    }
+
+    [Fact]
     public async Task OtpIssuanceConsumesPhoneMinuteHourDayAndGlobalDailyBucketsAtomically()
     {
         var store = new RecordingRateLimitStore(allowed: true);
