@@ -45,6 +45,12 @@ Never create a course entitlement from an inquiry result unless it passes the sa
 
 The inquiry contracts and domain metadata are covered by Backend CI. Backend build-and-test, SQL Server migration/security integration (including the concurrency test), and Flutter CI all passed on commit `9af805d8b29b2f3618ee1b0b539f8d07eff1e9a7`. Retry bounds and jitter are implemented in the hosted worker; these controls do not mean the reconciliation worker or provider integration is operational.
 
+## Retry-boundary unit tests (2027-01-01)
+
+- Added domain tests that drive an attempt through 12 recorded provider inquiries and then record `ManualReviewRequired`, asserting the provider inquiry count remains 12 and the payment is not marked failed.
+- Added a seven-day-boundary test asserting manual review clears automatic scheduling without changing the payment attempt to `Failed`.
+- These tests are committed in `24d1184435482ff19583f2e84f2ea1f81069f16e`. CI for this head has not yet been reported; the tests must not be treated as verified until the exact head completes Backend and SQL Server workflows.
+
 ## Open provider-specific details
 
 The initial provider is not selected. Inquiry endpoint, response semantics, retry-after guidance, rate limits, signature/authentication, fee representation, and definitive-negative statuses must be confirmed from the chosen provider's official integration documentation before adapter implementation. Currency unit remains generic.
