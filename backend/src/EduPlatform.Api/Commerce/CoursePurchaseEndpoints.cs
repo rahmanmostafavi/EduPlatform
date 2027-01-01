@@ -84,8 +84,8 @@ public static class CoursePurchaseEndpoints
 
             var pageNumber = page ?? 1;
             var size = pageSize ?? 20;
-            if (pageNumber < 1 || size is < 1 or > 50)
-                return Results.BadRequest(new { error = "Page must be positive and pageSize must be between 1 and 50." });
+            if (pageNumber < 1 || size is < 1 or > 50 || (long)(pageNumber - 1) * size > int.MaxValue)
+                return Results.BadRequest(new { error = "Page must be positive, pageSize must be between 1 and 50, and the requested offset must be supported." });
 
             var db = httpContext.RequestServices.GetService<EduPlatformDbContext>();
             if (db is null)
