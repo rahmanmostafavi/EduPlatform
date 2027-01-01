@@ -80,7 +80,7 @@ public sealed class ExceptionalRecoveryCase
     {
         if(admin==Guid.Empty || ClosedAt is null || at<ClosedAt || IsUnderLegalHold) throw new InvalidOperationException("Legal hold cannot be placed.");
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);if(reference.Length>160)throw new ArgumentOutOfRangeException(nameof(reference));
-        IsUnderLegalHold=true;LegalHoldReference=reference.Trim();LegalHoldPlacedAt=at;LegalHoldPlacedByAdminAccountId=admin;
+        IsUnderLegalHold=true;LegalHoldReference=reference.Trim();LegalHoldPlacedAt=at;LegalHoldPlacedByAdminAccountId=admin;LegalHoldReleasedAt=null;LegalHoldReleasedByAdminAccountId=null;
     }
     public void ReleaseLegalHold(Guid admin,DateTimeOffset at)
     {

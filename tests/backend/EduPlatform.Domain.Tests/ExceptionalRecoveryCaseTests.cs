@@ -128,6 +128,29 @@ public sealed class ExceptionalRecoveryCaseTests
     }
 
     [Fact]
+    public void LegalHoldCanBeReplacedAfterReleaseWithoutRetainingStaleReleaseState()
+    {
+        var item = ApprovedCase();
+        var closed = Submitted.AddDays(1);
+        item.Complete(closed);
+
+        var firstPlacedAt = closed.AddDays(1);
+        item.PlaceLegalHold(Approver, "legal-case-first", firstPlacedAt);
+        var firstReleasedAt = firstPlacedAt.AddDays(1);
+        item.ReleaseLegalHold(Approver, firstReleasedAt);
+
+        var secondPlacedAt = firstReleasedAt.AddDays(1);
+        item.PlaceLegalHold(Reviewer, "legal-case-second", secondPlacedAt);
+
+        Assert.True(item.IsUnderLegalHold);
+        Assert.Equal("legal-case-second", item.LegalHoldReference);
+        Assert.Equal(secondPlacedAt, item.LegalHoldPlacedAt);
+        Assert.Equal(Reviewer, item.LegalHoldPlacedByAdminAccountId);
+        Assert.Null(item.LegalHoldReleasedAt);
+        Assert.Null(item.LegalHoldReleasedByAdminAccountId);
+    }
+
+    [Fact]
     public void MarkDeletedErasesEveryCryptographicMaterialAndIsIdempotent()
     {
         var captured = ExceptionalRecoveryEvidence.Create(
