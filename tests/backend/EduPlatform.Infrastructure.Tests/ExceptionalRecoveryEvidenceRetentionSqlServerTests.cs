@@ -117,6 +117,169 @@ public sealed class ExceptionalRecoveryEvidenceRetentionSqlServerTests
     }
 
     [Fact]
+    public async Task RetentionBatchNeverErasesMoreThanOneHundredEvidenceRowsFromOneCase()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformEvidenceRetentionBatch_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString).Options;
+
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var reviewer = CreateActiveAdmin("batch-reviewer", now);
+            var approver = CreateActiveAdmin("batch-approver", now);
+            var student = StudentAccount.Create($"+989{Random.Shared.NextInt64(100000000, 999999999)}", now);
+            student.VerifyPhone();
+            var recoveryCase = CreateClosedCase(student.Id, reviewer.Id, approver.Id, now.AddYears(-6));
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.AdminAccounts.AddRange(reviewer, approver);
+                setup.StudentAccounts.Add(student);
+                setup.ExceptionalRecoveryCases.Add(recoveryCase);
+                setup.ExceptionalRecoveryEvidence.AddRange(
+                    Enumerable.Range(0, ExceptionalRecoveryEvidenceRetentionService.BatchSize + 1)
+                        .Select(_ => CreateEvidence(recoveryCase.Id, now.AddYears(-6))));
+                await setup.SaveChangesAsync();
+            }
+
+            await using (var db = new EduPlatformDbContext(options))
+            {
+                var retention = new ExceptionalRecoveryEvidenceRetentionService(db, TimeProvider.System);
+                Assert.Equal(ExceptionalRecoveryEvidenceRetentionService.BatchSize, await retention.ProcessBatchAsync());
+            }
+
+            await using (var verify = new EduPlatformDbContext(options))
+            {
+                Assert.Equal(ExceptionalRecoveryEvidenceRetentionService.BatchSize,
+                    await verify.ExceptionalRecoveryEvidence.CountAsync(x => x.DeletedAt != null));
+                Assert.Equal(ExceptionalRecoveryEvidenceRetentionService.BatchSize,
+                    await verify.ExceptionalRecoveryEvidenceAccess.CountAsync());
+            }
+
+            await using (var db = new EduPlatformDbContext(options))
+            {
+                var retention = new ExceptionalRecoveryEvidenceRetentionService(db, TimeProvider.System);
+                Assert.Equal(1, await retention.ProcessBatchAsync());
+                Assert.Equal(0, await retention.ProcessBatchAsync());
+            }
+
+            await using (var verify = new EduPlatformDbContext(options))
+            {
+                Assert.Equal(ExceptionalRecoveryEvidenceRetentionService.BatchSize + 1,
+                    await verify.ExceptionalRecoveryEvidence.CountAsync(x => x.DeletedAt != null));
+                Assert.Equal(ExceptionalRecoveryEvidenceRetentionService.BatchSize + 1,
+                    await verify.ExceptionalRecoveryEvidenceAccess.CountAsync());
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
+    public async Task RetentionRollsBackEvidenceErasureWhenAuditInsertFails()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(baseConnectionString)) return;
+
+        var databaseName = $"EduPlatformEvidenceRetentionRollback_{Guid.NewGuid():N}";
+        var masterBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = "master" };
+        await using (var master = new SqlConnection(masterBuilder.ConnectionString))
+        {
+            await master.OpenAsync();
+            await using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{databaseName}]";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        var databaseBuilder = new SqlConnectionStringBuilder(baseConnectionString) { InitialCatalog = databaseName };
+        var options = new DbContextOptionsBuilder<EduPlatformDbContext>()
+            .UseSqlServer(databaseBuilder.ConnectionString).Options;
+
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var reviewer = CreateActiveAdmin("rollback-reviewer", now);
+            var approver = CreateActiveAdmin("rollback-approver", now);
+            var student = StudentAccount.Create($"+989{Random.Shared.NextInt64(100000000, 999999999)}", now);
+            student.VerifyPhone();
+            var recoveryCase = CreateClosedCase(student.Id, reviewer.Id, approver.Id, now.AddYears(-6));
+            var evidence = CreateEvidence(recoveryCase.Id, now.AddYears(-6));
+
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                await setup.Database.MigrateAsync();
+                setup.AdminAccounts.AddRange(reviewer, approver);
+                setup.StudentAccounts.Add(student);
+                setup.ExceptionalRecoveryCases.Add(recoveryCase);
+                setup.ExceptionalRecoveryEvidence.Add(evidence);
+                await setup.SaveChangesAsync();
+            }
+
+            await using (var connection = new SqlConnection(databaseBuilder.ConnectionString))
+            {
+                await connection.OpenAsync();
+                await using var trigger = connection.CreateCommand();
+                trigger.CommandText = """
+                    CREATE TRIGGER [identity].[TR_TestRejectRetentionAudit]
+                    ON [identity].[ExceptionalRecoveryEvidenceAccess]
+                    AFTER INSERT
+                    AS
+                    BEGIN
+                        THROW 51000, 'Injected retention audit failure.', 1;
+                    END;
+                    """;
+                await trigger.ExecuteNonQueryAsync();
+            }
+
+            await using (var db = new EduPlatformDbContext(options))
+            {
+                var retention = new ExceptionalRecoveryEvidenceRetentionService(db, TimeProvider.System);
+                await Assert.ThrowsAsync<DbUpdateException>(() => retention.ProcessBatchAsync());
+            }
+
+            await using (var verify = new EduPlatformDbContext(options))
+            {
+                var persistedEvidence = await verify.ExceptionalRecoveryEvidence.AsNoTracking()
+                    .SingleAsync(x => x.Id == evidence.Id);
+                Assert.Null(persistedEvidence.DeletedAt);
+                Assert.NotEmpty(persistedEvidence.EncryptedSnapshot);
+                Assert.Empty(await verify.ExceptionalRecoveryEvidenceAccess.AsNoTracking().ToListAsync());
+            }
+        }
+        finally
+        {
+            SqlConnection.ClearAllPools();
+            await using var master = new SqlConnection(masterBuilder.ConnectionString);
+            await master.OpenAsync();
+            await using var drop = master.CreateCommand();
+            drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [Fact]
     public async Task LegalHoldAndRetentionSerializeSoAnAcceptedHoldCannotFollowErasure()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");

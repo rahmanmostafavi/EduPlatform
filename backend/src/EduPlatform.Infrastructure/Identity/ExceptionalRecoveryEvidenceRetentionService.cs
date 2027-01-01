@@ -22,34 +22,29 @@ public sealed class ExceptionalRecoveryEvidenceRetentionService(
             IsolationLevel.Serializable, cancellationToken);
 
         var now = timeProvider.GetUtcNow();
-        var eligibleCases = await db.ExceptionalRecoveryCases
+        // Select evidence rows, not cases, so a single case with a large evidence
+        // history cannot exceed the bounded transaction batch. Locking the parent
+        // case rows serializes this selection against legal-hold placement/release.
+        var evidenceItems = await db.ExceptionalRecoveryEvidence
             .FromSqlInterpolated($"""
-                SELECT TOP ({BatchSize}) c.*
-                FROM [identity].[ExceptionalRecoveryCases] AS c WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
+                SELECT TOP ({BatchSize}) e.*
+                FROM [identity].[ExceptionalRecoveryEvidence] AS e
+                INNER JOIN [identity].[ExceptionalRecoveryCases] AS c WITH (UPDLOCK, HOLDLOCK, ROWLOCK)
+                    ON c.[Id] = e.[CaseId]
                 WHERE c.[ClosedAt] IS NOT NULL
                   AND c.[RetentionDeadline] IS NOT NULL
                   AND c.[RetentionDeadline] <= {now}
                   AND c.[IsUnderLegalHold] = 0
-                  AND EXISTS (
-                      SELECT 1
-                      FROM [identity].[ExceptionalRecoveryEvidence] AS e
-                      WHERE e.[CaseId] = c.[Id] AND e.[DeletedAt] IS NULL)
-                ORDER BY c.[RetentionDeadline], c.[Id]
+                  AND e.[DeletedAt] IS NULL
+                ORDER BY e.[CapturedAt], e.[Id]
                 """)
             .ToListAsync(cancellationToken);
 
-        if (eligibleCases.Count == 0)
+        if (evidenceItems.Count == 0)
         {
             await transaction.CommitAsync(cancellationToken);
             return 0;
         }
-
-        var caseIds = eligibleCases.Select(x => x.Id).ToArray();
-        var evidenceItems = await db.ExceptionalRecoveryEvidence
-            .Where(x => caseIds.Contains(x.CaseId) && x.DeletedAt == null)
-            .OrderBy(x => x.CaseId)
-            .ThenBy(x => x.Id)
-            .ToListAsync(cancellationToken);
 
         var correlationId = $"retention-{Guid.NewGuid():N}";
         foreach (var evidence in evidenceItems)
