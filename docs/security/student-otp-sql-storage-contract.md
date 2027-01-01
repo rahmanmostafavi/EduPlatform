@@ -2,7 +2,7 @@
 
 ## Status
 
-The SQL Server challenge table, domain state model, SQL-backed application service, transaction/locking behavior, and cleanup worker are implemented. SQL Server integration tests have been added but their execution is **not yet verified**. A production SMS delivery adapter is **not implemented**. Production startup must remain blocked until that adapter and all required CI/integration tests are passing.
+The SQL Server challenge table, domain state model, SQL-backed application service, transaction/locking behavior, and cleanup worker are implemented. SQL Server integration tests have been added and their execution was verified by the successful SQL Server integration job on commit `c03ca648bca53731e22478e024ef9a5f33a05976` (2027-01-02). A production SMS delivery adapter is **not implemented**. Production startup must remain blocked until that adapter and all required CI/integration tests are passing.
 
 ## Persistence model
 
@@ -30,7 +30,7 @@ The model has indexes for phone/purpose chronology, phone/purpose cooldown looku
 8. Verify two phone challenges in one SQL transaction. If either code is wrong, consume neither; increment attempts only for the challenge with the wrong code.
 9. Cleanup expired challenges without deleting audit-relevant data prematurely. Never log the OTP or its HMAC key.
 
-## SQL Server integration tests added (execution pending)
+## SQL Server integration tests (CI execution verified)
 
 The SQL Server test suite currently covers:
 - issue in one service instance and verify in another;
@@ -41,7 +41,7 @@ The SQL Server test suite currently covers:
 
 Domain and DI tests additionally cover challenge activation, delivery failure state, expiration, superseded challenge invalidation, five-attempt lockout, purpose separation, and selecting SQL storage only when a valid dedicated HMAC key is configured.
 
-Still required before production: SQL-level concurrent attempt-limit test, delivery failure/crash integration test, cleanup worker integration test, key rotation strategy/tests, and execution of the full SQL Server CI suite.
+Still required before production: SQL-level concurrent attempt-limit test, delivery failure/crash integration test, cleanup worker integration test, and a documented/tested key-rotation strategy. The full Backend Build & Test, SQL Server Integration, and Flutter CI workflows all passed on commit `c03ca648bca53731e22478e024ef9a5f33a05976`; this verifies the tests that currently exist, not the outstanding coverage listed above.
  
 ## Key configuration and deployment gate
 
@@ -49,7 +49,7 @@ Set `Identity:Otp:HmacKey` to a base64-encoded, cryptographically random value c
 
 
 
-Do not register the in-memory implementation as a production service. Do not remove the production startup block until the SQL-backed service, production delivery adapter, key configuration validation, and all required SQL Server tests are implemented and passing.
+Do not register the in-memory implementation as a production service. Do not remove the production startup block until the SQL-backed service, production delivery adapter, key configuration validation, the outstanding SQL Server coverage above, and all required deployment checks are implemented and passing.
 
 
 ### Atomic student phone change
