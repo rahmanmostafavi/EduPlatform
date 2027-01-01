@@ -124,7 +124,7 @@ public sealed class DistributedIdentityRateLimitFilterTests
         var studentId = Guid.NewGuid();
         var store = new RecordingRateLimitStore(allowed: true);
         var context = CreateContext(store, IPAddress.Loopback,
-            new IdentityEndpoints.ChangeStudentPhoneRequestCode("+989123456780"));
+            new IdentityEndpoints.ChangeStudentPhoneRequestCode("+989123456780", "test-device"));
         context.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim("account_type", "student"),
