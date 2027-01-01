@@ -7,7 +7,7 @@ BEGIN
     (
         [CourseId] uniqueidentifier NOT NULL,
         [CourseVersionId] uniqueidentifier NOT NULL,
-        [CurrencyCode] char(3) NOT NULL CONSTRAINT [DF_CourseOffers_CurrencyCode] DEFAULT ('IRR'),
+        [CurrencyCode] char(3) NOT NULL,
         [ListPriceAmount] bigint NOT NULL,
         [DiscountAmount] bigint NOT NULL,
         [TeacherRevenueShareBasisPoints] int NOT NULL,
