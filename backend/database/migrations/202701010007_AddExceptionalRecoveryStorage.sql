@@ -5,7 +5,7 @@ CREATE TABLE [identity].[ExceptionalRecoveryCases](
  [StudentAccountId] uniqueidentifier NOT NULL,[ProposedPhoneNumberE164] nvarchar(13) NOT NULL,[Status] int NOT NULL,
  [SubmittedAt] datetimeoffset(7) NOT NULL,[ReviewerAdminAccountId] uniqueidentifier NULL,[ReviewedAt] datetimeoffset(7) NULL,
  [ReviewDecisionCode] nvarchar(40) NULL,[ApproverAdminAccountId] uniqueidentifier NULL,[FinalDecisionAt] datetimeoffset(7) NULL,
- [FinalDecisionCode] nvarchar(40) NULL,[RetentionDeadline] datetimeoffset(7) NULL,[IsUnderLegalHold] bit NOT NULL CONSTRAINT [DF_RecoveryCases_Hold] DEFAULT(0),
+ [FinalDecisionCode] nvarchar(40) NULL,[RetentionDeadline] datetimeoffset(7) NULL,[ClosedAt] datetimeoffset(7) NULL,[IsUnderLegalHold] bit NOT NULL CONSTRAINT [DF_RecoveryCases_Hold] DEFAULT(0),
  [LegalHoldReference] nvarchar(160) NULL,[LegalHoldPlacedAt] datetimeoffset(7) NULL,[LegalHoldPlacedByAdminAccountId] uniqueidentifier NULL,
  [LegalHoldReleasedAt] datetimeoffset(7) NULL,[LegalHoldReleasedByAdminAccountId] uniqueidentifier NULL,[RowVersion] rowversion NOT NULL,
  CONSTRAINT [FK_RecoveryCases_Student] FOREIGN KEY([StudentAccountId]) REFERENCES [identity].[StudentAccounts]([Id]),
@@ -13,7 +13,7 @@ CREATE TABLE [identity].[ExceptionalRecoveryCases](
  CONSTRAINT [FK_RecoveryCases_Approver] FOREIGN KEY([ApproverAdminAccountId]) REFERENCES [identity].[AdminAccounts]([Id]),
  CONSTRAINT [CK_RecoveryCases_Status] CHECK([Status] IN(1,2,3,4,5,6)),
  CONSTRAINT [CK_RecoveryCases_ReviewApproval] CHECK([ReviewerAdminAccountId] IS NULL OR [ApproverAdminAccountId] IS NULL OR [ReviewerAdminAccountId]<>[ApproverAdminAccountId]),
- CONSTRAINT [CK_RecoveryCases_Final] CHECK(([FinalDecisionAt] IS NULL AND [RetentionDeadline] IS NULL AND [ApproverAdminAccountId] IS NULL) OR ([FinalDecisionAt] IS NOT NULL AND [RetentionDeadline] IS NOT NULL AND [ApproverAdminAccountId] IS NOT NULL)),
+ CONSTRAINT [CK_RecoveryCases_Final] CHECK(([FinalDecisionAt] IS NULL AND [ApproverAdminAccountId] IS NULL AND [ClosedAt] IS NULL AND [RetentionDeadline] IS NULL) OR ([FinalDecisionAt] IS NOT NULL AND [ApproverAdminAccountId] IS NOT NULL AND (([ClosedAt] IS NULL AND [RetentionDeadline] IS NULL) OR ([ClosedAt] IS NOT NULL AND [RetentionDeadline] IS NOT NULL AND [RetentionDeadline]>[ClosedAt])))),
  CONSTRAINT [CK_RecoveryCases_Hold] CHECK(([IsUnderLegalHold]=1 AND [LegalHoldPlacedAt] IS NOT NULL AND [LegalHoldPlacedByAdminAccountId] IS NOT NULL AND [LegalHoldReference] IS NOT NULL AND [LegalHoldReleasedAt] IS NULL AND [LegalHoldReleasedByAdminAccountId] IS NULL) OR ([IsUnderLegalHold]=0 AND (([LegalHoldPlacedAt] IS NULL AND [LegalHoldPlacedByAdminAccountId] IS NULL AND [LegalHoldReleasedAt] IS NULL AND [LegalHoldReleasedByAdminAccountId] IS NULL) OR ([LegalHoldPlacedAt] IS NOT NULL AND [LegalHoldPlacedByAdminAccountId] IS NOT NULL AND [LegalHoldReleasedAt] IS NOT NULL AND [LegalHoldReleasedByAdminAccountId] IS NOT NULL))))
 );
 CREATE INDEX [IX_RecoveryCases_Account_Submitted] ON [identity].[ExceptionalRecoveryCases]([StudentAccountId],[SubmittedAt]);

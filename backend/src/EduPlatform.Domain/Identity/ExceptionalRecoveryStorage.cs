@@ -20,6 +20,7 @@ public sealed class ExceptionalRecoveryCase
     public DateTimeOffset? FinalDecisionAt { get; private set; }
     public string? FinalDecisionCode { get; private set; }
     public DateTimeOffset? RetentionDeadline { get; private set; }
+    public DateTimeOffset? ClosedAt { get; private set; }
     public bool IsUnderLegalHold { get; private set; }
     public string? LegalHoldReference { get; private set; }
     public DateTimeOffset? LegalHoldPlacedAt { get; private set; }
@@ -48,12 +49,26 @@ public sealed class ExceptionalRecoveryCase
     public void Decide(Guid approver,string code,DateTimeOffset at)
     {
         if(approver==Guid.Empty || approver==ReviewerAdminAccountId || Status!=ExceptionalRecoveryStatus.UnderReview || ReviewDecisionCode is null || at<ReviewedAt) throw new InvalidOperationException("Independent review and approval are required.");
-        FinalDecisionCode=Code(code);ApproverAdminAccountId=approver;FinalDecisionAt=at;RetentionDeadline=at.AddYears(5);
+        FinalDecisionCode=Code(code);ApproverAdminAccountId=approver;FinalDecisionAt=at;
         Status=FinalDecisionCode=="approve"?ExceptionalRecoveryStatus.Approved:ExceptionalRecoveryStatus.Rejected;
+    }
+    public void Complete(DateTimeOffset at)
+    {
+        if(Status!=ExceptionalRecoveryStatus.Approved || at<FinalDecisionAt) throw new InvalidOperationException("Only approved cases can be completed.");
+        Close(at,ExceptionalRecoveryStatus.Completed);
+    }
+    public void CloseRejected(DateTimeOffset at)
+    {
+        if(Status!=ExceptionalRecoveryStatus.Rejected || at<FinalDecisionAt) throw new InvalidOperationException("Only rejected cases can be closed.");
+        Close(at,ExceptionalRecoveryStatus.Closed);
+    }
+    private void Close(DateTimeOffset at,ExceptionalRecoveryStatus finalStatus)
+    {
+        ClosedAt=at;RetentionDeadline=at.AddYears(5);Status=finalStatus;
     }
     public void PlaceLegalHold(Guid admin,string reference,DateTimeOffset at)
     {
-        if(admin==Guid.Empty || FinalDecisionAt is null || at<FinalDecisionAt || IsUnderLegalHold) throw new InvalidOperationException("Legal hold cannot be placed.");
+        if(admin==Guid.Empty || ClosedAt is null || at<ClosedAt || IsUnderLegalHold) throw new InvalidOperationException("Legal hold cannot be placed.");
         ArgumentException.ThrowIfNullOrWhiteSpace(reference);if(reference.Length>160)throw new ArgumentOutOfRangeException(nameof(reference));
         IsUnderLegalHold=true;LegalHoldReference=reference.Trim();LegalHoldPlacedAt=at;LegalHoldPlacedByAdminAccountId=admin;
     }
