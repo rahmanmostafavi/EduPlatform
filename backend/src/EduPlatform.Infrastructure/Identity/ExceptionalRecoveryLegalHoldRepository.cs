@@ -26,6 +26,12 @@ public sealed class ExceptionalRecoveryLegalHoldRepository(
                 occurredAt < recoveryCase.ClosedAt)
                 return false;
 
+            // Cryptographic erasure is irreversible; do not accept a hold after any
+            // evidence for this case has already been erased.
+            var hasErasedEvidence = await db.ExceptionalRecoveryEvidence
+                .AnyAsync(x => x.CaseId == caseId && x.DeletedAt != null, ct);
+            if (hasErasedEvidence) return false;
+
             var latest = await db.ExceptionalRecoveryLegalHoldEvents
                 .Where(x => x.CaseId == caseId)
                 .OrderByDescending(x => x.OccurredAt)
