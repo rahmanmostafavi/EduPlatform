@@ -108,6 +108,35 @@ public sealed class StudentPhoneChangeRequestRepository(EduPlatformDbContext dbC
         return request;
     }
 
+    public async Task<StudentPhoneChangeRequest?> GetLatestPendingAsync(
+        Guid accountId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        var request = await dbContext.StudentPhoneChangeRequests
+            .Where(x => x.StudentAccountId == accountId &&
+                x.Status == StudentPhoneChangeRequestStatus.Pending)
+            .OrderByDescending(x => x.RequestedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (request is null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+
+        if (request.ExpiresAt <= now)
+        {
+            request.Expire(now);
+            await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return request;
+    }
+
     public async Task<bool> CancelPendingAsync(
         Guid accountId, Guid requestId, DateTimeOffset now, CancellationToken cancellationToken)
     {
