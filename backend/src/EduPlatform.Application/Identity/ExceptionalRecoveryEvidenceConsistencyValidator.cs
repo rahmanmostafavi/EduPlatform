@@ -15,25 +15,40 @@ public static class ExceptionalRecoveryEvidenceConsistencyValidator
 
         foreach (var purchase in snapshot.Purchases)
         {
+            var prefix = $"purchase:{purchase.PurchaseId:N}:";
             var attempts = snapshot.PaymentAttempts
                 .Where(item => item.PurchaseId == purchase.PurchaseId).ToArray();
             var ledgerEntries = snapshot.RevenueLedger
                 .Where(item => item.PurchaseId == purchase.PurchaseId).ToArray();
 
+            if (purchase.ListPriceToman <= 0 ||
+                purchase.DiscountToman < 0 ||
+                purchase.DiscountToman > purchase.ListPriceToman ||
+                purchase.AmountDueToman != purchase.ListPriceToman - purchase.DiscountToman)
+                issues.Add(prefix + "purchase-price-snapshot-mismatch");
+
+            if (purchase.CompletedAt is DateTimeOffset completedAt && completedAt < purchase.CreatedAt)
+                issues.Add(prefix + "completion-before-purchase");
+
             if (purchase.Status == CoursePurchaseStatus.CompletedWithoutPayment)
             {
+                if (purchase.AmountDueToman != 0 || purchase.CompletedAt is null)
+                    issues.Add(prefix + "free-completion-state-mismatch");
                 if (attempts.Any(item => item.Status == PaymentAttemptStatus.Succeeded) || ledgerEntries.Length != 0)
-                    issues.Add($"purchase:{purchase.PurchaseId:N}:free-completion-has-payment-evidence");
+                    issues.Add(prefix + "free-completion-has-payment-evidence");
                 continue;
             }
 
             if (purchase.Status != CoursePurchaseStatus.Paid)
                 continue;
 
+            if (purchase.AmountDueToman <= 0 || purchase.CompletedAt is null)
+                issues.Add(prefix + "paid-purchase-state-mismatch");
+
             var successful = attempts.Where(item => item.Status == PaymentAttemptStatus.Succeeded).ToArray();
             if (successful.Length != 1)
             {
-                issues.Add($"purchase:{purchase.PurchaseId:N}:expected-exactly-one-successful-attempt");
+                issues.Add(prefix + "expected-exactly-one-successful-attempt");
             }
             else
             {
@@ -42,13 +57,15 @@ public static class ExceptionalRecoveryEvidenceConsistencyValidator
                     !string.Equals(attempt.ProviderCode, purchase.PaymentProviderCode, StringComparison.Ordinal) ||
                     string.IsNullOrWhiteSpace(purchase.ProviderTransactionReference) ||
                     !string.Equals(attempt.ProviderPaymentReference, purchase.ProviderTransactionReference, StringComparison.Ordinal) ||
-                    attempt.SucceededAt is null)
-                    issues.Add($"purchase:{purchase.PurchaseId:N}:payment-attempt-mismatch");
+                    attempt.SucceededAt is not DateTimeOffset succeededAt ||
+                    attempt.CreatedAt < purchase.CreatedAt ||
+                    succeededAt < attempt.CreatedAt)
+                    issues.Add(prefix + "payment-attempt-mismatch");
             }
 
             if (ledgerEntries.Length != 1)
             {
-                issues.Add($"purchase:{purchase.PurchaseId:N}:expected-exactly-one-ledger-entry");
+                issues.Add(prefix + "expected-exactly-one-ledger-entry");
                 continue;
             }
 
@@ -59,20 +76,45 @@ public static class ExceptionalRecoveryEvidenceConsistencyValidator
                 ledger.GatewayFeeToman != fee ||
                 fee < 0 || fee > purchase.AmountDueToman ||
                 ledger.NetToman != purchase.AmountDueToman - fee ||
-                ledger.SourceReference != $"course-payment:{purchase.PurchaseId:N}")
+                ledger.SourceReference != $"course-payment:{purchase.PurchaseId:N}" ||
+                ledger.PostedAt < purchase.CreatedAt)
+                issues.Add(prefix + "ledger-header-mismatch");
+
+            if (ledger.Lines.Count < 2 || ledger.Lines.Any(line => line.AmountToman < 0))
             {
-                issues.Add($"purchase:{purchase.PurchaseId:N}:ledger-header-mismatch");
+                issues.Add(prefix + "ledger-lines-unbalanced");
+                continue;
             }
 
-            var debit = ledger.Lines.Where(line => line.Direction == LedgerEntryDirection.Debit)
-                .Aggregate(0L, (total, line) => checked(total + line.AmountToman));
-            var credit = ledger.Lines.Where(line => line.Direction == LedgerEntryDirection.Credit)
-                .Aggregate(0L, (total, line) => checked(total + line.AmountToman));
-            if (ledger.Lines.Count < 2 || ledger.Lines.Any(line => line.AmountToman < 0) || debit != credit ||
-                debit != ledger.NetToman)
-                issues.Add($"purchase:{purchase.PurchaseId:N}:ledger-lines-unbalanced");
+            if (!TrySum(ledger.Lines.Where(line => line.Direction == LedgerEntryDirection.Debit)
+                    .Select(line => line.AmountToman), out var debit) ||
+                !TrySum(ledger.Lines.Where(line => line.Direction == LedgerEntryDirection.Credit)
+                    .Select(line => line.AmountToman), out var credit))
+            {
+                issues.Add(prefix + "ledger-lines-overflow");
+                continue;
+            }
+
+            if (debit != credit || debit != ledger.NetToman)
+                issues.Add(prefix + "ledger-lines-unbalanced");
         }
 
         return issues;
+    }
+
+    private static bool TrySum(IEnumerable<long> values, out long total)
+    {
+        total = 0;
+        try
+        {
+            foreach (var value in values)
+                total = checked(total + value);
+            return true;
+        }
+        catch (OverflowException)
+        {
+            total = 0;
+            return false;
+        }
     }
 }
