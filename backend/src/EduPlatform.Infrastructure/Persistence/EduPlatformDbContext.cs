@@ -8,6 +8,7 @@ namespace EduPlatform.Infrastructure.Persistence;
 public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> options) : DbContext(options)
 {
     public DbSet<CoursePurchase> CoursePurchases => Set<CoursePurchase>();
+    public DbSet<CheckoutIdempotencyRecord> CheckoutIdempotencyRecords => Set<CheckoutIdempotencyRecord>();
     public DbSet<CourseOffer> CourseOffers => Set<CourseOffer>();
     public DbSet<CourseEntitlement> CourseEntitlements => Set<CourseEntitlement>();
     public DbSet<OfflineMediaLicense> OfflineMediaLicenses => Set<OfflineMediaLicense>();
@@ -58,6 +59,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         modelBuilder.ApplyConfiguration(new TeacherSessionConfiguration());
         modelBuilder.ApplyConfiguration(new ConsumedTeacherRefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new CoursePurchaseConfiguration());
+        modelBuilder.ApplyConfiguration(new CheckoutIdempotencyRecordConfiguration());
         modelBuilder.ApplyConfiguration(new CourseOfferConfiguration());
         modelBuilder.ApplyConfiguration(new CourseEntitlementConfiguration());
         modelBuilder.ApplyConfiguration(new OfflineMediaLicenseConfiguration());

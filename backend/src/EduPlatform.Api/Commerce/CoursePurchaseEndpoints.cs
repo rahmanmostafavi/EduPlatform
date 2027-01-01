@@ -25,8 +25,7 @@ public static class CoursePurchaseEndpoints
             if (!TryGetStudentIdentity(httpContext.User, out var studentId))
                 return Results.Unauthorized();
 
-            // The JWT validation pipeline checks this server-side session and account
-            // before this handler is reached. Never accept an account ID or price from the body.
+            var idempotencyKey = httpContext.Request.Headers["Idempotency-Key"].FirstOrDefault();
             var service = httpContext.RequestServices.GetService<CreateCoursePurchaseService>();
             if (service is null)
                 return Results.Problem(
@@ -35,7 +34,8 @@ public static class CoursePurchaseEndpoints
 
             try
             {
-                var purchase = await service.CreateAsync(studentId, request.CourseId, cancellationToken);
+                var purchase = await service.CreateAsync(
+                    studentId, request.CourseId, idempotencyKey, cancellationToken);
                 return Results.Created($"/api/v1/purchases/{purchase.Id}", new
                 {
                     purchaseId = purchase.Id,
@@ -57,13 +57,20 @@ public static class CoursePurchaseEndpoints
             {
                 return Results.NotFound(new { error = "The course is not published or has no current offer." });
             }
-            catch (InvalidOperationException exception)
+            catch (ArgumentException)
             {
-                return Results.Conflict(new { error = exception.Message });
+                return Results.BadRequest(new { code = "invalid_idempotency_key", error = "A valid Idempotency-Key header is required." });
+            }
+            catch (InvalidOperationException exception) when (
+                exception.Message is "checkout_idempotency_key_expired" or
+                "checkout_idempotency_key_conflict" or
+                "A purchase or entitlement for this course version already exists.")
+            {
+                return Results.Conflict(new { code = exception.Message, error = "The checkout request conflicts with an existing or expired request." });
             }
             catch (DbUpdateException exception) when (exception.GetBaseException() is SqlException { Number: 2601 or 2627 })
             {
-                return Results.Conflict(new { error = "A purchase or entitlement for this course version already exists." });
+                return Results.Conflict(new { code = "purchase_conflict", error = "A purchase or entitlement for this course version already exists." });
             }
         })
         .WithTags("Course Purchases")
@@ -121,13 +128,7 @@ public static class CoursePurchaseEndpoints
                 })
                 .ToListAsync(cancellationToken);
 
-            return Results.Ok(new
-            {
-                page = pageNumber,
-                pageSize = size,
-                totalCount,
-                items
-            });
+            return Results.Ok(new { page = pageNumber, pageSize = size, totalCount, items });
         })
         .WithTags("Course Purchases")
         .RequireAuthorization(policy => policy
@@ -176,7 +177,6 @@ public static class CoursePurchaseEndpoints
                 })
                 .SingleOrDefaultAsync(cancellationToken);
 
-            // Return the same response for an unknown purchase and another student's purchase.
             return purchase is null ? Results.NotFound() : Results.Ok(purchase);
         })
         .WithTags("Course Purchases")
