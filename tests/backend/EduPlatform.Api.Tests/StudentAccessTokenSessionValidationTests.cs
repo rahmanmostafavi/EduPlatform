@@ -97,7 +97,6 @@ public sealed class StudentAccessTokenSessionValidationTests
         client.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
-        client.DefaultRequestHeaders.Add("Idempotency-Key", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN0123456789_-abc");
         var response = await client.PostAsJsonAsync(
             "/api/v1/purchases",
             new { courseId = Guid.NewGuid(), studentAccountId = account.Id, amountDue = 1 });
@@ -132,6 +131,7 @@ public sealed class StudentAccessTokenSessionValidationTests
             new System.Net.Http.Headers.AuthenticationHeaderValue(
                 "Bearer", issuer.Issue(account.Id, Guid.NewGuid()).Token);
 
+        client.DefaultRequestHeaders.Add("Idempotency-Key", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN0123456789_-abc");
         var response = await client.PostAsJsonAsync(
             "/api/v1/purchases",
             new

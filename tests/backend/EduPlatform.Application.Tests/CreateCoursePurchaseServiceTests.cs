@@ -123,6 +123,8 @@ public sealed class CreateCoursePurchaseServiceTests
             CoursePurchase purchase, byte[] keyHash, byte[] requestFingerprint,
             DateTimeOffset now, CancellationToken cancellationToken)
         {
+            if (HasExisting)
+                throw new InvalidOperationException("A purchase or entitlement for this course version already exists.");
             Items.Add(purchase);
             return Task.FromResult(purchase);
         }
