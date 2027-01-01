@@ -113,6 +113,22 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
+    public async Task AdminCourseOfferUpdateRequiresAdministratorAuthentication()
+    {
+        var response = await _client.PutAsJsonAsync(
+            $"/api/v1/admin/courses/{Guid.NewGuid()}/offer",
+            new
+            {
+                listPriceToman = 100_000,
+                discountToman = 10_000,
+                teacherRevenueShareBasisPoints = 8_000,
+                isAvailable = true
+            });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task CoursePurchaseRequiresStudentAuthentication()
     {
         var response = await _client.PostAsJsonAsync(
