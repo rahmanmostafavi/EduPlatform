@@ -140,6 +140,7 @@ app.MapTeacherIdentityEndpoints();
 app.MapAdminIdentityEndpoints();
 app.MapCatalogEndpoints();
 app.MapAdminCourseOfferEndpoints();
+app.MapCoursePurchaseEndpoints();
 app.MapPaymentEndpoints();
 app.MapOfflineMediaLicenseEndpoints();
 
