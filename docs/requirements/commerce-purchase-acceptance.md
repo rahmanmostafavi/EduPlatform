@@ -10,7 +10,7 @@ Scope: student-owned course purchases, server-verified payment, and entitlement 
 - **COM-AC-003**: The purchase stores immutable snapshots of course, version, teacher, list price, discount, currency, and payable amount. Later course edits or price changes do not rewrite historical purchases.
 - **COM-AC-004**: The purchase amount is calculated server-side from the published offer and an eligible discount; client-submitted totals are ignored.
 - **COM-AC-005**: A course version must be published and purchasable when the purchase is created. An archived or unpublished course cannot be newly purchased.
-- **COM-AC-006**: Duplicate purchase requests are handled idempotently according to a documented checkout idempotency key; repeated requests must not create duplicate charges or entitlements.
+- **COM-AC-006**: Duplicate purchase requests are handled idempotently using a client-generated, cryptographically random checkout idempotency key with a 24-hour validity window. The key is scoped to the authenticated student account and course, and the server stores a fingerprint of the canonical request. Replaying the same key with the same request returns the original purchase result without creating another purchase, charge attempt, or entitlement. Reusing the key with a different account, course, or request payload is rejected as a conflict. A new purchase attempt requires a new key. Expired keys cannot be used to create or replay a purchase.
 
 ## Payment verification
 
@@ -49,4 +49,4 @@ Scope: student-owned course purchases, server-verified payment, and entitlement 
 - The canonical stored/display unit for Iranian prices (Rial versus Toman); amounts must not be converted implicitly.
 - The teacher revenue-share percentage and settlement schedule.
 - Refund and chargeback policy details.
-- Checkout idempotency-key lifetime and retention policy.
+- Retention and cleanup policy for expired checkout idempotency-key records (the 24-hour validity window is approved; post-expiry record retention remains open).
