@@ -15,6 +15,8 @@ public sealed class StudentPhoneChangeRequestConfiguration
                 "[Status] IN (1, 2, 3, 4, 5)");
             table.HasCheckConstraint("CK_StudentPhoneChangeRequests_Expiry",
                 "[ExpiresAt] > [RequestedAt]");
+            table.HasCheckConstraint("CK_StudentPhoneChangeRequests_PhoneNumbers",
+                "[CurrentPhoneNumberE164] <> [NewPhoneNumberE164]");
         });
 
         request.HasKey(x => x.Id);
