@@ -3,101 +3,124 @@ using EduPlatform.Domain.Identity;
 
 namespace EduPlatform.Application.Identity;
 
-/// <summary>Two-number OTP challenge for changing an active student's sign-in phone number.</summary>
+/// <summary>Persisted, request-scoped two-number OTP flow for changing a student's sign-in phone.</summary>
 public sealed class ChangeStudentPhoneNumberService(
     IStudentAccountRepository accountRepository,
+    IStudentPhoneChangeRequestRepository requestRepository,
     IOneTimePasswordService oneTimePasswordService,
     TimeProvider timeProvider)
 {
-    public const string OtpPurpose = "student-phone-change";
+    private static readonly TimeSpan RequestLifetime = TimeSpan.FromMinutes(10);
     private static readonly Regex IranianMobilePattern = new("^\\+989\\d{9}$", RegexOptions.CultureInvariant);
     private static readonly Regex OtpPattern = new("^\\d{6}$", RegexOptions.CultureInvariant);
 
-    public async Task<bool> RequestAsync(
+    public static string GetOtpPurpose(Guid requestId)
+    {
+        if (requestId == Guid.Empty)
+            throw new ArgumentException("A phone-change request ID is required.", nameof(requestId));
+        return $"student-phone-change-{requestId:N}";
+    }
+
+    public async Task<Guid?> RequestAsync(
         Guid accountId,
+        Guid initiatingSessionId,
+        string? deviceLabel,
         string newPhoneNumberE164,
         CancellationToken cancellationToken)
     {
         ValidateNewPhone(newPhoneNumberE164);
         var account = await accountRepository.GetByIdAsync(accountId, cancellationToken);
         if (account is null || account.Status != StudentAccountStatus.Active ||
-            string.Equals(account.PhoneNumberE164, newPhoneNumberE164, StringComparison.Ordinal))
-            return false;
+            string.Equals(account.PhoneNumberE164, newPhoneNumberE164, StringComparison.Ordinal) ||
+            await accountRepository.ExistsByPhoneNumberAsync(newPhoneNumberE164, cancellationToken))
+            return null;
 
-        if (await accountRepository.ExistsByPhoneNumberAsync(newPhoneNumberE164, cancellationToken))
-            return false;
+        var now = timeProvider.GetUtcNow();
+        var request = StudentPhoneChangeRequest.Create(
+            accountId, account.PhoneNumberE164, newPhoneNumberE164, initiatingSessionId,
+            deviceLabel, now, now.Add(RequestLifetime));
+        if (!await requestRepository.CreatePendingAsync(request, now, cancellationToken))
+            return null;
 
-        // Separate OTP purposes prevent login/registration codes from authorizing a phone change.
-        // Only compensate after the current-phone challenge was successfully issued by
-        // this request. A throttle on the first call may refer to another in-flight request.
-        var currentPhoneCodeIssued = false;
+        var purpose = GetOtpPurpose(request.Id);
         try
         {
-            await oneTimePasswordService.RequestCodeAsync(account.PhoneNumberE164, OtpPurpose, cancellationToken);
-            currentPhoneCodeIssued = true;
-            await oneTimePasswordService.RequestCodeAsync(newPhoneNumberE164, OtpPurpose, cancellationToken);
-            return true;
+            await oneTimePasswordService.RequestCodeAsync(request.CurrentPhoneNumberE164, purpose, cancellationToken);
+            await oneTimePasswordService.RequestCodeAsync(request.NewPhoneNumberE164, purpose, cancellationToken);
+            return request.Id;
         }
         catch
         {
-            // The failed second issuance either self-invalidates on delivery failure
-            // or was throttled before creating a challenge. Do not invalidate the
-            // proposed phone's latest challenge: it may belong to another request.
-            if (currentPhoneCodeIssued)
-                await TryInvalidateChallengeAsync(account.PhoneNumberE164);
+            await TryInvalidatePairAsync(request, purpose);
+            try
+            {
+                await requestRepository.CancelPendingAsync(
+                    accountId, request.Id, timeProvider.GetUtcNow(), CancellationToken.None);
+            }
+            catch
+            {
+                // Preserve the delivery failure. The short-lived request also expires server-side.
+            }
             throw;
         }
     }
 
-    private async Task TryInvalidateChallengeAsync(string phoneNumberE164)
+    public Task<StudentPhoneChangeRequest?> GetPendingAsync(
+        Guid accountId, Guid requestId, CancellationToken cancellationToken) =>
+        requestRepository.GetPendingAsync(accountId, requestId, timeProvider.GetUtcNow(), cancellationToken);
+
+    public async Task<bool> CancelAsync(
+        Guid accountId, Guid requestId, CancellationToken cancellationToken)
     {
-        try
-        {
-            await oneTimePasswordService.InvalidateCodeAsync(
-                phoneNumberE164, OtpPurpose, CancellationToken.None);
-        }
-        catch
-        {
-            // Preserve the original delivery/throttling exception. The pair
-            // verification requirement remains fail-closed if cleanup is unavailable.
-        }
+        var pending = await requestRepository.GetPendingAsync(
+            accountId, requestId, timeProvider.GetUtcNow(), cancellationToken);
+        if (pending is null)
+            return false;
+
+        var cancelled = await requestRepository.CancelPendingAsync(
+            accountId, requestId, timeProvider.GetUtcNow(), cancellationToken);
+        if (cancelled)
+            await TryInvalidatePairAsync(pending, GetOtpPurpose(pending.Id));
+        return cancelled;
     }
 
-    public async Task<bool> ConfirmAsync(
+    public Task<bool> ConfirmAsync(
         Guid accountId,
-        string newPhoneNumberE164,
+        Guid requestId,
         string currentPhoneCode,
         string newPhoneCode,
         CancellationToken cancellationToken)
     {
-        if (!IsValidPhone(newPhoneNumberE164) ||
-            !IsValidCode(currentPhoneCode) ||
-            !IsValidCode(newPhoneCode))
-            return false;
+        if (requestId == Guid.Empty || !IsValidCode(currentPhoneCode) || !IsValidCode(newPhoneCode))
+            return Task.FromResult(false);
 
-        var account = await accountRepository.GetByIdAsync(accountId, cancellationToken);
-        if (account is null || account.Status != StudentAccountStatus.Active ||
-            string.Equals(account.PhoneNumberE164, newPhoneNumberE164, StringComparison.Ordinal))
-            return false;
-
-        if (await accountRepository.ExistsByPhoneNumberAsync(newPhoneNumberE164, cancellationToken))
-            return false;
-
-        // The repository opens one SQL transaction for OTP consumption, phone update,
-        // session revocation, and audit persistence. A failure rolls back all four.
-        return await accountRepository.ChangePhoneNumberAndRevokeSessionsAsync(
+        return requestRepository.CompleteAsync(
             accountId,
-            account.PhoneNumberE164,
-            newPhoneNumberE164,
+            requestId,
             timeProvider.GetUtcNow(),
-            token => oneTimePasswordService.VerifyCodesAsync(
-                account.PhoneNumberE164,
+            (request, token) => oneTimePasswordService.VerifyCodesAsync(
+                request.CurrentPhoneNumberE164,
                 currentPhoneCode,
-                newPhoneNumberE164,
+                request.NewPhoneNumberE164,
                 newPhoneCode,
-                OtpPurpose,
+                GetOtpPurpose(request.Id),
                 token),
             cancellationToken);
+    }
+
+    private async Task TryInvalidatePairAsync(StudentPhoneChangeRequest request, string purpose)
+    {
+        foreach (var phone in new[] { request.CurrentPhoneNumberE164, request.NewPhoneNumberE164 })
+        {
+            try
+            {
+                await oneTimePasswordService.InvalidateCodeAsync(phone, purpose, CancellationToken.None);
+            }
+            catch
+            {
+                // Both codes are still request-scoped and cannot authorize another request.
+            }
+        }
     }
 
     private static void ValidateNewPhone(string phoneNumberE164)
