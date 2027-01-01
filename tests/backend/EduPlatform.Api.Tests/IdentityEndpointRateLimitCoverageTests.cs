@@ -167,6 +167,42 @@ public sealed class IdentityEndpointRateLimitCoverageTests
         Assert.Equal("identity.global.v1", buckets[3].PolicyId);
     }
 
+    [Fact]
+    public async Task AuthenticatedPaymentInitiationUsesTheDistributedRateLimitStore()
+    {
+        var store = new RecordingRateLimitStore();
+        using var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IIdentityRateLimitStore>(store);
+                services.AddSingleton<IStartupFilter, LoopbackAddressStartupFilter>();
+                services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = StudentTestAuthenticationHandler.SchemeName;
+                    options.DefaultChallengeScheme = StudentTestAuthenticationHandler.SchemeName;
+                }).AddScheme<AuthenticationSchemeOptions, StudentTestAuthenticationHandler>(
+                    StudentTestAuthenticationHandler.SchemeName, _ => { });
+            }));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(StudentTestAuthenticationHandler.SchemeName, "test");
+
+        using var response = await client.PostAsJsonAsync("/api/v1/payments/attempts",
+            new { purchaseId = Guid.NewGuid(), providerCode = "gateway-x", idempotencyKey = "test-key" });
+
+        // Payment dependencies are intentionally absent in this test host. The request
+        // reaches the configured rate limiter before the endpoint returns fail-closed 503.
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(1, store.CallCount);
+        var buckets = Assert.Single(store.Batches);
+        Assert.Equal(4, buckets.Length);
+        Assert.Equal("identity.network.v1", buckets[0].PolicyId);
+        Assert.Equal("identity.identifier.v1", buckets[1].PolicyId);
+        Assert.Equal(StudentTestAuthenticationHandler.StudentId.ToString("N"), buckets[1].PartitionKey);
+        Assert.Equal("identity.action.payment.start", buckets[2].PolicyId);
+        Assert.Equal("identity.global.v1", buckets[3].PolicyId);
+    }
+
     private sealed class TestAuthorizationPolicyProvider(IOptions<AuthorizationOptions> options)
         : DefaultAuthorizationPolicyProvider(options)
     {
@@ -194,6 +230,31 @@ public sealed class IdentityEndpointRateLimitCoverageTests
                 new Claim(ClaimTypes.NameIdentifier, AdminId.ToString()),
                 new Claim("sid", SessionId.ToString()),
                 new Claim(ClaimTypes.Role, "Admin")
+            };
+            var identity = new ClaimsIdentity(claims, Scheme.Name);
+            var principal = new ClaimsPrincipal(identity);
+            return Task.FromResult(AuthenticateResult.Success(
+                new AuthenticationTicket(principal, Scheme.Name)));
+        }
+    }
+
+    private sealed class StudentTestAuthenticationHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        public const string SchemeName = "PaymentRateLimitStudentTest";
+        public static readonly Guid StudentId = Guid.Parse("8c36f40a-3e1b-4a7b-9f10-2a9f70f9c641");
+        private static readonly Guid SessionId = Guid.Parse("c18c2d4a-3c6a-4db5-9e17-7f1d4e8a2b63");
+
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            var claims = new[]
+            {
+                new Claim("account_type", "student"),
+                new Claim(ClaimTypes.NameIdentifier, StudentId.ToString()),
+                new Claim("sid", SessionId.ToString())
             };
             var identity = new ClaimsIdentity(claims, Scheme.Name);
             var principal = new ClaimsPrincipal(identity);
