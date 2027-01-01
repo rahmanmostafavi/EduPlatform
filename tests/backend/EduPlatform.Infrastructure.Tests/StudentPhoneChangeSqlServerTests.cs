@@ -765,6 +765,42 @@ public sealed class StudentPhoneChangeSqlServerTests
                     .CountAsync(x => x.StudentAccountId == racingAccount.Id &&
                         x.Status == StudentPhoneChangeRequestStatus.Pending));
             }
+
+            var expiringAccount = StudentAccount.Create("+989123456785", now.AddDays(-1));
+            expiringAccount.VerifyPhone();
+            var expiringSession = StudentSession.Create(
+                expiringAccount.Id, new string('e', 64), now.AddMinutes(-1), now.AddDays(30), "Android");
+            await using (var setup = new EduPlatformDbContext(options))
+            {
+                setup.StudentAccounts.Add(expiringAccount);
+                setup.StudentSessions.Add(expiringSession);
+                await setup.SaveChangesAsync();
+            }
+
+            var expiringRequest = StudentPhoneChangeRequest.Create(
+                expiringAccount.Id, expiringAccount.PhoneNumberE164, "+989123456786",
+                expiringSession.Id, "Android", now.AddMinutes(5), now.AddMinutes(6));
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                Assert.True(await repository.CreatePendingAsync(
+                    expiringRequest, now.AddMinutes(5), CancellationToken.None));
+            }
+
+            await using (var context = new EduPlatformDbContext(options))
+            {
+                var repository = new StudentPhoneChangeRequestRepository(context);
+                Assert.Null(await repository.GetPendingAsync(
+                    expiringAccount.Id, expiringRequest.Id, now.AddMinutes(7), CancellationToken.None));
+            }
+
+            await using (var verification = new EduPlatformDbContext(options))
+            {
+                var expired = await verification.StudentPhoneChangeRequests.AsNoTracking()
+                    .SingleAsync(x => x.Id == expiringRequest.Id);
+                Assert.Equal(StudentPhoneChangeRequestStatus.Expired, expired.Status);
+                Assert.Equal(now.AddMinutes(7), expired.ResolvedAt);
+            }
         }
         finally
         {
