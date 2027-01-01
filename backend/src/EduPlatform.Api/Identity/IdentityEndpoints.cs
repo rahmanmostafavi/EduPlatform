@@ -207,7 +207,9 @@ public static class IdentityEndpoints
             IServiceProvider services,
             CancellationToken cancellationToken) =>
         {
-            if (!TryGetStudentAccountId(httpContext.User, out var accountId))
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId) ||
+                !Guid.TryParse(httpContext.User.FindFirstValue("sid"), out var sessionId) ||
+                sessionId == Guid.Empty)
                 return Results.Unauthorized();
 
             var service = services.GetService<ChangeStudentPhoneNumberService>();
@@ -216,10 +218,11 @@ public static class IdentityEndpoints
 
             try
             {
-                var requested = await service.RequestAsync(accountId, request.NewPhoneNumberE164, cancellationToken);
-                return requested
-                    ? Results.Accepted(value: new { message = "Verification codes have been sent to both phone numbers." })
-                    : Results.Conflict(new { message = "The account is inactive or the new phone number is unavailable." });
+                var requestId = await service.RequestAsync(
+                    accountId, sessionId, request.DeviceLabel, request.NewPhoneNumberE164, cancellationToken);
+                return requestId is { } id
+                    ? Results.Accepted(value: new { requestId = id, expiresInSeconds = 600 })
+                    : Results.Conflict(new { message = "The account, active session, or requested phone number is unavailable, or another request is pending." });
             }
             catch (ArgumentException)
             {
@@ -232,6 +235,46 @@ public static class IdentityEndpoints
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
             IdentityRateLimitDescriptors.StudentPhoneChangeOtp("student.phone-change.request-code")));
 
+        phoneChange.MapGet("/pending/{requestId:guid}", async Task<IResult> (
+            Guid requestId,
+            HttpContext httpContext,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId))
+                return Results.Unauthorized();
+
+            var service = services.GetRequiredService<ChangeStudentPhoneNumberService>();
+            var pending = await service.GetPendingAsync(accountId, requestId, cancellationToken);
+            return pending is null
+                ? Results.NotFound()
+                : Results.Ok(new
+                {
+                    pending.Id,
+                    pending.NewPhoneNumberE164,
+                    pending.RequestedAt,
+                    pending.ExpiresAt,
+                    status = pending.Status.ToString()
+                });
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("student.phone-change.pending")));
+
+        phoneChange.MapPost("/cancel", async Task<IResult> (
+            CancelStudentPhoneChangeRequest request,
+            HttpContext httpContext,
+            IServiceProvider services,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentAccountId(httpContext.User, out var accountId))
+                return Results.Unauthorized();
+
+            var cancelled = await services.GetRequiredService<ChangeStudentPhoneNumberService>()
+                .CancelAsync(accountId, request.RequestId, cancellationToken);
+            return cancelled ? Results.NoContent() : Results.Conflict(
+                new { message = "The phone-change request is unavailable or has expired." });
+        }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("student.phone-change.cancel")));
+
         phoneChange.MapPost("/confirm", async Task<IResult> (
             ConfirmStudentPhoneChangeRequest request,
             HttpContext httpContext,
@@ -241,20 +284,13 @@ public static class IdentityEndpoints
             if (!TryGetStudentAccountId(httpContext.User, out var accountId))
                 return Results.Unauthorized();
 
-            var service = services.GetService<ChangeStudentPhoneNumberService>();
-            if (service is null)
-                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
-
-            var changed = await service.ConfirmAsync(
-                accountId,
-                request.NewPhoneNumberE164,
-                request.CurrentPhoneCode,
-                request.NewPhoneCode,
-                cancellationToken);
+            var changed = await services.GetRequiredService<ChangeStudentPhoneNumberService>()
+                .ConfirmAsync(accountId, request.RequestId, request.CurrentPhoneCode,
+                    request.NewPhoneCode, cancellationToken);
 
             return changed
                 ? Results.Ok(new { changed = true, message = "Phone number changed. Sign in again with the new number." })
-                : Results.BadRequest(new { changed = false, message = "The verification codes, account, or new phone number are invalid." });
+                : Results.BadRequest(new { changed = false, message = "The verification codes or phone-change request are invalid or expired." });
         }).AddEndpointFilter(new DistributedIdentityRateLimitFilter(
             IdentityRateLimitDescriptors.StudentSubject("student.phone-change.confirm")));
 
@@ -277,7 +313,7 @@ public static class IdentityEndpoints
     public sealed record SignInVerifyCode(string PhoneNumberE164, string Code, string? DeviceLabel);
     public sealed record RefreshSessionRequest(string RefreshToken, Guid RefreshRequestId);
     public sealed record LogoutSessionRequest(string RefreshToken);
-    public sealed record ChangeStudentPhoneRequestCode(string NewPhoneNumberE164);
+    public sealed record ChangeStudentPhoneRequestCode(string NewPhoneNumberE164, string? DeviceLabel);
     public sealed record ConfirmStudentPhoneChangeRequest(
         string NewPhoneNumberE164,
         string CurrentPhoneCode,
