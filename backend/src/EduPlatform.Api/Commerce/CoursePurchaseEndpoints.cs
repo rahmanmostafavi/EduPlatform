@@ -2,13 +2,14 @@ using System.Security.Claims;
 using EduPlatform.Application.Commerce;
 using EduPlatform.Api.Identity;
 using EduPlatform.Domain.Commerce;
+using EduPlatform.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduPlatform.Api.Commerce;
 
-/// <summary>Creates a student purchase using only the server-owned current course offer.</summary>
+/// <summary>Student purchase creation and private purchase history.</summary>
 public static class CoursePurchaseEndpoints
 {
     public static IEndpointRouteBuilder MapCoursePurchaseEndpoints(this IEndpointRouteBuilder endpoints)
@@ -21,17 +22,11 @@ public static class CoursePurchaseEndpoints
             if (request is null || request.CourseId == Guid.Empty)
                 return Results.BadRequest(new { error = "A valid course identifier is required." });
 
-            var principal = httpContext.User;
-            if (principal.Identity?.IsAuthenticated != true ||
-                !string.Equals(principal.FindFirstValue("account_type"), "student", StringComparison.Ordinal) ||
-                !Guid.TryParse(principal.FindFirstValue("sub") ?? principal.FindFirstValue(ClaimTypes.NameIdentifier), out var studentId) ||
-                studentId == Guid.Empty ||
-                !Guid.TryParse(principal.FindFirstValue("sid"), out var sessionId) ||
-                sessionId == Guid.Empty)
+            if (!TryGetStudentIdentity(httpContext.User, out var studentId))
                 return Results.Unauthorized();
 
             // The JWT validation pipeline checks this server-side session and account
-            // before this handler is reached. Never accept an account ID from the body.
+            // before this handler is reached. Never accept an account ID or price from the body.
             var service = httpContext.RequestServices.GetService<CreateCoursePurchaseService>();
             if (service is null)
                 return Results.Problem(
@@ -68,8 +63,6 @@ public static class CoursePurchaseEndpoints
             }
             catch (DbUpdateException exception) when (exception.GetBaseException() is SqlException { Number: 2601 or 2627 })
             {
-                // The filtered unique purchase/entitlement indexes arbitrate concurrent
-                // requests. A duplicate race is a conflict, not a second entitlement.
                 return Results.Conflict(new { error = "A purchase or entitlement for this course version already exists." });
             }
         })
@@ -80,7 +73,127 @@ public static class CoursePurchaseEndpoints
         .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
             IdentityRateLimitDescriptors.StudentSubject("commerce.purchase.create")));
 
+        endpoints.MapGet("/api/v1/purchases", async Task<IResult> (
+            int? page,
+            int? pageSize,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentIdentity(httpContext.User, out var studentId))
+                return Results.Unauthorized();
+
+            var pageNumber = page ?? 1;
+            var size = pageSize ?? 20;
+            if (pageNumber < 1 || size is < 1 or > 50)
+                return Results.BadRequest(new { error = "Page must be positive and pageSize must be between 1 and 50." });
+
+            var db = httpContext.RequestServices.GetService<EduPlatformDbContext>();
+            if (db is null)
+                return Results.Problem(
+                    title: "Purchase history is not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            var purchases = db.CoursePurchases.AsNoTracking()
+                .Where(item => item.StudentAccountId == studentId);
+            var totalCount = await purchases.CountAsync(cancellationToken);
+            var items = await purchases
+                .OrderByDescending(item => item.CreatedAt)
+                .ThenByDescending(item => item.Id)
+                .Skip((pageNumber - 1) * size)
+                .Take(size)
+                .Select(item => new
+                {
+                    purchaseId = item.Id,
+                    courseId = item.CourseId,
+                    courseVersionId = item.CourseVersionId,
+                    item.CourseTitle,
+                    item.CourseVersionNumber,
+                    currency = item.CurrencyCode,
+                    amountUnit = "Toman",
+                    item.ListPriceAmount,
+                    item.DiscountAmount,
+                    item.AmountDue,
+                    status = item.Status.ToString(),
+                    entitlementGranted = item.Status == CoursePurchaseStatus.Paid ||
+                        item.Status == CoursePurchaseStatus.CompletedWithoutPayment,
+                    item.CreatedAt,
+                    item.CompletedAt
+                })
+                .ToListAsync(cancellationToken);
+
+            return Results.Ok(new
+            {
+                page = pageNumber,
+                pageSize = size,
+                totalCount,
+                items
+            });
+        })
+        .WithTags("Course Purchases")
+        .RequireAuthorization(policy => policy
+            .RequireAuthenticatedUser()
+            .RequireClaim("account_type", "student"));
+
+        endpoints.MapGet("/api/v1/purchases/{purchaseId:guid}", async Task<IResult> (
+            Guid purchaseId,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            if (!TryGetStudentIdentity(httpContext.User, out var studentId))
+                return Results.Unauthorized();
+            if (purchaseId == Guid.Empty)
+                return Results.NotFound();
+
+            var db = httpContext.RequestServices.GetService<EduPlatformDbContext>();
+            if (db is null)
+                return Results.Problem(
+                    title: "Purchase details are not configured.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            var purchase = await db.CoursePurchases.AsNoTracking()
+                .Where(item => item.Id == purchaseId && item.StudentAccountId == studentId)
+                .Select(item => new
+                {
+                    purchaseId = item.Id,
+                    courseId = item.CourseId,
+                    courseVersionId = item.CourseVersionId,
+                    item.CourseTitle,
+                    item.CourseVersionNumber,
+                    currency = item.CurrencyCode,
+                    amountUnit = "Toman",
+                    item.ListPriceAmount,
+                    item.DiscountAmount,
+                    item.AmountDue,
+                    status = item.Status.ToString(),
+                    entitlementGranted = item.Status == CoursePurchaseStatus.Paid ||
+                        item.Status == CoursePurchaseStatus.CompletedWithoutPayment,
+                    item.CreatedAt,
+                    item.CompletedAt,
+                    item.PaymentProviderCode,
+                    item.ProviderTransactionReference
+                })
+                .SingleOrDefaultAsync(cancellationToken);
+
+            // Return the same response for an unknown purchase and another student's purchase.
+            return purchase is null ? Results.NotFound() : Results.Ok(purchase);
+        })
+        .WithTags("Course Purchases")
+        .RequireAuthorization(policy => policy
+            .RequireAuthenticatedUser()
+            .RequireClaim("account_type", "student"));
+
         return endpoints;
+    }
+
+    private static bool TryGetStudentIdentity(ClaimsPrincipal principal, out Guid studentId)
+    {
+        studentId = Guid.Empty;
+        return principal.Identity?.IsAuthenticated == true &&
+            string.Equals(principal.FindFirstValue("account_type"), "student", StringComparison.Ordinal) &&
+            Guid.TryParse(principal.FindFirstValue("sub") ?? principal.FindFirstValue(ClaimTypes.NameIdentifier), out studentId) &&
+            studentId != Guid.Empty &&
+            Guid.TryParse(principal.FindFirstValue("sid"), out var sessionId) &&
+            sessionId != Guid.Empty;
     }
 
     public sealed record CreateCoursePurchaseRequest(Guid CourseId);
