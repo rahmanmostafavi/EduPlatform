@@ -141,6 +141,11 @@ public sealed class ChangeStudentPhoneNumberServiceTests
             Task.FromResult(Request is { } value && value.StudentAccountId == accountId &&
                 value.Id == requestId && value.IsPendingAt(now) ? value : null);
 
+        public Task<StudentPhoneChangeRequest?> GetLatestPendingAsync(
+            Guid accountId, DateTimeOffset now, CancellationToken cancellationToken) =>
+            Task.FromResult(Request is { } value && value.StudentAccountId == accountId &&
+                value.IsPendingAt(now) ? value : null);
+
         public Task<bool> CancelPendingAsync(
             Guid accountId, Guid requestId, DateTimeOffset now, CancellationToken cancellationToken)
         {
