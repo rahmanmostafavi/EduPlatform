@@ -103,8 +103,8 @@ public sealed class ExceptionalRecoveryEvidenceProtector(IConfiguration configur
     }
 
     private static bool IsValidKeyId(string? value) =>
-        !string.IsNullOrWhiteSpace(value) && value.Length <= 100 &&
-        Regex.IsMatch(value, @"\A[A-Za-z0-9._-]{1,100}\z", RegexOptions.CultureInvariant);
+        !string.IsNullOrWhiteSpace(value) && value.Length <= 80 &&
+        Regex.IsMatch(value, @"\A[A-Za-z0-9._-]{1,80}\z", RegexOptions.CultureInvariant);
 
     private static byte[] AssociatedData(
         Guid caseId,

@@ -90,6 +90,24 @@ public sealed class ExceptionalRecoveryEvidenceProtectorTests
     }
 
     [Fact]
+    public void KeyIdentifiersRespectThePersistedEightyCharacterLimit()
+    {
+        var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var acceptedId = new string('a', 80);
+        var accepted = new ExceptionalRecoveryEvidenceProtector(
+            Configuration(acceptedId, (acceptedId, key)));
+        var encrypted = accepted.Protect(Guid.NewGuid(), RecoveryEvidenceCategory.PaymentLedger,
+            "payment", "payment-1", DateTimeOffset.UtcNow, [1, 2, 3]);
+        Assert.Equal(acceptedId, encrypted.KeyId);
+
+        var rejectedId = new string('b', 81);
+        var rejected = new ExceptionalRecoveryEvidenceProtector(
+            Configuration(rejectedId, (rejectedId, key)));
+        Assert.Throws<InvalidOperationException>(() => rejected.Protect(Guid.NewGuid(),
+            RecoveryEvidenceCategory.PaymentLedger, "payment", "payment-1", DateTimeOffset.UtcNow, [1]));
+    }
+
+    [Fact]
     public void MissingKeyAndMalformedInputsFailClosed()
     {
         var missing = new ExceptionalRecoveryEvidenceProtector(Configuration("missing"));
