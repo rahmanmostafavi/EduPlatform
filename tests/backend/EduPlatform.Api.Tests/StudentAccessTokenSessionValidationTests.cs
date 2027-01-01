@@ -47,6 +47,27 @@ public sealed class StudentAccessTokenSessionValidationTests
         Assert.Equal(System.Net.HttpStatusCode.Unauthorized, afterRevocation.StatusCode);
     }
 
+    [Fact]
+    public async Task AdministratorAccessTokenCannotCallStudentPaymentEndpoint()
+    {
+        var account = StudentAccount.Create("+989123456789", DateTimeOffset.UtcNow.AddDays(-1));
+        account.VerifyPhone();
+        var accounts = new TestStudentAccountRepository(account);
+        var sessions = new TestStudentSessionRepository { IsActive = true };
+        using var factory = CreateFactory(accounts, sessions);
+        using var client = factory.CreateClient();
+        var issuer = new AccessTokenIssuer(factory.Services.GetRequiredService<IConfiguration>(), TimeProvider.System);
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue(
+                "Bearer", issuer.IssueAdmin(Guid.NewGuid(), Guid.NewGuid()).Token);
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/payments/attempts",
+            new { purchaseId = Guid.NewGuid(), providerCode = "test", idempotencyKey = "admin-isolation" });
+
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private static WebApplicationFactory<Program> CreateFactory(
         TestStudentAccountRepository accounts,
         TestStudentSessionRepository sessions) =>
