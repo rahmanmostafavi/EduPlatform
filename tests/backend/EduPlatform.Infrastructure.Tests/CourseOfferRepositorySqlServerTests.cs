@@ -167,7 +167,7 @@ public sealed class CourseOfferRepositorySqlServerTests
                 Assert.Equal(120_000, persisted.ListPriceAmount);
                 Assert.Equal(10_000, persisted.DiscountAmount);
                 Assert.Equal(7_500, persisted.TeacherRevenueShareBasisPoints);
-                Assert.NotEqual(originalVersion, persisted.RowVersion);
+                Assert.False(originalVersion.SequenceEqual(persisted.RowVersion));
             }
         }
         finally
