@@ -2,7 +2,8 @@ namespace EduPlatform.Domain.Commerce;
 
 /// <summary>
 /// Immutable-at-purchase snapshot of one student's purchase of one published course version.
-/// Payment confirmation is called only after the application layer verifies the provider response.
+/// V1 amount fields are whole Toman values even though CurrencyCode is IRR.
+/// Payment confirmation receives provider amounts normalized to Toman by the payment adapter.
 /// </summary>
 public sealed class CoursePurchase
 {
@@ -55,7 +56,7 @@ public sealed class CoursePurchase
             ? AmountDue - GatewayFeeAmount.Value
             : null;
 
-    /// <summary>Floor-rounded teacher allocation; the platform receives the exact remainder.</summary>
+    /// <summary>Floor-rounded teacher allocation in whole Toman; the platform receives the exact remainder.</summary>
     public long? TeacherRevenueShareAmount =>
         NetRevenueAfterGatewayFeeAmount is long net && TeacherRevenueShareBasisPoints is int share
             ? (long)(((decimal)net * share) / 10_000m)
