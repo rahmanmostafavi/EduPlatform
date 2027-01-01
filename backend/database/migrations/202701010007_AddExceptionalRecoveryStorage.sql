@@ -14,7 +14,7 @@ CREATE TABLE [identity].[ExceptionalRecoveryCases](
  CONSTRAINT [CK_RecoveryCases_Status] CHECK([Status] IN(1,2,3,4,5,6)),
  CONSTRAINT [CK_RecoveryCases_ReviewApproval] CHECK([ReviewerAdminAccountId] IS NULL OR [ApproverAdminAccountId] IS NULL OR [ReviewerAdminAccountId]<>[ApproverAdminAccountId]),
  CONSTRAINT [CK_RecoveryCases_Final] CHECK(([FinalDecisionAt] IS NULL AND [RetentionDeadline] IS NULL AND [ApproverAdminAccountId] IS NULL) OR ([FinalDecisionAt] IS NOT NULL AND [RetentionDeadline] IS NOT NULL AND [ApproverAdminAccountId] IS NOT NULL)),
- CONSTRAINT [CK_RecoveryCases_Hold] CHECK(([IsUnderLegalHold]=0 AND [LegalHoldPlacedAt] IS NULL AND [LegalHoldPlacedByAdminAccountId] IS NULL) OR ([IsUnderLegalHold]=1 AND [LegalHoldPlacedAt] IS NOT NULL AND [LegalHoldPlacedByAdminAccountId] IS NOT NULL AND [LegalHoldReference] IS NOT NULL))
+ CONSTRAINT [CK_RecoveryCases_Hold] CHECK(([IsUnderLegalHold]=1 AND [LegalHoldPlacedAt] IS NOT NULL AND [LegalHoldPlacedByAdminAccountId] IS NOT NULL AND [LegalHoldReference] IS NOT NULL AND [LegalHoldReleasedAt] IS NULL AND [LegalHoldReleasedByAdminAccountId] IS NULL) OR ([IsUnderLegalHold]=0 AND (([LegalHoldPlacedAt] IS NULL AND [LegalHoldPlacedByAdminAccountId] IS NULL AND [LegalHoldReleasedAt] IS NULL AND [LegalHoldReleasedByAdminAccountId] IS NULL) OR ([LegalHoldPlacedAt] IS NOT NULL AND [LegalHoldPlacedByAdminAccountId] IS NOT NULL AND [LegalHoldReleasedAt] IS NOT NULL AND [LegalHoldReleasedByAdminAccountId] IS NOT NULL))))
 );
 CREATE INDEX [IX_RecoveryCases_Account_Submitted] ON [identity].[ExceptionalRecoveryCases]([StudentAccountId],[SubmittedAt]);
 CREATE INDEX [IX_RecoveryCases_Hold_Deadline] ON [identity].[ExceptionalRecoveryCases]([IsUnderLegalHold],[RetentionDeadline]);
@@ -25,7 +25,7 @@ CREATE TABLE [identity].[ExceptionalRecoveryEvidence](
  [AuthenticationTag] binary(16) NOT NULL,[EncryptionKeyId] nvarchar(80) NOT NULL,[DeletedAt] datetimeoffset(7) NULL,
  CONSTRAINT [FK_RecoveryEvidence_Case] FOREIGN KEY([CaseId]) REFERENCES [identity].[ExceptionalRecoveryCases]([Id]),
  CONSTRAINT [CK_RecoveryEvidence_Category] CHECK([Category] IN(1,2,3,4)),
- CONSTRAINT [CK_RecoveryEvidence_Cipher] CHECK(DATALENGTH([EncryptedSnapshot]) BETWEEN 1 AND 1048576)
+ CONSTRAINT [CK_RecoveryEvidence_Digest] CHECK(DATALENGTH([Sha256Digest])=32), CONSTRAINT [CK_RecoveryEvidence_Nonce] CHECK(DATALENGTH([Nonce])=12), CONSTRAINT [CK_RecoveryEvidence_Tag] CHECK(DATALENGTH([AuthenticationTag])=16), CONSTRAINT [CK_RecoveryEvidence_Cipher] CHECK(DATALENGTH([EncryptedSnapshot]) BETWEEN 1 AND 1048576)
 );
 CREATE INDEX [IX_RecoveryEvidence_Case_Captured] ON [identity].[ExceptionalRecoveryEvidence]([CaseId],[CapturedAt]);
 CREATE TABLE [identity].[ExceptionalRecoveryEvidenceAccess](
