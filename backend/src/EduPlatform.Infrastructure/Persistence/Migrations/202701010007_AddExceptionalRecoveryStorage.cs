@@ -9,8 +9,6 @@ public sealed class AddExceptionalRecoveryStorage : Migration
  protected override void Up(MigrationBuilder migrationBuilder)
  {
   migrationBuilder.Sql("""
-SET XACT_ABORT ON;
-BEGIN TRANSACTION;
 CREATE TABLE [identity].[ExceptionalRecoveryCases](
  [Id] uniqueidentifier NOT NULL CONSTRAINT [PK_ExceptionalRecoveryCases] PRIMARY KEY,
  [StudentAccountId] uniqueidentifier NOT NULL,[ProposedPhoneNumberE164] nvarchar(13) NOT NULL,[Status] int NOT NULL,
@@ -48,9 +46,8 @@ CREATE TABLE [identity].[ExceptionalRecoveryEvidenceAccess](
  CONSTRAINT [FK_RecoveryAccess_Admin] FOREIGN KEY([ActorAdminAccountId]) REFERENCES [identity].[AdminAccounts]([Id])
 );
 CREATE INDEX [IX_RecoveryAccess_Case_Occurred] ON [identity].[ExceptionalRecoveryEvidenceAccess]([CaseId],[OccurredAt]);
-CREATE OR ALTER TRIGGER [identity].[TR_RecoveryAccess_AppendOnly] ON [identity].[ExceptionalRecoveryEvidenceAccess] AFTER UPDATE,DELETE AS
-BEGIN SET NOCOUNT ON; THROW 51020,'Recovery evidence access audit is append-only.',1; END;
-COMMIT TRANSACTION;
+EXEC(N'CREATE OR ALTER TRIGGER [identity].[TR_RecoveryAccess_AppendOnly] ON [identity].[ExceptionalRecoveryEvidenceAccess] AFTER UPDATE,DELETE AS
+BEGIN SET NOCOUNT ON; THROW 51020,''Recovery evidence access audit is append-only.'',1; END;');
 """);
  }
  protected override void Down(MigrationBuilder migrationBuilder)

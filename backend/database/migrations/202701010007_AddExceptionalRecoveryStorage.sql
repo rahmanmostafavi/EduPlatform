@@ -18,6 +18,7 @@ CREATE TABLE [identity].[ExceptionalRecoveryCases](
 );
 CREATE INDEX [IX_RecoveryCases_Account_Submitted] ON [identity].[ExceptionalRecoveryCases]([StudentAccountId],[SubmittedAt]);
 CREATE INDEX [IX_RecoveryCases_Hold_Deadline] ON [identity].[ExceptionalRecoveryCases]([IsUnderLegalHold],[RetentionDeadline]);
+CREATE INDEX [IX_ExceptionalRecoveryCases_Status] ON [identity].[ExceptionalRecoveryCases]([Status]);
 CREATE TABLE [identity].[ExceptionalRecoveryEvidence](
  [Id] uniqueidentifier NOT NULL CONSTRAINT [PK_RecoveryEvidence] PRIMARY KEY,[CaseId] uniqueidentifier NOT NULL,[Category] int NOT NULL,
  [SourceType] nvarchar(40) NOT NULL,[SourceRecordId] nvarchar(128) NOT NULL,[CapturedAt] datetimeoffset(7) NOT NULL,
@@ -37,6 +38,6 @@ CREATE TABLE [identity].[ExceptionalRecoveryEvidenceAccess](
  CONSTRAINT [FK_RecoveryAccess_Admin] FOREIGN KEY([ActorAdminAccountId]) REFERENCES [identity].[AdminAccounts]([Id])
 );
 CREATE INDEX [IX_RecoveryAccess_Case_Occurred] ON [identity].[ExceptionalRecoveryEvidenceAccess]([CaseId],[OccurredAt]);
-CREATE OR ALTER TRIGGER [identity].[TR_RecoveryAccess_AppendOnly] ON [identity].[ExceptionalRecoveryEvidenceAccess] AFTER UPDATE,DELETE AS
-BEGIN SET NOCOUNT ON; THROW 51020,'Recovery evidence access audit is append-only.',1; END;
+EXEC(N'CREATE OR ALTER TRIGGER [identity].[TR_RecoveryAccess_AppendOnly] ON [identity].[ExceptionalRecoveryEvidenceAccess] AFTER UPDATE,DELETE AS
+BEGIN SET NOCOUNT ON; THROW 51020,''Recovery evidence access audit is append-only.'',1; END;');
 COMMIT TRANSACTION;
