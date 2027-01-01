@@ -284,9 +284,12 @@ public static class IdentityEndpoints
             if (!TryGetStudentAccountId(httpContext.User, out var accountId))
                 return Results.Unauthorized();
 
-            var changed = await services.GetRequiredService<ChangeStudentPhoneNumberService>()
-                .ConfirmAsync(accountId, request.RequestId, request.CurrentPhoneCode,
-                    request.NewPhoneCode, cancellationToken);
+            var service = services.GetService<ChangeStudentPhoneNumberService>();
+            if (service is null)
+                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
+            var changed = await service.ConfirmAsync(
+                accountId, request.RequestId, request.CurrentPhoneCode, request.NewPhoneCode, cancellationToken);
 
             return changed
                 ? Results.Ok(new { changed = true, message = "Phone number changed. Sign in again with the new number." })
