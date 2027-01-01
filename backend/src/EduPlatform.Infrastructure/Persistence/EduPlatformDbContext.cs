@@ -17,6 +17,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
     public DbSet<CourseLesson> CourseLessons => Set<CourseLesson>();
 
     public DbSet<StudentAccount> StudentAccounts => Set<StudentAccount>();
+    public DbSet<StudentPhoneChangeRequest> StudentPhoneChangeRequests => Set<StudentPhoneChangeRequest>();
     public DbSet<OtpChallenge> OtpChallenges => Set<OtpChallenge>();
     public DbSet<TeacherProfile> TeacherProfiles => Set<TeacherProfile>();
     public DbSet<TeacherAccount> TeacherAccounts => Set<TeacherAccount>();
@@ -47,6 +48,7 @@ public sealed class EduPlatformDbContext(DbContextOptions<EduPlatformDbContext> 
         account.Property(x => x.Status).HasConversion<int>().IsRequired();
         account.Property(x => x.DeletedAt);
 
+        modelBuilder.ApplyConfiguration(new StudentPhoneChangeRequestConfiguration());
         modelBuilder.ApplyConfiguration(new OtpChallengeConfiguration());
         modelBuilder.ApplyConfiguration(new TeacherProfileConfiguration());
         modelBuilder.ApplyConfiguration(new TeacherAccountConfiguration());
