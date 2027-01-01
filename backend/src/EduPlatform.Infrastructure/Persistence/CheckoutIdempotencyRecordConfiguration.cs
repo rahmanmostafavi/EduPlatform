@@ -28,7 +28,8 @@ public sealed class CheckoutIdempotencyRecordConfiguration : IEntityTypeConfigur
         entity.Property(x => x.ExpiresAt).IsRequired();
 
         entity.HasIndex(x => x.PurchaseId).IsUnique();
-        entity.HasIndex(x => new { x.StudentAccountId, x.CourseId, x.ExpiresAt });
+        entity.HasIndex(x => new { x.StudentAccountId, x.CourseId, x.ExpiresAt })
+            .HasDatabaseName("IX_CheckoutIdempotencyRecords_Student_Course_Expiry");
 
         entity.HasOne<StudentAccount>().WithMany()
             .HasForeignKey(x => x.StudentAccountId).OnDelete(DeleteBehavior.Restrict);
