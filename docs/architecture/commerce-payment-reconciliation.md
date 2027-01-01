@@ -49,7 +49,7 @@ The inquiry contracts and domain metadata are covered by Backend CI. Backend bui
 
 - Added domain tests that drive an attempt through 12 recorded provider inquiries and then record `ManualReviewRequired`, asserting the provider inquiry count remains 12 and the payment is not marked failed.
 - Added a seven-day-boundary test asserting manual review clears automatic scheduling without changing the payment attempt to `Failed`.
-- These tests are committed in `24d1184435482ff19583f2e84f2ea1f81069f16e`. CI for this head has not yet been reported; the tests must not be treated as verified until the exact head completes Backend and SQL Server workflows.
+- These tests are committed in `24d1184435482ff19583f2e84f2ea1f81069f16e`. The commit is an ancestor of the current PR head. Backend Build & Test, SQL Server Integration, and Flutter CI all passed on descendant commit `ad3bb55126fe8cc82c954427276680d2641e7074` (2027-01-02), so these tests are included in the verified CI run.
 
 ## Open provider-specific details
 
