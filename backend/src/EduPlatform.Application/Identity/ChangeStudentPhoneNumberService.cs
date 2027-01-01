@@ -69,6 +69,10 @@ public sealed class ChangeStudentPhoneNumberService(
         Guid accountId, Guid requestId, CancellationToken cancellationToken) =>
         requestRepository.GetPendingAsync(accountId, requestId, timeProvider.GetUtcNow(), cancellationToken);
 
+    public Task<StudentPhoneChangeRequest?> GetLatestPendingAsync(
+        Guid accountId, CancellationToken cancellationToken) =>
+        requestRepository.GetLatestPendingAsync(accountId, timeProvider.GetUtcNow(), cancellationToken);
+
     public async Task<bool> CancelAsync(
         Guid accountId, Guid requestId, CancellationToken cancellationToken)
     {
