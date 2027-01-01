@@ -11,7 +11,8 @@
 - `CoursePurchaseRepository` is implemented and registered in infrastructure. It persists purchases and zero-payable entitlements transactionally, with database uniqueness constraints protecting concurrent requests.
 - `CourseOffer` persistence now stores one server-owned offer per course, tied to a specific course version; `CourseOfferRepository` resolves only the current published version of a non-archived course and is registered in infrastructure.
 - Offer database constraints validate positive Toman list price, discount bounds, teacher share basis points, and the IRR currency identifier.
-- `CreateCoursePurchaseService` is registered with the repository dependencies. The student-facing authenticated purchase-creation endpoint is still unimplemented.
+- `CreateCoursePurchaseService` is registered with the repository dependencies. `POST /api/v1/purchases` is restricted to authenticated student sessions and accepts only `courseId`; student identity and session are derived from validated JWT claims. Price, discount, teacher share, teacher identity, course title, and published version are resolved server-side. The response labels whole-integer amounts as Toman.
+- A fully discounted purchase is completed without payment and its entitlement is created atomically with the purchase. A payable purchase remains `PendingPayment` and grants no entitlement until provider verification. Concurrent duplicate requests are arbitrated by filtered unique indexes and returned as conflicts.
 - `PUT /api/v1/admin/courses/{courseId}/offer` is available only to an active administrator session holding `admin.commerce.manage` (the initial SuperAdmin wildcard grant satisfies this). It accepts whole-Toman price, discount, teacher-share basis points, and availability; it binds the offer to the course's current published version and writes a security audit event in the same EF save operation.
 - Offer updates never accept course title, teacher ID, currency, course version ID, or student/account identifiers from the request body. The server derives the course version and actor identity from trusted persisted state and validated claims.
 
@@ -34,7 +35,7 @@
 ## Deliberate limitations
 
 - No offer-management UI exists yet; offers are not seeded with invented prices or teacher shares. The administrator API must create/update the persisted offer before a course can be purchased.
-- A persisted offer is required before the purchase service can resolve a purchasable course. The service is registered, but no student-facing authenticated purchase endpoint is exposed yet.
+- A persisted offer is required before the purchase service can resolve a purchasable course. No gateway adapter is active, so payable purchases cannot yet complete checkout until a real provider is selected and configured.
 - No payment initiation endpoint or provider adapter is activated.
 - The V1 unit is fixed to Toman as described above. Any future multi-currency or Rial-denominated integration requires an explicit amount-unit contract and tests; changing the unit in-place is not allowed.
 - Refund reversals, payout/settlement, reconciliation reporting, and compensating-entry workflows remain outstanding.
