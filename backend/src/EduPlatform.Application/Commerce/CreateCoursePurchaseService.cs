@@ -13,8 +13,6 @@ public sealed class CreateCoursePurchaseService(
     ICoursePurchaseRepository purchases,
     TimeProvider timeProvider)
 {
-    private static readonly TimeSpan IdempotencyLifetime = TimeSpan.FromHours(24);
-
     public async Task<CoursePurchase> CreateAsync(
         Guid authenticatedStudentAccountId,
         Guid courseId,
@@ -28,6 +26,18 @@ public sealed class CreateCoursePurchaseService(
         if (!IsValidIdempotencyKey(idempotencyKey))
             throw new ArgumentException("A cryptographically random Idempotency-Key header of 43 to 128 base64url characters is required.", nameof(idempotencyKey));
 
+        var keyHash = SHA256.HashData(Encoding.ASCII.GetBytes(idempotencyKey!));
+        var canonicalRequest = $"checkout:v1\n{authenticatedStudentAccountId:N}\n{courseId:N}";
+        var requestFingerprint = SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest));
+        var now = timeProvider.GetUtcNow();
+
+        // Resolve a valid retry before looking up today's offer: replay must return the
+        // original purchase even if the offer has since changed or become unavailable.
+        var original = await purchases.GetExistingIdempotentAsync(
+            authenticatedStudentAccountId, courseId, keyHash, requestFingerprint, now, cancellationToken);
+        if (original is not null)
+            return original;
+
         var offer = await offers.GetCurrentOfferAsync(courseId, cancellationToken)
             ?? throw new KeyNotFoundException("A purchasable published course was not found.");
 
@@ -36,7 +46,6 @@ public sealed class CreateCoursePurchaseService(
         if (offer.CourseId != courseId)
             throw new InvalidOperationException("The resolved offer does not match the requested course.");
 
-        var now = timeProvider.GetUtcNow();
         var purchase = CoursePurchase.Create(
             authenticatedStudentAccountId, offer.CourseId, offer.CourseVersionId, offer.TeacherId,
             offer.CourseTitle, offer.CourseVersionNumber, offer.CurrencyCode,
@@ -44,10 +53,6 @@ public sealed class CreateCoursePurchaseService(
 
         if (purchase.Status == CoursePurchaseStatus.PendingCompletion)
             purchase.CompleteWithoutPayment(now);
-
-        var keyHash = SHA256.HashData(Encoding.ASCII.GetBytes(idempotencyKey!));
-        var canonicalRequest = $"checkout:v1\n{authenticatedStudentAccountId:N}\n{courseId:N}";
-        var requestFingerprint = SHA256.HashData(Encoding.UTF8.GetBytes(canonicalRequest));
 
         return await purchases.CreateIdempotentlyAsync(
             purchase, keyHash, requestFingerprint, now, cancellationToken);

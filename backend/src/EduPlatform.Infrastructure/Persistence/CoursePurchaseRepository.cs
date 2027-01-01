@@ -54,6 +54,41 @@ public sealed class CoursePurchaseRepository(
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task<CoursePurchase?> GetExistingIdempotentAsync(
+        Guid studentAccountId,
+        Guid courseId,
+        byte[] keyHash,
+        byte[] requestFingerprint,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable, cancellationToken);
+        var existing = await dbContext.Set<CheckoutIdempotencyRecord>()
+            .FromSqlInterpolated($"SELECT * FROM [commerce].[CheckoutIdempotencyRecords] WITH (UPDLOCK, HOLDLOCK) WHERE [KeyHash] = {keyHash}")
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (existing is null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+            return null;
+        }
+
+        if (existing.ExpiresAt <= now)
+            throw new InvalidOperationException("checkout_idempotency_key_expired");
+        if (existing.StudentAccountId != studentAccountId || existing.CourseId != courseId ||
+            !CryptographicOperations.FixedTimeEquals(existing.RequestFingerprint, requestFingerprint))
+            throw new InvalidOperationException("checkout_idempotency_key_conflict");
+
+        var originalPurchase = await dbContext.CoursePurchases.SingleOrDefaultAsync(
+            item => item.Id == existing.PurchaseId && item.StudentAccountId == studentAccountId,
+            cancellationToken)
+            ?? throw new InvalidOperationException("checkout_idempotency_record_inconsistent");
+
+        await transaction.CommitAsync(cancellationToken);
+        return originalPurchase;
+    }
+
     public async Task<CoursePurchase> CreateIdempotentlyAsync(
         CoursePurchase purchase,
         byte[] keyHash,
@@ -73,7 +108,8 @@ public sealed class CoursePurchaseRepository(
         // The primary-key index range is protected by SERIALIZABLE isolation, including
         // the absent-key range, so concurrent first requests cannot both create purchases.
         var existing = await dbContext.Set<CheckoutIdempotencyRecord>()
-            .SingleOrDefaultAsync(record => record.KeyHash == keyHash, cancellationToken);
+            .FromSqlInterpolated($"SELECT * FROM [commerce].[CheckoutIdempotencyRecords] WITH (UPDLOCK, HOLDLOCK) WHERE [KeyHash] = {keyHash}")
+            .SingleOrDefaultAsync(cancellationToken);
 
         if (existing is not null)
         {

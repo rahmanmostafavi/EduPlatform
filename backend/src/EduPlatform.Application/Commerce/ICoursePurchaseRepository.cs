@@ -13,6 +13,14 @@ public interface ICoursePurchaseRepository
 
     Task AddAsync(CoursePurchase purchase, CancellationToken cancellationToken);
 
+    Task<CoursePurchase?> GetExistingIdempotentAsync(
+        Guid studentAccountId,
+        Guid courseId,
+        byte[] keyHash,
+        byte[] requestFingerprint,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
     /// <summary>
     /// Atomically creates a purchase and its idempotency record, or returns the original
     /// purchase for an identical, unexpired retry. The key hash is globally unique.

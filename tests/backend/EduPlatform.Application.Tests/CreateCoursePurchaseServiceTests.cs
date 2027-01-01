@@ -6,6 +6,7 @@ namespace EduPlatform.Application.Tests;
 
 public sealed class CreateCoursePurchaseServiceTests
 {
+    private const string ValidKey = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN0123456789_-abc";
     [Fact]
     public async Task CreatesPurchaseUsingServerOfferAndIgnoresClientPricingBecauseNoPricingIsAccepted()
     {
@@ -15,7 +16,7 @@ public sealed class CreateCoursePurchaseServiceTests
         var service = new CreateCoursePurchaseService(offers, purchases, TimeProvider.System);
         var studentId = Guid.NewGuid();
 
-        var purchase = await service.CreateAsync(studentId, offer.CourseId, CancellationToken.None);
+        var purchase = await service.CreateAsync(studentId, offer.CourseId, ValidKey, CancellationToken.None);
 
         Assert.Equal(studentId, purchase.StudentAccountId);
         Assert.Equal(10_000, purchase.ListPriceAmount);
@@ -40,7 +41,7 @@ public sealed class CreateCoursePurchaseServiceTests
         var courseId = missingCourseId ? Guid.Empty : offer.CourseId;
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.CreateAsync(studentId, courseId, CancellationToken.None));
+            service.CreateAsync(studentId, courseId, ValidKey, CancellationToken.None));
 
         Assert.Equal(0, offers.LookupCount);
         Assert.Empty(purchases.Items);
@@ -54,7 +55,7 @@ public sealed class CreateCoursePurchaseServiceTests
         var service = new CreateCoursePurchaseService(
             new FakeOfferRepository(offer), purchases, TimeProvider.System);
 
-        var purchase = await service.CreateAsync(Guid.NewGuid(), offer.CourseId, CancellationToken.None);
+        var purchase = await service.CreateAsync(Guid.NewGuid(), offer.CourseId, ValidKey, CancellationToken.None);
 
         Assert.Equal(CoursePurchaseStatus.CompletedWithoutPayment, purchase.Status);
         Assert.True(purchase.GrantsCourseEntitlement);
@@ -69,7 +70,7 @@ public sealed class CreateCoursePurchaseServiceTests
             new FakeOfferRepository(offer), purchases, TimeProvider.System);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateAsync(Guid.NewGuid(), offer.CourseId, CancellationToken.None));
+            service.CreateAsync(Guid.NewGuid(), offer.CourseId, ValidKey, CancellationToken.None));
         Assert.Empty(purchases.Items);
     }
 
@@ -82,7 +83,7 @@ public sealed class CreateCoursePurchaseServiceTests
             new FakeOfferRepository(offer), purchases, TimeProvider.System);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateAsync(Guid.NewGuid(), offer.CourseId, CancellationToken.None));
+            service.CreateAsync(Guid.NewGuid(), offer.CourseId, ValidKey, CancellationToken.None));
         Assert.Empty(purchases.Items);
     }
 
@@ -112,6 +113,18 @@ public sealed class CreateCoursePurchaseServiceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             return Task.FromResult(HasExisting);
+        }
+
+        public Task<CoursePurchase?> GetExistingIdempotentAsync(
+            Guid studentAccountId, Guid courseId, byte[] keyHash, byte[] requestFingerprint,
+            DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult<CoursePurchase?>(null);
+
+        public Task<CoursePurchase> CreateIdempotentlyAsync(
+            CoursePurchase purchase, byte[] keyHash, byte[] requestFingerprint,
+            DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            Items.Add(purchase);
+            return Task.FromResult(purchase);
         }
 
         public Task AddAsync(CoursePurchase purchase, CancellationToken cancellationToken)

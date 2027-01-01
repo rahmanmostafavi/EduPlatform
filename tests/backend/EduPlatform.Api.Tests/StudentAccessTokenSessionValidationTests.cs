@@ -97,6 +97,7 @@ public sealed class StudentAccessTokenSessionValidationTests
         client.DefaultRequestHeaders.Authorization =
             new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
 
+        client.DefaultRequestHeaders.Add("Idempotency-Key", "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMN0123456789_-abc");
         var response = await client.PostAsJsonAsync(
             "/api/v1/purchases",
             new { courseId = Guid.NewGuid(), studentAccountId = account.Id, amountDue = 1 });
@@ -230,6 +231,18 @@ public sealed class StudentAccessTokenSessionValidationTests
         public Task<bool> HasEntitlementOrOpenPurchaseAsync(
             Guid studentAccountId, Guid courseId, Guid courseVersionId, CancellationToken cancellationToken) =>
             Task.FromResult(false);
+
+        public Task<CoursePurchase?> GetExistingIdempotentAsync(
+            Guid studentAccountId, Guid courseId, byte[] keyHash, byte[] requestFingerprint,
+            DateTimeOffset now, CancellationToken cancellationToken) => Task.FromResult<CoursePurchase?>(null);
+
+        public Task<CoursePurchase> CreateIdempotentlyAsync(
+            CoursePurchase purchase, byte[] keyHash, byte[] requestFingerprint,
+            DateTimeOffset now, CancellationToken cancellationToken)
+        {
+            CreatedPurchase = purchase;
+            return Task.FromResult(purchase);
+        }
 
         public Task AddAsync(CoursePurchase purchase, CancellationToken cancellationToken)
         {
