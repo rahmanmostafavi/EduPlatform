@@ -44,6 +44,8 @@ A reference and digest alone do not preserve evidence if the source record can l
 
 Encryption keys must be managed outside the database through a production key-management facility, versioned by key ID, and covered by a documented rotation/recovery procedure. Loss of a decryption key must not silently convert a case into an approved recovery.
 
+The evidence protector uses AES-256-GCM with a 12-byte random nonce and 16-byte authentication tag. Associated data binds the encrypted snapshot to the case ID, evidence category, authoritative source type and record ID, and capture timestamp. Configure `StudentSecurity:ExceptionalRecoveryEvidence:ActiveKeyId` and `StudentSecurity:ExceptionalRecoveryEvidence:Keys:{keyId}` with a base64-encoded 32-byte key. Keep retired keys available for decryption until every snapshot encrypted with them has passed its retention period and been erased. This protector is a storage primitive only; it does not independently establish that a source record is authentic or authorize recovery.
+
 ### Evidence access audit
 
 Every evidence view, verification, export, hold change, decision, and deletion must append an immutable audit record containing actor, case/evidence IDs, action, timestamp, outcome, and correlation ID. Do not copy evidence contents into audit records. Read/export audit failure must fail closed for the protected operation.
