@@ -27,6 +27,9 @@ public sealed class AddCheckoutIdempotency : Migration
             {
                 table.PrimaryKey("PK_CheckoutIdempotencyRecords", x => x.KeyHash);
                 table.CheckConstraint(
+                    "CK_CheckoutIdempotencyRecords_HashLengths",
+                    "DATALENGTH([KeyHash]) = 32 AND DATALENGTH([RequestFingerprint]) = 32");
+                table.CheckConstraint(
                     "CK_CheckoutIdempotencyRecords_Expiry",
                     "[ExpiresAt] > [CreatedAt]");
                 table.ForeignKey(
