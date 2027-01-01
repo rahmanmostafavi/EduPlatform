@@ -12,7 +12,8 @@ public sealed record IdentityRateLimitDescriptor(
     string ActionId,
     Func<EndpointFilterInvocationContext, string?> IdentifierExtractor,
     bool IsOtpIssuance = false,
-    Func<EndpointFilterInvocationContext, string?>? OtpDestinationExtractor = null);
+    Func<EndpointFilterInvocationContext, string?>? OtpDestinationExtractor = null,
+    bool IsPaymentCallback = false);
 
 public static class IdentityRateLimitDescriptors
 {
@@ -95,7 +96,7 @@ public static class IdentityRateLimitDescriptors
         {
             var attemptId = context.Arguments.OfType<Guid>().SingleOrDefault();
             return attemptId == Guid.Empty ? null : attemptId.ToString("N");
-        });
+        }, IsPaymentCallback: true);
 
     private static T? FindRequest<T>(EndpointFilterInvocationContext context) where T : class =>
         context.Arguments.OfType<T>().SingleOrDefault();
