@@ -1,0 +1,45 @@
+using EduPlatform.Domain.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+namespace EduPlatform.Infrastructure.Persistence;
+public sealed class ExceptionalRecoveryCaseConfiguration:IEntityTypeConfiguration<ExceptionalRecoveryCase>
+{
+ public void Configure(EntityTypeBuilder<ExceptionalRecoveryCase> e)
+ {
+  e.ToTable("ExceptionalRecoveryCases","identity",t=>{
+   t.HasCheckConstraint("CK_ExceptionalRecoveryCases_Status","[Status] IN (1,2,3,4,5,6)");
+   t.HasCheckConstraint("CK_ExceptionalRecoveryCases_ReviewApproval","[ReviewerAdminAccountId] IS NULL OR [ApproverAdminAccountId] IS NULL OR [ReviewerAdminAccountId] <> [ApproverAdminAccountId]");
+   t.HasCheckConstraint("CK_ExceptionalRecoveryCases_FinalDecision","([FinalDecisionAt] IS NULL AND [RetentionDeadline] IS NULL AND [ApproverAdminAccountId] IS NULL) OR ([FinalDecisionAt] IS NOT NULL AND [RetentionDeadline] IS NOT NULL AND [ApproverAdminAccountId] IS NOT NULL)");
+   t.HasCheckConstraint("CK_ExceptionalRecoveryCases_LegalHold","([IsUnderLegalHold]=0 AND [LegalHoldPlacedAt] IS NULL AND [LegalHoldPlacedByAdminAccountId] IS NULL) OR ([IsUnderLegalHold]=1 AND [LegalHoldPlacedAt] IS NOT NULL AND [LegalHoldPlacedByAdminAccountId] IS NOT NULL AND [LegalHoldReference] IS NOT NULL)");
+  });
+  e.HasKey(x=>x.Id);e.Property(x=>x.Id).ValueGeneratedNever();e.Property(x=>x.ProposedPhoneNumberE164).HasMaxLength(13).IsRequired();
+  e.Property(x=>x.Status).HasConversion<int>();e.Property(x=>x.ReviewDecisionCode).HasMaxLength(40);e.Property(x=>x.FinalDecisionCode).HasMaxLength(40);e.Property(x=>x.LegalHoldReference).HasMaxLength(160);e.Property(x=>x.RowVersion).IsRowVersion();
+  e.HasOne<StudentAccount>().WithMany().HasForeignKey(x=>x.StudentAccountId).OnDelete(DeleteBehavior.Restrict);
+  e.HasOne<AdminAccount>().WithMany().HasForeignKey(x=>x.ReviewerAdminAccountId).OnDelete(DeleteBehavior.Restrict);
+  e.HasOne<AdminAccount>().WithMany().HasForeignKey(x=>x.ApproverAdminAccountId).OnDelete(DeleteBehavior.Restrict);
+  e.HasIndex(x=>new{x.StudentAccountId,x.SubmittedAt});e.HasIndex(x=>new{x.IsUnderLegalHold,x.RetentionDeadline});e.HasIndex(x=>x.Status);
+ }
+}
+public sealed class ExceptionalRecoveryEvidenceConfiguration:IEntityTypeConfiguration<ExceptionalRecoveryEvidence>
+{
+ public void Configure(EntityTypeBuilder<ExceptionalRecoveryEvidence> e)
+ {
+  e.ToTable("ExceptionalRecoveryEvidence","identity",t=>{
+   t.HasCheckConstraint("CK_RecoveryEvidence_Category","[Category] IN (1,2,3,4)");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Digest","DATALENGTH([Sha256Digest])=32");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Nonce","DATALENGTH([Nonce])=12");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Tag","DATALENGTH([AuthenticationTag])=16");
+   t.HasCheckConstraint("CK_RecoveryEvidence_Ciphertext","DATALENGTH([EncryptedSnapshot]) BETWEEN 1 AND 1048576");
+  });
+  e.HasKey(x=>x.Id);e.Property(x=>x.Id).ValueGeneratedNever();e.Property(x=>x.Category).HasConversion<int>();e.Property(x=>x.SourceType).HasMaxLength(40);e.Property(x=>x.SourceRecordId).HasMaxLength(128);e.Property(x=>x.Sha256Digest).HasColumnType("binary(32)");e.Property(x=>x.EncryptedSnapshot).HasColumnType("varbinary(max)");e.Property(x=>x.Nonce).HasColumnType("binary(12)");e.Property(x=>x.AuthenticationTag).HasColumnType("binary(16)");e.Property(x=>x.EncryptionKeyId).HasMaxLength(80);
+  e.HasOne<ExceptionalRecoveryCase>().WithMany().HasForeignKey(x=>x.CaseId).OnDelete(DeleteBehavior.Restrict);e.HasIndex(x=>new{x.CaseId,x.CapturedAt});
+ }
+}
+public sealed class ExceptionalRecoveryEvidenceAccessConfiguration:IEntityTypeConfiguration<ExceptionalRecoveryEvidenceAccess>
+{
+ public void Configure(EntityTypeBuilder<ExceptionalRecoveryEvidenceAccess> e)
+ {
+  e.ToTable("ExceptionalRecoveryEvidenceAccess","identity");e.HasKey(x=>x.Id);e.Property(x=>x.Id).ValueGeneratedNever();e.Property(x=>x.Action).HasConversion<int>();e.Property(x=>x.CorrelationId).HasMaxLength(80);
+  e.HasOne<ExceptionalRecoveryCase>().WithMany().HasForeignKey(x=>x.CaseId).OnDelete(DeleteBehavior.Restrict);e.HasOne<ExceptionalRecoveryEvidence>().WithMany().HasForeignKey(x=>x.EvidenceId).OnDelete(DeleteBehavior.Restrict);e.HasOne<AdminAccount>().WithMany().HasForeignKey(x=>x.ActorAdminAccountId).OnDelete(DeleteBehavior.Restrict);e.HasIndex(x=>new{x.CaseId,x.OccurredAt});
+ }
+}
