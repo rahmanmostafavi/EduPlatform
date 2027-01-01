@@ -68,6 +68,35 @@ public sealed class CoursePurchaseRepositorySqlServerTests
             Assert.True(await repository.HasEntitlementOrOpenPurchaseAsync(
                 paidStudent.Id, course.Id, version.Id, CancellationToken.None));
 
+            // Two students can purchase the same course, but each history/detail
+            // query must remain scoped to the authenticated student account.
+            var secondStudentPurchase = CoursePurchase.Create(
+                freeStudent.Id, course.Id, version.Id, teacher.Id, version.Title, version.VersionNumber,
+                "IRR", 100_000, 10_000, 8_000, now);
+            await repository.AddAsync(secondStudentPurchase, CancellationToken.None);
+
+            var paidStudentHistory = await context.CoursePurchases.AsNoTracking()
+                .Where(x => x.StudentAccountId == paidStudent.Id)
+                .Select(x => x.Id)
+                .ToListAsync();
+            var secondStudentHistory = await context.CoursePurchases.AsNoTracking()
+                .Where(x => x.StudentAccountId == freeStudent.Id)
+                .Select(x => x.Id)
+                .ToListAsync();
+
+            Assert.Equal(new[] { pending.Id }, paidStudentHistory);
+            Assert.Equal(new[] { secondStudentPurchase.Id }, secondStudentHistory);
+
+            var otherStudentsPurchase = await context.CoursePurchases.AsNoTracking()
+                .Where(x => x.Id == secondStudentPurchase.Id && x.StudentAccountId == paidStudent.Id)
+                .SingleOrDefaultAsync();
+            var ownPurchase = await context.CoursePurchases.AsNoTracking()
+                .Where(x => x.Id == pending.Id && x.StudentAccountId == paidStudent.Id)
+                .SingleOrDefaultAsync();
+
+            Assert.Null(otherStudentsPurchase);
+            Assert.NotNull(ownPurchase);
+
             var freeCourse = Course.Create(teacher.Id, "math", 7, "تمرین رایگان", "دوره رایگان آزمایشی", now);
             var freeVersion = freeCourse.Versions.Single();
             var freeSectionId = freeVersion.AddSection("بخش اول", 0, now);
