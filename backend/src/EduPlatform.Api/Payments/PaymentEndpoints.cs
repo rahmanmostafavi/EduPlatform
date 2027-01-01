@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Application.Commerce;
+using EduPlatform.Api.Identity;
 
 namespace EduPlatform.Api.Payments;
 
@@ -171,7 +172,9 @@ public static class PaymentEndpoints
                     title: "Payment confirmation could not be completed.",
                     statusCode: StatusCodes.Status500InternalServerError);
             }
-        }).AllowAnonymous();
+        }).AllowAnonymous()
+            .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+                IdentityRateLimitDescriptors.PaymentAttempt("payment.confirm")));
 
         return endpoints;
     }
