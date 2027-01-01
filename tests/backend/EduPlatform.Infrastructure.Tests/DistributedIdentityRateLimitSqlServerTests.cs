@@ -155,7 +155,7 @@ public sealed class DistributedIdentityRateLimitSqlServerTests
                 Enumerable.Range(33, 32).Select(value => (byte)value).ToArray());
             var rotationBuckets = Enumerable.Range(0, 8)
                 .Select(index => new IdentityRateLimitBucket(
-                    $"rotation.{index}", "account:rotation", 2, 2))
+                    $"rotation.{index}", "account:rotation", 120, 2))
                 .ToArray();
 
             var previousOnlyStore = CreateStore(databaseBuilder.ConnectionString, previousKey);
