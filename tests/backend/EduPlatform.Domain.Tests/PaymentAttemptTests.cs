@@ -212,4 +212,48 @@ public sealed class PaymentAttemptTests
             attempt.RecordInquiry(leaseId,"Unknown",now.AddMinutes(2),now.AddMinutes(3),"timeout"));
     }
 
+
+    [Fact]
+    public void ManualReviewAfterTwelveRecordedInquiriesDoesNotIncrementProviderCount()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddDays(8));
+        for(var i=0;i<12;i++)
+        {
+            var leaseId=Guid.NewGuid();
+            var checkedAt=now.AddMinutes(i+1);
+            attempt.AssignInquiryLease(leaseId,checkedAt.AddMinutes(5));
+            attempt.RecordInquiry(leaseId,"Unknown",checkedAt,checkedAt.AddMinutes(1),"Timeout");
+        }
+
+        var reviewAt=now.AddMinutes(20);
+        var reviewLease=Guid.NewGuid();
+        attempt.AssignInquiryLease(reviewLease,reviewAt.AddMinutes(5));
+        attempt.RecordInquiry(reviewLease,"ManualReviewRequired",reviewAt,null,"MaximumInquiryCountReached");
+
+        Assert.Equal(12,attempt.InquiryCount);
+        Assert.Equal("ManualReviewRequired",attempt.LastInquiryOutcome);
+        Assert.Equal("MaximumInquiryCountReached",attempt.LastInquiryErrorCode);
+        Assert.Null(attempt.NextInquiryAt);
+        Assert.Equal(PaymentAttemptStatus.Initiating,attempt.Status);
+    }
+
+    [Fact]
+    public void ManualReviewAtSevenDayBoundaryDoesNotMarkPaymentAsFailed()
+    {
+        var now=DateTimeOffset.UtcNow;
+        var attempt=PaymentAttempt.Create(Guid.NewGuid(),"test","key-1",now,now.AddDays(8));
+        var reviewAt=now.AddDays(7);
+        var leaseId=Guid.NewGuid();
+        attempt.AssignInquiryLease(leaseId,reviewAt.AddMinutes(5));
+        attempt.RecordInquiry(leaseId,"ManualReviewRequired",reviewAt,null,"MaximumInquiryAgeReached");
+
+        Assert.Equal(0,attempt.InquiryCount);
+        Assert.Equal(PaymentAttemptStatus.Initiating,attempt.Status);
+        Assert.Null(attempt.FailureCode);
+        Assert.Null(attempt.FailedAt);
+        Assert.Null(attempt.NextInquiryAt);
+        Assert.Equal("ManualReviewRequired",attempt.LastInquiryOutcome);
+    }
+
 }
