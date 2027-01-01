@@ -131,3 +131,34 @@ public sealed class ExceptionalRecoveryEvidenceAccess
         return new(){Id=Guid.NewGuid(),CaseId=caseId,EvidenceId=evidenceId,ActorAdminAccountId=actor,Action=action,OccurredAt=at,Succeeded=succeeded,CorrelationId=correlation};
     }
 }
+
+
+/// <summary>Append-only record of every legal-hold placement and release for a recovery case.</summary>
+public enum ExceptionalRecoveryLegalHoldAction { Placed=1, Released=2 }
+public sealed class ExceptionalRecoveryLegalHoldEvent
+{
+    private ExceptionalRecoveryLegalHoldEvent() { }
+    public Guid Id { get; private set; }
+    public Guid CaseId { get; private set; }
+    public Guid ActorAdminAccountId { get; private set; }
+    public ExceptionalRecoveryLegalHoldAction Action { get; private set; }
+    public string? Reference { get; private set; }
+    public DateTimeOffset OccurredAt { get; private set; }
+
+    public static ExceptionalRecoveryLegalHoldEvent Place(Guid caseId, Guid adminId, string reference, DateTimeOffset at)
+    {
+        if (string.IsNullOrWhiteSpace(reference) || reference.Length > 160)
+            throw new ArgumentException("A bounded legal basis reference is required.", nameof(reference));
+        return Create(caseId, adminId, ExceptionalRecoveryLegalHoldAction.Placed, reference.Trim(), at);
+    }
+
+    public static ExceptionalRecoveryLegalHoldEvent Release(Guid caseId, Guid adminId, DateTimeOffset at) =>
+        Create(caseId, adminId, ExceptionalRecoveryLegalHoldAction.Released, null, at);
+
+    private static ExceptionalRecoveryLegalHoldEvent Create(Guid caseId, Guid adminId, ExceptionalRecoveryLegalHoldAction action, string? reference, DateTimeOffset at)
+    {
+        if (caseId == Guid.Empty || adminId == Guid.Empty || !Enum.IsDefined(action))
+            throw new ArgumentException("A valid case, administrator and action are required.");
+        return new() { Id = Guid.NewGuid(), CaseId = caseId, ActorAdminAccountId = adminId, Action = action, Reference = reference, OccurredAt = at };
+    }
+}

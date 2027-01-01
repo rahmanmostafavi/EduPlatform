@@ -43,3 +43,18 @@ public sealed class ExceptionalRecoveryEvidenceAccessConfiguration:IEntityTypeCo
   e.HasOne<ExceptionalRecoveryCase>().WithMany().HasForeignKey(x=>x.CaseId).OnDelete(DeleteBehavior.Restrict);e.HasOne<ExceptionalRecoveryEvidence>().WithMany().HasForeignKey(x=>x.EvidenceId).OnDelete(DeleteBehavior.Restrict);e.HasOne<AdminAccount>().WithMany().HasForeignKey(x=>x.ActorAdminAccountId).OnDelete(DeleteBehavior.Restrict);e.HasIndex(x=>new{x.CaseId,x.OccurredAt});
  }
 }
+public sealed class ExceptionalRecoveryLegalHoldEventConfiguration : IEntityTypeConfiguration<ExceptionalRecoveryLegalHoldEvent>
+{
+ public void Configure(EntityTypeBuilder<ExceptionalRecoveryLegalHoldEvent> e)
+ {
+  e.ToTable("ExceptionalRecoveryLegalHoldEvents", "identity", t => {
+   t.HasCheckConstraint("CK_RecoveryLegalHoldEvents_Action", "[Action] IN (1,2)");
+   t.HasCheckConstraint("CK_RecoveryLegalHoldEvents_Reference", "([Action]=1 AND [Reference] IS NOT NULL AND LEN([Reference]) BETWEEN 1 AND 160) OR ([Action]=2 AND [Reference] IS NULL)");
+  });
+  e.HasKey(x=>x.Id); e.Property(x=>x.Id).ValueGeneratedNever();
+  e.Property(x=>x.Action).HasConversion<int>(); e.Property(x=>x.Reference).HasMaxLength(160);
+  e.HasOne<ExceptionalRecoveryCase>().WithMany().HasForeignKey(x=>x.CaseId).OnDelete(DeleteBehavior.Restrict);
+  e.HasOne<AdminAccount>().WithMany().HasForeignKey(x=>x.ActorAdminAccountId).OnDelete(DeleteBehavior.Restrict);
+  e.HasIndex(x=>new{x.CaseId,x.OccurredAt});
+ }
+}
