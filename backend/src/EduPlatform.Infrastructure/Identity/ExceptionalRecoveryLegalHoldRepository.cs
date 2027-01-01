@@ -17,8 +17,11 @@ public sealed class ExceptionalRecoveryLegalHoldRepository(
                 x => x.Id == adminAccountId && x.Status == AdminAccountStatus.Active, ct);
             if (!adminIsActive) return false;
 
+            // Acquire an update lock before reading mutable case state. Under concurrent
+            // serializable requests this avoids shared-to-exclusive lock conversion deadlocks.
             var recoveryCase = await db.ExceptionalRecoveryCases
-                .SingleOrDefaultAsync(x => x.Id == caseId, ct);
+                .FromSqlInterpolated($"SELECT * FROM [identity].[ExceptionalRecoveryCases] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {caseId}")
+                .SingleOrDefaultAsync(ct);
             if (recoveryCase is null || recoveryCase.ClosedAt is null || recoveryCase.IsUnderLegalHold ||
                 occurredAt < recoveryCase.ClosedAt)
                 return false;
@@ -46,8 +49,11 @@ public sealed class ExceptionalRecoveryLegalHoldRepository(
                 x => x.Id == adminAccountId && x.Status == AdminAccountStatus.Active, ct);
             if (!adminIsActive) return false;
 
+            // Acquire an update lock before reading mutable case state. Under concurrent
+            // serializable requests this avoids shared-to-exclusive lock conversion deadlocks.
             var recoveryCase = await db.ExceptionalRecoveryCases
-                .SingleOrDefaultAsync(x => x.Id == caseId, ct);
+                .FromSqlInterpolated($"SELECT * FROM [identity].[ExceptionalRecoveryCases] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {caseId}")
+                .SingleOrDefaultAsync(ct);
             if (recoveryCase is null || !recoveryCase.IsUnderLegalHold ||
                 recoveryCase.LegalHoldPlacedAt is null || occurredAt < recoveryCase.LegalHoldPlacedAt)
                 return false;
