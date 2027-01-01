@@ -79,3 +79,13 @@ Status: engineering decomposition of the approved AUTH-000001 and DEV-000001 bas
 
 ## Atomic student sign-in and session creation
 - **AUTH-AC-037**: For student sign-in, account/phone validity, active-device limit evaluation, purpose-bound single-use OTP verification, session persistence, and the `session.created` audit event must be coordinated in one SQL Server transaction. If the account is inactive, the registered phone changed, or the two-device limit is reached, the OTP must remain unconsumed. Invalid-code attempt counters must commit without creating a session. If session or audit persistence fails after a valid OTP, the transaction must roll back OTP consumption and all session/audit writes. Concurrent sign-ins must never exceed two active sessions.
+
+
+## Exceptional account-recovery evidence retention
+- **AUTH-AC-038**: Every exceptional recovery case has a durable case identifier, immutable final-decision/closure timestamp, outcome, reviewer identity, approver identity, and references to the minimum technical/financial evidence actually relied upon. Do not copy unnecessary source records into the case.
+- **AUTH-AC-039**: Evidence review and approval are performed by distinct authorized identities. The reviewer cannot approve their own recommendation; every view, export, decision, and administrative action is access-audited.
+- **AUTH-AC-040**: Retain the relevant existing technical and financial evidence, its minimum necessary references, and the decision record for five years from the final decision/closure timestamp. The clock must not be reset by later reads, exports, or unrelated account activity.
+- **AUTH-AC-041**: Retained evidence is protected by least-privilege access and encryption in transit and at rest. Evidence access and export records must identify the actor, case, action, and timestamp without duplicating secrets or unnecessary personal data.
+- **AUTH-AC-042**: A legal hold may suspend scheduled deletion only when supported by a documented, authorized basis and a recorded scope. Removing a hold must restore the original retention deadline rather than starting a new five-year period.
+- **AUTH-AC-043**: At the five-year deadline, evidence is securely deleted or irreversibly anonymized unless a valid documented legal hold applies. The deletion process is idempotent, retryable, monitored, and produces an audit record that does not retain the deleted evidence itself.
+- **AUTH-AC-044**: Automated tests cover retention-boundary behavior, legal holds, hold release, failed/retried deletion, access authorization, access/export auditing, and prevention of premature deletion. Exceptional recovery remains disabled and fail-closed until these controls and SQL Server integration tests pass.
