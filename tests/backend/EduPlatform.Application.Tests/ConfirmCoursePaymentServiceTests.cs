@@ -60,6 +60,66 @@ public sealed class ConfirmCoursePaymentServiceTests
         Assert.False(gateway.WasCalled);
     }
 
+    [Fact]
+    public async Task RejectsPaymentAttemptInTerminalFailedStateBeforeCallingProvider()
+    {
+        var context = CreateContext() with { Status = PaymentAttemptStatus.Failed };
+        var gateway = new FakeGateway("sample", PaymentVerificationResult.Rejected("unused"));
+        var confirmations = new FakeConfirmationRepository();
+        var service = new ConfirmCoursePaymentService(
+            new FakeGatewayResolver(gateway), new FakeAttemptRepository(context), confirmations);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ConfirmAsync(context.AttemptId, new Dictionary<string, string>(), CancellationToken.None));
+
+        Assert.False(gateway.WasCalled);
+        Assert.Null(confirmations.AttemptId);
+    }
+
+    [Fact]
+    public async Task RejectsGatewayResolverReturningDifferentProviderBeforeVerification()
+    {
+        var context = CreateContext();
+        var gateway = new FakeGateway("different-provider", PaymentVerificationResult.Rejected("unused"));
+        var confirmations = new FakeConfirmationRepository();
+        var service = new ConfirmCoursePaymentService(
+            new MismatchedGatewayResolver(gateway), new FakeAttemptRepository(context), confirmations);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ConfirmAsync(context.AttemptId, new Dictionary<string, string>(), CancellationToken.None));
+
+        Assert.False(gateway.WasCalled);
+        Assert.Null(confirmations.AttemptId);
+    }
+
+    [Fact]
+    public async Task RejectsIncompleteVerifiedProviderResponsesWithoutPersistingPayment()
+    {
+        var context = CreateContext();
+        var incompleteResponses = new[]
+        {
+            new PaymentVerificationResult(true, null, "XXX", 8_000, 200, DateTimeOffset.UtcNow, null),
+            new PaymentVerificationResult(true, "stored-provider-reference", null, 8_000, 200, DateTimeOffset.UtcNow, null),
+            new PaymentVerificationResult(true, "stored-provider-reference", "XXX", null, 200, DateTimeOffset.UtcNow, null),
+            new PaymentVerificationResult(true, "stored-provider-reference", "XXX", 8_000, null, DateTimeOffset.UtcNow, null),
+            new PaymentVerificationResult(true, "stored-provider-reference", "XXX", 8_000, 200, null, null)
+        };
+
+        foreach (var incomplete in incompleteResponses)
+        {
+            var gateway = new FakeGateway("sample", incomplete);
+            var confirmations = new FakeConfirmationRepository();
+            var service = new ConfirmCoursePaymentService(
+                new FakeGatewayResolver(gateway), new FakeAttemptRepository(context), confirmations);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                service.ConfirmAsync(context.AttemptId, new Dictionary<string, string>(), CancellationToken.None));
+
+            Assert.True(gateway.WasCalled);
+            Assert.Null(confirmations.AttemptId);
+        }
+    }
+
     private static PaymentAttemptVerificationContext CreateContext() =>
         new(Guid.NewGuid(),Guid.NewGuid(),"sample","stored-provider-reference",PaymentAttemptStatus.Pending);
 
@@ -84,6 +144,11 @@ public sealed class ConfirmCoursePaymentServiceTests
         public Task<PaymentInitiationResult> InitiateAsync(PaymentInitiationRequest request,CancellationToken cancellationToken)=>throw new NotSupportedException();
         public Task<PaymentVerificationResult> VerifyAsync(PaymentVerificationRequest request,CancellationToken cancellationToken)
         { cancellationToken.ThrowIfCancellationRequested(); WasCalled=true; Request=request; return Task.FromResult(result); }
+    }
+
+    private sealed class MismatchedGatewayResolver(IPaymentGateway gateway) : IPaymentGatewayResolver
+    {
+        public IPaymentGateway Resolve(string providerCode) => gateway;
     }
 
     private sealed class FakeGatewayResolver(IPaymentGateway gateway) : IPaymentGatewayResolver
