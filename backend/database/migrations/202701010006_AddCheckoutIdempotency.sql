@@ -18,6 +18,8 @@ BEGIN
             FOREIGN KEY ([CourseId]) REFERENCES [content].[Courses] ([Id]),
         CONSTRAINT [FK_CheckoutIdempotencyRecords_CoursePurchases]
             FOREIGN KEY ([PurchaseId]) REFERENCES [commerce].[CoursePurchases] ([Id]),
+        CONSTRAINT [CK_CheckoutIdempotencyRecords_HashLengths]
+            CHECK (DATALENGTH([KeyHash]) = 32 AND DATALENGTH([RequestFingerprint]) = 32),
         CONSTRAINT [CK_CheckoutIdempotencyRecords_Expiry]
             CHECK ([ExpiresAt] > [CreatedAt])
     );
