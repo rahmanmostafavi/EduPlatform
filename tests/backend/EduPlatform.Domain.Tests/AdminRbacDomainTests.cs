@@ -211,4 +211,44 @@ public sealed class AdminRbacDomainTests
             now, id, null, null, id, "permission.grant", "admin-account-role-assignment",
             id, "reason", Guid.NewGuid(), "success"));
     }
+
+    [Theory]
+    [InlineData(true, "admin.course.offer.created", "admin.course.offer.create")]
+    [InlineData(false, "admin.course.offer.updated", "admin.course.offer.update")]
+    public void CourseOfferAuditRecordsExplicitAdministratorActorAndResource(
+        bool created, string expectedEvent, string expectedOperation)
+    {
+        var actorId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var courseId = Guid.NewGuid();
+        var occurredAt = DateTimeOffset.UtcNow;
+
+        var audit = SecurityAuditEvent.CreateAdminCourseOfferMutation(
+            occurredAt, actorId, sessionId, courseId, created);
+
+        Assert.Equal(expectedEvent, audit.EventType);
+        Assert.Equal(expectedOperation, audit.Operation);
+        Assert.Equal(actorId, audit.ActorAdminAccountId);
+        Assert.Equal(sessionId, audit.ActorSessionId);
+        Assert.Equal(courseId, audit.ResourceId);
+        Assert.Equal("course-offer", audit.ResourceType);
+        Assert.Equal("success", audit.Outcome);
+        Assert.Equal("admin", audit.Source);
+        Assert.False(string.IsNullOrWhiteSpace(audit.Reason));
+    }
+
+    [Fact]
+    public void CourseOfferAuditRejectsMissingActorSessionOrCourse()
+    {
+        var id = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+
+        Assert.Throws<ArgumentException>(() =>
+            SecurityAuditEvent.CreateAdminCourseOfferMutation(now, Guid.Empty, id, id, true));
+        Assert.Throws<ArgumentException>(() =>
+            SecurityAuditEvent.CreateAdminCourseOfferMutation(now, id, Guid.Empty, id, true));
+        Assert.Throws<ArgumentException>(() =>
+            SecurityAuditEvent.CreateAdminCourseOfferMutation(now, id, id, Guid.Empty, true));
+    }
+
 }
