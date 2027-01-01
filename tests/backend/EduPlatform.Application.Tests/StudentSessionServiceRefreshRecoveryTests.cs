@@ -42,7 +42,7 @@ public sealed class StudentSessionServiceRefreshRecoveryTests
         Assert.Equal(1, fixture.Repository.RotationCount);
         Assert.Equal(1, fixture.Repository.RevocationCount);
         Assert.NotNull(fixture.Repository.Session.RevokedAt);
-        Assert.Contains(fixture.Audit.Events, x => x.EventType == "session.refresh_reuse");
+        Assert.Contains(fixture.Repository.AuditEvents, x => x.EventType == "session.refresh_reuse");
     }
 
     private sealed class Fixture
@@ -109,6 +109,7 @@ public sealed class StudentSessionServiceRefreshRecoveryTests
         public StudentSession Session { get; } = session;
         public int RotationCount { get; private set; }
         public int RevocationCount { get; private set; }
+        public List<SecurityAuditEvent> AuditEvents { get; } = [];
 
         public Task<StudentSession?> GetByRefreshTokenHashAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
             Task.FromResult<StudentSession?>(Session.RefreshTokenHash == refreshTokenHash && Session.RevokedAt is null ? Session : null);
@@ -128,6 +129,7 @@ public sealed class StudentSessionServiceRefreshRecoveryTests
         public Task RevokeTokenFamilyAndAuditAsync(Guid tokenFamilyId, DateTimeOffset revokedAt,
             SecurityAuditEvent auditEvent, CancellationToken cancellationToken)
         {
+            AuditEvents.Add(auditEvent);
             if (Session.TokenFamilyId == tokenFamilyId)
             {
                 Session.Revoke(revokedAt);
