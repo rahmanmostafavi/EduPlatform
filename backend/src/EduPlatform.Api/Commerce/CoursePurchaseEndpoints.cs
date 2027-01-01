@@ -132,7 +132,9 @@ public static class CoursePurchaseEndpoints
         .WithTags("Course Purchases")
         .RequireAuthorization(policy => policy
             .RequireAuthenticatedUser()
-            .RequireClaim("account_type", "student"));
+            .RequireClaim("account_type", "student"))
+        .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("commerce.purchase.history")));
 
         endpoints.MapGet("/api/v1/purchases/{purchaseId:guid}", async Task<IResult> (
             Guid purchaseId,
@@ -180,7 +182,9 @@ public static class CoursePurchaseEndpoints
         .WithTags("Course Purchases")
         .RequireAuthorization(policy => policy
             .RequireAuthenticatedUser()
-            .RequireClaim("account_type", "student"));
+            .RequireClaim("account_type", "student"))
+        .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+            IdentityRateLimitDescriptors.StudentSubject("commerce.purchase.details")));
 
         return endpoints;
     }
