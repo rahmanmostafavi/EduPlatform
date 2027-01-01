@@ -58,7 +58,7 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
             var version = course.Versions.Single();
             var purchase = CoursePurchase.Create(
                 student.Id, course.Id, version.Id, teacher.Id, "Mathematics 7", 1,
-                "IRR", 100_000, 0, now.AddDays(-1));
+                "IRR", 100_000, 0, 8_000, now.AddDays(-1));
             const int attemptCount = 8;
             var attempts = Enumerable.Range(0, attemptCount)
                 .Select(index => PaymentAttempt.Create(
@@ -177,7 +177,7 @@ public sealed class PaymentAttemptInquiryLeaseConcurrencySqlServerTests
             secondStudent.VerifyPhone();
             var secondPurchase = CoursePurchase.Create(
                 secondStudent.Id, course.Id, version.Id, teacher.Id, "Mathematics 7", 1,
-                "IRR", 120_000, 0, now.AddMinutes(-2));
+                "IRR", 120_000, 0, 8_000, now.AddMinutes(-2));
             var secondAttempt = PaymentAttempt.Create(
                 secondPurchase.Id, "test-provider", "lease-race-worker-first", now.AddMinutes(-1), now.AddMinutes(30));
             await using (var seedSecond = new EduPlatformDbContext(options))
