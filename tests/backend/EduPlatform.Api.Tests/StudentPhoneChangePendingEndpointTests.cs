@@ -7,6 +7,8 @@ using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +36,7 @@ public sealed class StudentPhoneChangePendingEndpointTests
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<IIdentityRateLimitStore, AllowAllRateLimitStore>();
+                services.AddSingleton<IStartupFilter, LoopbackAddressStartupFilter>();
                 services.AddSingleton<IOptions<IdentityRateLimitOptions>>(
                     Options.Create(new IdentityRateLimitOptions()));
                 services.AddSingleton<IStudentPhoneChangeRequestRepository>(repository);
@@ -63,6 +66,19 @@ public sealed class StudentPhoneChangePendingEndpointTests
         Assert.Equal("Android SM-A556E", payload.GetProperty("deviceLabel").GetString());
         Assert.Equal("+989******780", payload.GetProperty("newPhoneNumberE164").GetString());
         Assert.Equal(request.Id, payload.GetProperty("id").GetGuid());
+    }
+
+    private sealed class LoopbackAddressStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress = IPAddress.Loopback;
+                await nextMiddleware();
+            });
+            next(app);
+        };
     }
 
     private sealed class AllowAllRateLimitStore : IIdentityRateLimitStore
