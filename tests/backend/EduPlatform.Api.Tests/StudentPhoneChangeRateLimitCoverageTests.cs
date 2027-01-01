@@ -48,11 +48,15 @@ public sealed class StudentPhoneChangeRateLimitCoverageTests
                 currentPhoneCode = "123456",
                 newPhoneCode = "654321"
             });
+        using var cancel = await client.PostAsJsonAsync(
+            "/api/v1/identity/phone/change/cancel",
+            new { requestId = Guid.NewGuid() });
 
         // The application service is intentionally absent in this test host.
         Assert.Equal(HttpStatusCode.ServiceUnavailable, requestCode.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, confirm.StatusCode);
-        Assert.Equal(2, store.Batches.Count);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, cancel.StatusCode);
+        Assert.Equal(3, store.Batches.Count);
         Assert.Equal(8, store.Batches[0].Length);
         Assert.Equal(4, store.Batches[1].Length);
         var requestBuckets = store.Batches[0];
