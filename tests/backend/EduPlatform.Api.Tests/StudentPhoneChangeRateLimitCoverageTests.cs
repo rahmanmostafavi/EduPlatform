@@ -44,7 +44,7 @@ public sealed class StudentPhoneChangeRateLimitCoverageTests
             "/api/v1/identity/phone/change/confirm",
             new
             {
-                newPhoneNumberE164 = "+989123456780",
+                requestId = Guid.NewGuid(),
                 currentPhoneCode = "123456",
                 newPhoneCode = "654321"
             });
