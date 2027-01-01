@@ -17,7 +17,7 @@ public static class CoursePurchaseEndpoints
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            if (request.CourseId == Guid.Empty)
+            if (request is null || request.CourseId == Guid.Empty)
                 return Results.BadRequest(new { error = "A valid course identifier is required." });
 
             var principal = httpContext.User;
