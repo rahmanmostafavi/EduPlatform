@@ -196,6 +196,20 @@ public sealed class StudentAccessTokenSessionValidationTests
             });
         });
 
+    private sealed class TestRemoteAddressStartupFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
+            app =>
+            {
+                app.Use(async (context, nextMiddleware) =>
+                {
+                    context.Connection.RemoteIpAddress ??= IPAddress.Loopback;
+                    await nextMiddleware();
+                });
+                next(app);
+            };
+    }
+
     private sealed class AllowAllTestIdentityRateLimitStore : IIdentityRateLimitStore
     {
         public Task<bool> TryConsumeAsync(
