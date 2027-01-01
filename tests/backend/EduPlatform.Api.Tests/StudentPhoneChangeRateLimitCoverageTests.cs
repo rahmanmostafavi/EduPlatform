@@ -51,12 +51,19 @@ public sealed class StudentPhoneChangeRateLimitCoverageTests
         using var cancel = await client.PostAsJsonAsync(
             "/api/v1/identity/phone/change/cancel",
             new { requestId = Guid.NewGuid() });
+        using var pending = await client.GetAsync(
+            "/api/v1/identity/phone/change/pending");
+        using var pendingById = await client.GetAsync(
+            $"/api/v1/identity/phone/change/pending/{Guid.NewGuid()}");
 
         // The application service is intentionally absent in this test host.
+        // Every route must fail closed, after consuming its account-scoped policy.
         Assert.Equal(HttpStatusCode.ServiceUnavailable, requestCode.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, confirm.StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, cancel.StatusCode);
-        Assert.Equal(3, store.Batches.Count);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, pending.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, pendingById.StatusCode);
+        Assert.Equal(5, store.Batches.Count);
         Assert.Equal(8, store.Batches[0].Length);
         Assert.Equal(4, store.Batches[1].Length);
         var requestBuckets = store.Batches[0];
