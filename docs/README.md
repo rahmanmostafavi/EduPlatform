@@ -35,7 +35,7 @@ This index is the entry point for the documentation currently maintained in this
 
 - [OTP abuse prevention and SMS cost controls](security/otp-abuse-and-sms-cost-controls.md) — layered per-phone, per-account, per-network, and global quotas.
 
-- [Student phone change and privacy-preserving account recovery](security/student-phone-change-and-account-recovery-contract.md) — approved policy; in-app notification/cancellation and exceptional recovery workflow remain to be implemented.
+- [Student phone change and privacy-preserving account recovery](security/student-phone-change-and-account-recovery-contract.md) — approved five-year evidence-retention policy; in-app notification and exceptional recovery implementation remain outstanding.
 
 - [Administrator bootstrap and first-time setup](operations/admin-bootstrap.md)
 - [Administrator permission authorization](security/admin-permission-authorization.md)

@@ -35,12 +35,14 @@ Recovery is a separate workflow. It must not weaken or bypass the normal phone-c
 7. Purchases, course entitlements, learning progress, exam results, and teacher interactions remain associated with the same account.
 8. Where an existing verified account channel is still available, the platform sends a security notice. The notice must not disclose OTPs, tokens, or unnecessary account data.
 
-## 4. Controls and audit
+## 4. Controls, audit, and evidence retention
 
 - Enforce rate limits, expiry, duplicate-request protection, and concurrency control for both normal changes and exceptional recovery.
 - Store OTP verifiers as keyed digests; never persist or log plaintext OTPs.
 - Record request, reviewer decision, administrator approval, evidence categories/reference IDs, cancellation, denial, and completion in tamper-resistant security audit records. Avoid copying unnecessary payment or personal data into audit payloads.
-- Require least-privilege access to recovery records and define an approved retention/deletion schedule before production.
+- Retain the technical and financial evidence actually relied upon for an exceptional account-recovery decision for **five years after the final decision/closure of that recovery case**. The retention applies only to existing, relevant platform evidence and its minimum necessary references/decision record; it does not authorize collecting student identity documents or legal identity details.
+- Restrict retained evidence to least-privilege support/security roles, encrypt it at rest and in transit, log every access/export, and prevent alteration or silent deletion during the retention period. At the end of five years, securely delete or irreversibly anonymize the retained recovery evidence unless a documented legal hold requires continued preservation.
+- The five-year period is a product retention decision, not a statement that a particular jurisdiction legally requires five years. Applicable legal obligations and privacy requirements must be checked before production deployment.
 - A support operator must not approve their own request; approval must be attributable to a distinct administrator identity.
 - Never expose a recovery route that accepts only a new phone number, a user-provided transaction reference, or a support-agent assertion.
 
@@ -50,8 +52,8 @@ The normal phone-change flow now has a persisted, ten-minute pending request bou
 
 Confirmation uses one SQL transaction for OTP pair verification/consumption, account phone update, pending-request completion, revocation of all active student sessions, and the security audit event. Failed OTP attempts are committed without changing the account or completing the request. A new request cannot be created from an inactive or unrelated session, and overlapping pending requests are protected by serializable transactions and filtered unique indexes.
 
-The account-level pending-request endpoint is a server-side notification feed, not a completed mobile notification experience. The mobile UI, persistent notification read/delivery state, push/SMS notification delivery, and operational monitoring remain unimplemented. The exceptional account-recovery workflow (when the old phone is unavailable) is also not implemented.
+The account-level pending-request endpoint is a server-side notification feed, not a completed mobile notification experience. The mobile UI, persistent notification read/delivery state, push/SMS notification delivery, and operational monitoring remain unimplemented. The exceptional account-recovery workflow (when the old phone is unavailable) is also not implemented. The five-year evidence-retention rule is approved policy only; retention storage, access auditing, legal-hold handling, and scheduled secure deletion have not yet been implemented or tested.
 
-Before this contract can be claimed as fully implemented, add and pass SQL Server integration tests for the new request repository, including concurrent request creation, concurrent confirmation, expiry/cancellation invalidation, and rollback on audit persistence failure. Add API authorization and end-to-end tests for the new request-ID contract, and implement the mobile notification experience only after the required UI design discussion and approval. Production notification delivery/monitoring and operational review procedures remain required.
+Before this contract can be claimed as fully implemented, add and pass SQL Server integration tests for the new request repository, including concurrent request creation, concurrent confirmation, expiry/cancellation invalidation, and rollback on audit persistence failure. Add API authorization and end-to-end tests for the new request-ID contract, and implement the mobile notification experience only after the required UI design discussion and approval. Production notification delivery/monitoring and operational review procedures remain required. The exceptional recovery workflow must not be enabled until its five-year retention controls and their tests are implemented.
 
 Until those controls and tests are complete, the exceptional recovery workflow is not available and the mobile in-app warning experience is incomplete. The normal dual-OTP phone-change flow must remain fail-closed and must not be weakened.
