@@ -253,7 +253,7 @@ public static class IdentityEndpoints
                 : Results.Ok(new
                 {
                     pending.Id,
-                    pending.NewPhoneNumberE164,
+                    newPhoneNumberE164 = MaskPhoneNumber(pending.NewPhoneNumberE164),
                     pending.RequestedAt,
                     pending.ExpiresAt,
                     status = pending.Status.ToString()
@@ -270,14 +270,17 @@ public static class IdentityEndpoints
             if (!TryGetStudentAccountId(httpContext.User, out var accountId))
                 return Results.Unauthorized();
 
-            var service = services.GetRequiredService<ChangeStudentPhoneNumberService>();
+            var service = services.GetService<ChangeStudentPhoneNumberService>();
+            if (service is null)
+                return Results.Problem(title: "Identity service is not configured.", statusCode: StatusCodes.Status503ServiceUnavailable);
+
             var pending = await service.GetPendingAsync(accountId, requestId, cancellationToken);
             return pending is null
                 ? Results.NotFound()
                 : Results.Ok(new
                 {
                     pending.Id,
-                    pending.NewPhoneNumberE164,
+                    newPhoneNumberE164 = MaskPhoneNumber(pending.NewPhoneNumberE164),
                     pending.RequestedAt,
                     pending.ExpiresAt,
                     status = pending.Status.ToString()
