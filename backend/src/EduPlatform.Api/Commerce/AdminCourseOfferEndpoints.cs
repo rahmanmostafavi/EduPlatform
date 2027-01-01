@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Api.Auth;
+using EduPlatform.Api.Identity;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Commerce;
 using EduPlatform.Domain.Content;
