@@ -3,6 +3,7 @@ using EduPlatform.Application.Identity;
 using EduPlatform.Application.Commerce;
 using EduPlatform.Domain.Commerce;
 using EduPlatform.Domain.Identity;
+using EduPlatform.Infrastructure.Identity;
 using EduPlatform.Api.Auth;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -118,6 +119,8 @@ public sealed class StudentAccessTokenSessionValidationTests
             services.AddSingleton<ICourseOfferRepository>(offers);
             services.AddSingleton<ICoursePurchaseRepository>(purchases);
             services.AddScoped<CreateCoursePurchaseService>();
+            services.AddSingleton<IIdentityRateLimitStore, AllowAllTestIdentityRateLimitStore>();
+            services.Configure<IdentityRateLimitOptions>(_ => { });
         });
         using var client = factory.CreateClient();
         var issuer = new AccessTokenIssuer(factory.Services.GetRequiredService<IConfiguration>(), TimeProvider.System);
@@ -188,6 +191,13 @@ public sealed class StudentAccessTokenSessionValidationTests
                 configureAdditionalServices?.Invoke(services);
             });
         });
+
+    private sealed class AllowAllTestIdentityRateLimitStore : IIdentityRateLimitStore
+    {
+        public Task<bool> TryConsumeAsync(
+            IReadOnlyCollection<IdentityRateLimitBucket> buckets,
+            CancellationToken cancellationToken) => Task.FromResult(true);
+    }
 
     private sealed class TestCourseOfferRepository(PublishedCourseOffer offer) : ICourseOfferRepository
     {
