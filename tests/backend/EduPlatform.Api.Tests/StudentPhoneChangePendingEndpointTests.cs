@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using EduPlatform.Api.Identity;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
 using EduPlatform.Infrastructure.Identity;
