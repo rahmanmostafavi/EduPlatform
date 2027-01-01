@@ -120,6 +120,39 @@ public sealed class CoursePurchaseRepositorySqlServerTests
             Assert.True(completedWithoutPayment.GrantsCourseEntitlement);
             Assert.True(await repository.HasEntitlementOrOpenPurchaseAsync(
                 freeStudent.Id, freeCourse.Id, freeVersion.Id, CancellationToken.None));
+
+            // Concurrent purchase creation for the same student/version must be
+            // serialized by the filtered unique index, even when both callers pass
+            // the application-level "already owned or pending" check beforehand.
+            var concurrentStudent = StudentAccount.Create("+989123456783", now);
+            concurrentStudent.VerifyPhone();
+            var concurrentCourse = Course.Create(teacher.Id, "math", 7, "خرید هم‌زمان", "آزمون رقابت خرید", now);
+            var concurrentVersion = concurrentCourse.Versions.Single();
+            var concurrentSectionId = concurrentVersion.AddSection("بخش اول", 0, now);
+            concurrentVersion.AddLesson(concurrentSectionId, "درس اول", LessonContentKind.Text, "نمونه", null, 0, now);
+            concurrentCourse.SubmitVersion(concurrentVersion.Id, now);
+            concurrentCourse.ApproveVersion(concurrentVersion.Id, Guid.NewGuid(), now);
+            context.StudentAccounts.Add(concurrentStudent);
+            context.Courses.Add(concurrentCourse);
+            await context.SaveChangesAsync();
+
+            var firstConcurrentPurchase = CoursePurchase.Create(
+                concurrentStudent.Id, concurrentCourse.Id, concurrentVersion.Id, teacher.Id,
+                concurrentVersion.Title, concurrentVersion.VersionNumber, "IRR", 100_000, 0, 8_000, now);
+            var secondConcurrentPurchase = CoursePurchase.Create(
+                concurrentStudent.Id, concurrentCourse.Id, concurrentVersion.Id, teacher.Id,
+                concurrentVersion.Title, concurrentVersion.VersionNumber, "IRR", 100_000, 0, 8_000, now);
+            var startRace = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstAttempt = TryAddPendingPurchaseAsync(options, firstConcurrentPurchase, now, startRace.Task);
+            var secondAttempt = TryAddPendingPurchaseAsync(options, secondConcurrentPurchase, now, startRace.Task);
+            startRace.SetResult();
+            var raceResults = await Task.WhenAll(firstAttempt, secondAttempt);
+
+            Assert.Single(raceResults.Where(succeeded => succeeded));
+            await using var verificationContext = new EduPlatformDbContext(options);
+            var persistedConcurrentPurchases = await verificationContext.CoursePurchases.CountAsync(
+                x => x.StudentAccountId == concurrentStudent.Id && x.CourseVersionId == concurrentVersion.Id);
+            Assert.Equal(1, persistedConcurrentPurchases);
         }
         finally
         {
@@ -129,6 +162,27 @@ public sealed class CoursePurchaseRepositorySqlServerTests
             await using var drop = master.CreateCommand();
             drop.CommandText = $"ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{databaseName}]";
             await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+
+    private static async Task<bool> TryAddPendingPurchaseAsync(
+        DbContextOptions<EduPlatformDbContext> options,
+        CoursePurchase purchase,
+        DateTimeOffset now,
+        Task start)
+    {
+        await start;
+        await using var context = new EduPlatformDbContext(options);
+        var repository = new CoursePurchaseRepository(context, new FixedTimeProvider(now));
+        try
+        {
+            await repository.AddAsync(purchase, CancellationToken.None);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            return false;
         }
     }
 
