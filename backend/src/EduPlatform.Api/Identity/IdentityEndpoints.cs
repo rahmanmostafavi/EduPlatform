@@ -326,6 +326,11 @@ public static class IdentityEndpoints
         return endpoints;
     }
 
+    private static string MaskPhoneNumber(string phoneNumberE164) =>
+        phoneNumberE164.Length >= 7
+            ? phoneNumberE164[..4] + new string('*', phoneNumberE164.Length - 7) + phoneNumberE164[^3..]
+            : "****";
+
     private static bool TryGetStudentAccountId(ClaimsPrincipal principal, out Guid accountId)
     {
         var subject = principal.FindFirstValue("sub") ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
