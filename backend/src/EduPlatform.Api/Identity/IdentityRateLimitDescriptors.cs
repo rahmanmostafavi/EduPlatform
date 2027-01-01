@@ -23,7 +23,7 @@ public static class IdentityRateLimitDescriptors
             ?? FindRequest<IdentityEndpoints.SignInRequestCode>(context)?.PhoneNumberE164
             ?? FindRequest<IdentityEndpoints.SignInVerifyCode>(context)?.PhoneNumberE164
             ?? FindRequest<IdentityEndpoints.ChangeStudentPhoneRequestCode>(context)?.NewPhoneNumberE164
-            ?? FindRequest<IdentityEndpoints.ConfirmStudentPhoneChangeRequest>(context)?.NewPhoneNumberE164);
+            );
 
     public static IdentityRateLimitDescriptor StudentOtpPhone(string actionId)
     {
