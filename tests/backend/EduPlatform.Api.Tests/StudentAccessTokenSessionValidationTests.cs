@@ -1,4 +1,6 @@
 using System.Net.Http.Json;
+using System.Net;
+using Microsoft.AspNetCore.Builder;
 using EduPlatform.Application.Identity;
 using EduPlatform.Application.Commerce;
 using EduPlatform.Domain.Commerce;
@@ -188,6 +190,7 @@ public sealed class StudentAccessTokenSessionValidationTests
                 services.RemoveAll<IStudentSessionRepository>();
                 services.AddSingleton<IStudentAccountRepository>(accounts);
                 services.AddSingleton<IStudentSessionRepository>(sessions);
+                services.AddSingleton<IStartupFilter, TestRemoteAddressStartupFilter>();
                 services.AddScoped<StudentSessionAuthorizationService>();
                 configureAdditionalServices?.Invoke(services);
             });
