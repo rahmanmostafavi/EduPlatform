@@ -20,7 +20,7 @@ public sealed class OtpChallengeCleanupWorker(
         {
             try
             {
-                await CleanupAsync(stoppingToken);
+                await CleanupOnceAsync(stoppingToken);
                 await timer.WaitForNextTickAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -30,7 +30,8 @@ public sealed class OtpChallengeCleanupWorker(
         }
     }
 
-    private async Task CleanupAsync(CancellationToken cancellationToken)
+    /// <summary>Runs one cleanup pass; exposed for deterministic integration testing.</summary>
+    public async Task CleanupOnceAsync(CancellationToken cancellationToken = default)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<EduPlatformDbContext>();
