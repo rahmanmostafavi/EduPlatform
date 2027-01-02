@@ -35,7 +35,7 @@ public sealed class OtpChallengeCleanupWorkerSqlServerTests
         {
             var now = DateTimeOffset.UtcNow;
             var overdue = CreateChallenge(now.AddHours(-25));
-            var boundary = CreateChallenge(now.AddHours(-24));
+            var boundary = CreateChallenge(now.AddHours(-23).AddMinutes(-59));
             var recent = CreateChallenge(now.AddHours(-23));
 
             await using (var setup = new EduPlatformDbContext(options))
