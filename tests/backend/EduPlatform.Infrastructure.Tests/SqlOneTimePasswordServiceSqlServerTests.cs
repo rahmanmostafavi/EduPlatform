@@ -181,6 +181,33 @@ public sealed class SqlOneTimePasswordServiceSqlServerTests
     }
 
     [Fact]
+    public async Task ConcurrentWrongAttemptsCannotExceedMaximumOrLeaveChallengeActive()
+    {
+        var connection = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connection)) return;
+        await using var database = await TestDatabase.CreateAsync(connection);
+        var delivery = new CapturingDelivery();
+        await using (var context = database.CreateContext())
+        {
+            var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+            await service.RequestCodeAsync(PhoneOne, CancellationToken.None);
+        }
+
+        var validCode = delivery.GetCode(PhoneOne);
+        var wrongCode = DifferentCode(validCode);
+        var outcomes = await Task.WhenAll(
+            Enumerable.Range(0, OtpChallenge.MaximumAttempts + 3)
+                .Select(_ => VerifyWrongInNewContextAsync(database, delivery, wrongCode)));
+
+        Assert.All(outcomes, result => Assert.False(result));
+        await using var verification = database.CreateContext();
+        var challenge = await verification.OtpChallenges.AsNoTracking().SingleAsync();
+        Assert.Equal(OtpChallengeStatus.Locked, challenge.Status);
+        Assert.Equal(OtpChallenge.MaximumAttempts, challenge.Attempts);
+        Assert.All(challenge.CodeHash, value => Assert.Equal(0, value));
+    }
+
+    [Fact]
     public async Task CodeCannotBeVerifiedForAnotherPurpose()
     {
         var connection = Environment.GetEnvironmentVariable("EDUPLATFORM_SQLSERVER_TEST_CONNECTION");
@@ -210,6 +237,14 @@ public sealed class SqlOneTimePasswordServiceSqlServerTests
         await using var context = database.CreateContext();
         var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
         return await service.VerifyCodeAsync(PhoneOne, code, CancellationToken.None);
+    }
+
+    private static async Task<bool> VerifyWrongInNewContextAsync(
+        TestDatabase database, CapturingDelivery delivery, string wrongCode)
+    {
+        await using var context = database.CreateContext();
+        var service = new SqlOneTimePasswordService(context, delivery, TimeProvider.System, HmacKey);
+        return await service.VerifyCodeAsync(PhoneOne, wrongCode, CancellationToken.None);
     }
 
     private static async Task<bool> RequestInNewContextAsync(TestDatabase database, CapturingDelivery delivery)
