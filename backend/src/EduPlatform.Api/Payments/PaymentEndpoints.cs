@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduPlatform.Application.Commerce;
+using EduPlatform.Api.Identity;
 
 namespace EduPlatform.Api.Payments;
 
@@ -26,13 +27,18 @@ public static class PaymentEndpoints
                     statusCode: StatusCodes.Status503ServiceUnavailable);
             }
 
-            if (httpContext.User.Identity?.IsAuthenticated != true)
+            if (httpContext.User.Identity?.IsAuthenticated != true ||
+                !string.Equals(httpContext.User.FindFirst("account_type")?.Value, "student", StringComparison.Ordinal))
                 return Results.Unauthorized();
 
             var subject = httpContext.User.FindFirst("sub")?.Value ??
                 httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty)
+            if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty ||
+                !Guid.TryParse(httpContext.User.FindFirst("sid")?.Value, out var sessionId) || sessionId == Guid.Empty)
                 return Results.Unauthorized();
+
+            // JwtBearer OnTokenValidated performs the DB-backed student account/session
+            // validation centrally for every request carrying a student access token.
 
             var callbackBaseUrl = configuration["Payments:CallbackBaseUrl"];
             if (!Uri.TryCreate(callbackBaseUrl, UriKind.Absolute, out var callbackBaseUri) ||
@@ -98,7 +104,11 @@ public static class PaymentEndpoints
                     title: "Payment initiation could not be completed.",
                     statusCode: StatusCodes.Status500InternalServerError);
             }
-        }).AllowAnonymous();
+        }).RequireAuthorization(policy => policy
+            .RequireAuthenticatedUser()
+            .RequireClaim("account_type", "student"))
+            .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+                IdentityRateLimitDescriptors.StudentSubject("payment.start")));
 
         group.MapPost("/attempts/{attemptId:guid}/confirm", async Task<IResult> (
             Guid attemptId,
@@ -164,7 +174,9 @@ public static class PaymentEndpoints
                     title: "Payment confirmation could not be completed.",
                     statusCode: StatusCodes.Status500InternalServerError);
             }
-        }).AllowAnonymous();
+        }).AllowAnonymous()
+            .AddEndpointFilter(new DistributedIdentityRateLimitFilter(
+                IdentityRateLimitDescriptors.PaymentAttempt("payment.confirm")));
 
         return endpoints;
     }

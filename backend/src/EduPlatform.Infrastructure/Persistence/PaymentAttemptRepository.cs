@@ -44,23 +44,34 @@ public sealed class PaymentAttemptRepository(EduPlatformDbContext db) : IPayment
             throw new InvalidOperationException("Payment attempt has no provider reference to verify.");
         return new PaymentAttemptVerificationContext(attempt.Id,attempt.CoursePurchaseId,attempt.ProviderCode,attempt.ProviderPaymentReference,attempt.Status);
     }
-    public async Task<IReadOnlyList<PaymentAttemptInquiryContext>> GetDueForInquiryAsync(DateTimeOffset now,int batchSize,CancellationToken ct)
+    public async Task<IReadOnlyList<PaymentAttemptInquiryContext>> ClaimDueForInquiryAsync(DateTimeOffset now,Guid leaseId,DateTimeOffset leaseUntil,int batchSize,CancellationToken ct)
     {
         if(batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
-        return await db.PaymentAttempts.AsNoTracking()
-            .Where(x => (x.Status==PaymentAttemptStatus.Pending || x.Status==PaymentAttemptStatus.Expired) &&
-                x.NextInquiryAt!=null && x.NextInquiryAt<=now)
-            .OrderBy(x=>x.NextInquiryAt).ThenBy(x=>x.CreatedAt).Take(batchSize)
+        if(leaseId==Guid.Empty) throw new ArgumentException("Lease id is required.",nameof(leaseId));
+        if(leaseUntil<=now) throw new ArgumentOutOfRangeException(nameof(leaseUntil));
+        await db.Database.ExecuteSqlInterpolatedAsync($@"
+UPDATE TOP ({batchSize}) [commerce].[PaymentAttempts] WITH (UPDLOCK, READPAST, ROWLOCK, READCOMMITTEDLOCK)
+SET [InquiryLeaseId]={leaseId}, [InquiryLeaseUntil]={leaseUntil}
+WHERE [Status] IN ({(int)PaymentAttemptStatus.Initiating},{(int)PaymentAttemptStatus.Pending},{(int)PaymentAttemptStatus.Expired})
+  AND [NextInquiryAt] IS NOT NULL AND [NextInquiryAt]<={now}
+  AND ([InquiryLeaseUntil] IS NULL OR [InquiryLeaseUntil]<={now});",ct);
+        return await db.PaymentAttempts.AsNoTracking().Where(x=>x.InquiryLeaseId==leaseId)
+            .OrderBy(x=>x.NextInquiryAt).ThenBy(x=>x.CreatedAt)
             .Select(x=>new PaymentAttemptInquiryContext(x.Id,x.CoursePurchaseId,x.ProviderCode,x.IdempotencyKey,
-                x.ProviderPaymentReference,x.InquiryCount,x.NextInquiryAt,x.Status))
+                x.ProviderPaymentReference,x.CreatedAt,x.InquiryCount,x.NextInquiryAt,x.Status))
             .ToListAsync(ct);
     }
-    public async Task RecordInquiryAsync(Guid attemptId,string outcome,DateTimeOffset checkedAt,DateTimeOffset nextInquiryAt,string? errorCode,CancellationToken ct)
+    public async Task RecordInquiryAsync(Guid attemptId,Guid leaseId,string outcome,DateTimeOffset checkedAt,DateTimeOffset? nextInquiryAt,string? errorCode,CancellationToken ct)
     {
-        var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId,ct)
-            ?? throw new KeyNotFoundException("Payment attempt not found.");
-        attempt.RecordInquiry(outcome,checkedAt,nextInquiryAt,errorCode);
+        // Serialize lease-owner writes with payment confirmation. Without this transaction,
+        // a worker could read an active lease, lose it to a callback that marks the attempt
+        // succeeded, and then overwrite the terminal state with its stale retry result.
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
+        var attempt=await db.PaymentAttempts.SingleOrDefaultAsync(x=>x.Id==attemptId && x.InquiryLeaseId==leaseId,ct)
+            ?? throw new InvalidOperationException("Inquiry lease expired or is no longer owned by this worker.");
+        attempt.RecordInquiry(leaseId,outcome,checkedAt,nextInquiryAt,errorCode);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
     }
     public Task<int> ExpireDueAsync(DateTimeOffset now,CancellationToken ct) =>
         db.PaymentAttempts

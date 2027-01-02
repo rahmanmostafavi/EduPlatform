@@ -1,5 +1,5 @@
-using System.Threading.RateLimiting;
 using EduPlatform.Api.Auth;
+using EduPlatform.Application.Identity;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -7,12 +7,30 @@ using System.Security.Cryptography;
 using EduPlatform.Api.Identity;
 using EduPlatform.Api.Catalog;
 using EduPlatform.Api.Payments;
+using EduPlatform.Api.Commerce;
+using EduPlatform.Api.Media;
 using EduPlatform.Infrastructure;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
+using EduPlatform.Api.Network;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (builder.Environment.IsProduction())
+    EduPlatform.Api.ProductionReadinessGuard.Validate(builder.Configuration);
+
+var hasTrustedProxies = TrustedProxyConfiguration.Configure(
+    new ForwardedHeadersOptions(), builder.Configuration);
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    TrustedProxyConfiguration.Configure(options, builder.Configuration));
+
+builder.Services.AddOptions<IdentityRateLimitOptions>()
+    .Bind(builder.Configuration.GetSection("IdentityRateLimiting:Limits"))
+    .Validate(options => options.IsValid, "Identity rate-limit policy values are outside their allowed bounds.")
+    .ValidateOnStart();
+
 builder.Services.AddHealthChecks();
+builder.Services.AddSingleton<IAuthorizationPolicyProvider, AdminPermissionPolicyProvider>();
 builder.Services.AddAuthorization();
 builder.Services.AddSingleton(TimeProvider.System);
 
@@ -28,10 +46,6 @@ if (hasSigningConfiguration &&
     throw new InvalidOperationException("Authentication signing key (>=32 bytes), issuer, and audience must all be configured.");
 }
 
-// Keep the bearer handler available even in an unconfigured environment so public
-// endpoints remain usable and protected endpoints return 401 instead of bypassing
-// authorization or failing because no authentication handler is registered.
-// The ephemeral fallback key is never exposed through AccessTokenIssuer.
 var effectiveSigningKey = hasSigningConfiguration
     ? signingKey!
     : Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
@@ -53,39 +67,62 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromSeconds(30)
         };
+
+        // Student JWTs are only accepted while their account and server-side
+        // session remain active. This applies consistently before endpoint
+        // authorization, rather than relying on each API handler to remember it.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                if (!string.Equals(
+                    principal?.FindFirst("account_type")?.Value,
+                    "student",
+                    StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                var subject = principal?.FindFirst("sub")?.Value
+                    ?? principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                if (!Guid.TryParse(subject, out var studentAccountId) || studentAccountId == Guid.Empty ||
+                    !Guid.TryParse(principal?.FindFirst("sid")?.Value, out var sessionId) || sessionId == Guid.Empty)
+                {
+                    context.Fail("Student access token is missing a valid account or session binding.");
+                    return;
+                }
+
+                var authorization = context.HttpContext.RequestServices
+                    .GetService<StudentSessionAuthorizationService>();
+                if (authorization is null ||
+                    !await authorization.IsSessionActiveAsync(studentAccountId, sessionId, context.HttpContext.RequestAborted))
+                {
+                    context.Fail("Student account or server-side session is inactive.");
+                }
+            }
+        };
     });
 
 if (hasSigningConfiguration)
 {
     builder.Services.AddScoped<AccessTokenIssuer>();
 }
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("identity-otp", context => RateLimitPartition.GetFixedWindowLimiter(
-        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        factory: _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 4,
-            Window = TimeSpan.FromMinutes(1),
-            AutoReplenishment = true,
-            QueueLimit = 0
-        }));
-});
-
 var sqlServerConnectionString = builder.Configuration.GetConnectionString("EduPlatform");
 if (!string.IsNullOrWhiteSpace(sqlServerConnectionString))
 {
-    builder.Services.AddEduPlatformInfrastructure(sqlServerConnectionString);
+    builder.Services.AddEduPlatformInfrastructure(
+        sqlServerConnectionString,
+        builder.Configuration["Identity:Otp:HmacKey"]);
+    builder.Services.AddScoped<IAuthorizationHandler, AdminPermissionAuthorizationHandler>();
 }
 
 var app = builder.Build();
 
+if (hasTrustedProxies)
+    app.UseForwardedHeaders();
+
 app.UseRouting();
-app.UseRateLimiter();
-// Always enforce authorization metadata. If signing is not configured, the default
-// bearer handler is unavailable and protected endpoints fail closed instead of running
-// without authorization middleware.
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -98,9 +135,14 @@ app.MapGet("/api/v1/health", () => Results.Ok(new
 
 app.MapHealthChecks("/health");
 app.MapIdentityEndpoints();
+app.MapStudentAccountDeletionEndpoints();
 app.MapTeacherIdentityEndpoints();
+app.MapAdminIdentityEndpoints();
 app.MapCatalogEndpoints();
+app.MapAdminCourseOfferEndpoints();
+app.MapCoursePurchaseEndpoints();
 app.MapPaymentEndpoints();
+app.MapOfflineMediaLicenseEndpoints();
 
 app.Run();
 

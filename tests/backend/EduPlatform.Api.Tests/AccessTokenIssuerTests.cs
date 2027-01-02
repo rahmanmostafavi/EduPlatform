@@ -13,14 +13,7 @@ public sealed class AccessTokenIssuerTests
         var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
         var accountId = Guid.NewGuid();
         var sessionId = Guid.NewGuid();
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Authentication:SigningKey"] = "a-test-signing-key-with-at-least-32-bytes",
-                ["Authentication:Issuer"] = "EduPlatform.Tests",
-                ["Authentication:Audience"] = "EduPlatform.Student"
-            })
-            .Build();
+        var configuration = CreateConfiguration();
 
         var issued = new AccessTokenIssuer(configuration, new FixedTimeProvider(now))
             .Issue(accountId, sessionId);
@@ -38,19 +31,9 @@ public sealed class AccessTokenIssuerTests
     [Fact]
     public void IssueTeacherCreatesTokenWithTeacherAccountTypeAndRole()
     {
-        var now = new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero);
         var accountId = Guid.NewGuid();
         var sessionId = Guid.NewGuid();
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Authentication:SigningKey"] = "a-test-signing-key-with-at-least-32-bytes",
-                ["Authentication:Issuer"] = "EduPlatform.Tests",
-                ["Authentication:Audience"] = "EduPlatform.Student"
-            })
-            .Build();
-
-        var issued = new AccessTokenIssuer(configuration, new FixedTimeProvider(now))
+        var issued = new AccessTokenIssuer(CreateConfiguration(), new FixedTimeProvider(DateTimeOffset.UtcNow))
             .IssueTeacher(accountId, sessionId);
         var parsed = new JwtSecurityTokenHandler().ReadJwtToken(issued.Token);
 
@@ -61,18 +44,24 @@ public sealed class AccessTokenIssuerTests
     }
 
     [Fact]
+    public void IssueAdminCreatesTokenWithIsolatedAdminAccountType()
+    {
+        var accountId = Guid.NewGuid();
+        var sessionId = Guid.NewGuid();
+        var issued = new AccessTokenIssuer(CreateConfiguration(), new FixedTimeProvider(DateTimeOffset.UtcNow))
+            .IssueAdmin(accountId, sessionId);
+        var parsed = new JwtSecurityTokenHandler().ReadJwtToken(issued.Token);
+
+        Assert.Equal(accountId.ToString(), parsed.Subject);
+        Assert.Equal(sessionId.ToString(), parsed.Claims.Single(x => x.Type == "sid").Value);
+        Assert.Equal("admin", parsed.Claims.Single(x => x.Type == "account_type").Value);
+        Assert.Equal("Administrator", parsed.Claims.Single(x => x.Type == "role").Value);
+    }
+
+    [Fact]
     public void IssueStudentMarksTokenAsStudent()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Authentication:SigningKey"] = "a-test-signing-key-with-at-least-32-bytes",
-                ["Authentication:Issuer"] = "EduPlatform.Tests",
-                ["Authentication:Audience"] = "EduPlatform.Student"
-            })
-            .Build();
-
-        var issued = new AccessTokenIssuer(configuration, new FixedTimeProvider(DateTimeOffset.UtcNow))
+        var issued = new AccessTokenIssuer(CreateConfiguration(), new FixedTimeProvider(DateTimeOffset.UtcNow))
             .Issue(Guid.NewGuid(), Guid.NewGuid());
         var parsed = new JwtSecurityTokenHandler().ReadJwtToken(issued.Token);
 
@@ -83,14 +72,20 @@ public sealed class AccessTokenIssuerTests
     [Fact]
     public void IssueRejectsMissingOrWeakSigningConfiguration()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>())
-            .Build();
-
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
         var issuer = new AccessTokenIssuer(configuration, new FixedTimeProvider(DateTimeOffset.UtcNow));
-
         Assert.Throws<InvalidOperationException>(() => issuer.Issue(Guid.NewGuid(), Guid.NewGuid()));
     }
+
+    private static IConfiguration CreateConfiguration() =>
+        new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Authentication:SigningKey"] = "a-test-signing-key-with-at-least-32-bytes",
+                ["Authentication:Issuer"] = "EduPlatform.Tests",
+                ["Authentication:Audience"] = "EduPlatform.Student"
+            })
+            .Build();
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {

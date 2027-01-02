@@ -4,11 +4,14 @@ using System.Net.Http.Json;
 using EduPlatform.Api.Auth;
 using EduPlatform.Application.Identity;
 using EduPlatform.Domain.Identity;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 using Xunit;
 
 namespace EduPlatform.Api.Tests;
@@ -32,9 +35,34 @@ public sealed class TeacherEndpointAuthorizationTests
             isPubliclyVisible = true
         });
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal("Initial Teacher", factory.Profile.DisplayName);
         Assert.False(factory.Profile.IsPubliclyVisible);
+    }
+
+    [Fact]
+    public async Task AdministratorIdentityEndpointsFailClosedWhenSigningExistsButPersistenceIsMissing()
+    {
+        using var factory = new TeacherApiFactory();
+        using var client = factory.CreateClient();
+
+        var signIn = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in",
+            new { username = "admin", password = "invalid", totpCode = "000000", deviceLabel = "test" });
+        var recoverySignIn = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in/recovery",
+            new { username = "admin", password = "invalid", recoveryCode = "invalid", deviceLabel = "test" });
+        var refresh = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/refresh",
+            new { refreshToken = "invalid" });
+        var logout = await client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/logout",
+            new { refreshToken = "invalid" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, signIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, recoverySignIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refresh.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, logout.StatusCode);
     }
 
     [Fact]
@@ -88,34 +116,12 @@ public sealed class TeacherApiFactory : WebApplicationFactory<Program>
     public Guid TeacherId { get; } = Guid.NewGuid();
     public TeacherProfile Profile { get; }
 
-    private readonly string? _previousSigningKey = Environment.GetEnvironmentVariable("Authentication__SigningKey");
-    private readonly string? _previousIssuer = Environment.GetEnvironmentVariable("Authentication__Issuer");
-    private readonly string? _previousAudience = Environment.GetEnvironmentVariable("Authentication__Audience");
-    private readonly string? _previousConnectionString = Environment.GetEnvironmentVariable("ConnectionStrings__EduPlatform");
-
     public TeacherApiFactory(bool configureSigning = true)
     {
         _configureSigning = configureSigning;
-        // Program reads configuration while constructing the host; set environment values
-        // before WebApplicationFactory starts that host.
-        Environment.SetEnvironmentVariable("Authentication__SigningKey", configureSigning ? SigningKey : null);
-        Environment.SetEnvironmentVariable("Authentication__Issuer", configureSigning ? Issuer : null);
-        Environment.SetEnvironmentVariable("Authentication__Audience", configureSigning ? Audience : null);
-        Environment.SetEnvironmentVariable("ConnectionStrings__EduPlatform", "");
-
         _account = TeacherAccount.Create(TeacherId, "+989123456789", DateTimeOffset.UtcNow);
         _account.VerifyPhone();
         Profile = TeacherProfile.Create(TeacherId, "Initial Teacher", DateTimeOffset.UtcNow);
-    }
-
-    protected override void Dispose(bool disposing)
-    {
-        base.Dispose(disposing);
-        if (!disposing) return;
-        Environment.SetEnvironmentVariable("Authentication__SigningKey", _previousSigningKey);
-        Environment.SetEnvironmentVariable("Authentication__Issuer", _previousIssuer);
-        Environment.SetEnvironmentVariable("Authentication__Audience", _previousAudience);
-        Environment.SetEnvironmentVariable("ConnectionStrings__EduPlatform", _previousConnectionString);
     }
 
     public string CreateStudentToken(Guid subject) =>
@@ -150,6 +156,21 @@ public sealed class TeacherApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            // Pin the integration host's bearer validation parameters after application
+            // registrations, matching the student-session API test host while retaining
+            // the real JWT middleware and token validation events.
+            services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+            {
+                options.TokenValidationParameters.ValidIssuer = Issuer;
+                options.TokenValidationParameters.ValidAudience = Audience;
+                options.TokenValidationParameters.IssuerSigningKey =
+                    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey));
+                options.TokenValidationParameters.ValidateIssuer = true;
+                options.TokenValidationParameters.ValidateAudience = true;
+                options.TokenValidationParameters.ValidateIssuerSigningKey = true;
+                options.TokenValidationParameters.ValidateLifetime = true;
+            });
+
             services.AddSingleton<ITeacherAccountRepository>(new FakeTeacherAccounts(_account));
             services.AddSingleton<ITeacherProfileManagementRepository>(new FakeTeacherProfiles(Profile));
             services.AddScoped<UpdateTeacherProfileService>();

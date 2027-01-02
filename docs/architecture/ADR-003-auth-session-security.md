@@ -12,7 +12,7 @@ EduPlatform student accounts are identified by verified Iranian mobile numbers. 
 
 1. Phone OTP is the sole student sign-in factor in V1; the mobile number must be verified before account activation.
 2. Access tokens have a maximum lifetime of 15 minutes. They are short-lived and must not be used as refresh credentials.
-3. Refresh tokens have a maximum lifetime of 30 days and rotate on every successful refresh. The previous refresh token becomes invalid atomically.
+3. Refresh tokens have a rolling 30-day lifetime and rotate on every successful refresh. Each successful rotation resets the absolute refresh-token expiry to 30 days after rotation; 30-day inactivity remains an independent expiry condition. The previous refresh token becomes invalid atomically.
 4. A session expires after 30 days of inactivity, even if its refresh-token absolute expiry has not yet been reached.
 5. Logout revokes the current session. Security-sensitive account changes revoke all affected sessions.
 6. Refresh tokens are stored server-side only as cryptographic hashes. Raw refresh tokens are returned only once to the trusted client; logs and analytics must never contain them.
@@ -23,7 +23,7 @@ EduPlatform student accounts are identified by verified Iranian mobile numbers. 
 
 ## Phone-number change
 
-Changing the verified phone number requires OTP confirmation of both the current and proposed numbers, uniqueness enforcement, preservation of the permanent student identifier and all account history, an audit record, and revocation of existing sessions.
+Changing the verified phone number requires OTP confirmation of both the current and proposed numbers, uniqueness enforcement, preservation of the permanent student identifier and all account history, an audit record, and revocation of existing sessions. The two OTPs are bound to the dedicated `student-phone-change` purpose and are verified/consumed atomically by the in-memory implementation; sign-in and registration OTPs cannot authorize this operation.
 
 ## Implementation safeguards
 
@@ -35,6 +35,8 @@ Changing the verified phone number requires OTP confirmation of both the current
 - TLS is required for all non-local traffic.
 - Secrets are supplied through deployment secret configuration, not source control.
 
-## Not yet implemented
+## Implementation status (updated)
 
-This ADR captures the accepted baseline. The persistent StudentSession domain model, EF Core mapping, SQL Server schema migration (002), token-family identifier, unique refresh-token hash index, and row-version concurrency token are now implemented. Application-level session creation and refresh-token rotation, opaque token generation and SHA-256 hashing, and SQL serializable enforcement of the two-session device limit are implemented. OTP sign-in code request/verification endpoints, refresh-token rotation endpoint, and refresh-token-authenticated logout endpoint are now wired. The domain and infrastructure tests cover session creation/rotation/revocation and EF Core mapping. Signed access-token issuance (15-minute HS256) and JWT bearer validation configuration are implemented, gated on deployment-supplied signing key (minimum 32 bytes), issuer, and audience. Route-level authorization policies and session-aware access-token revocation are not yet applied. Refresh-token reuse detection with family revocation/audit, phone-change workflow, comprehensive security audit events, and production SMS delivery remain implementation work; therefore, the full production authentication/security lifecycle is still incomplete. The existing registration/verification slice must not be described as complete authentication.
+Implemented: persistent StudentSession domain and EF Core mapping; SQL Server migration (002), token-family identifier, unique refresh-token hash index and row-version concurrency; opaque refresh-token generation and SHA-256 storage; refresh rotation with a rolling 30-day expiry reset on each successful rotation; SQL serializable two-active-device limit; refresh-token reuse detection with family revocation and security audit; OTP sign-in request/verification, refresh, and refresh-token-authenticated logout endpoints; session creation/refresh/logout/reuse audit events; 15-minute HS256 access-token issuance; central JWT validation against active account/session state; and distributed SQL-backed identity rate limiting. Phone-number change now has authenticated request/confirm endpoints, requires the authenticated student account claim (account ID is never accepted from the request body), sends purpose-bound OTPs to both current and proposed numbers, rechecks new-number uniqueness, verifies/consumes both codes atomically, changes the phone in a serializable transaction, records a security audit event, and revokes every active student session.
+
+Outstanding: production SMS provider integration; production/staging validation of OTP delivery, phone-change recovery/support flow, device-limit flows, and deployment secrets/configuration. The OTP delivery implementation remains development-only and memory-backed. Therefore, the complete production authentication/security lifecycle is not yet production-ready; registration and verification alone must not be described as complete authentication.

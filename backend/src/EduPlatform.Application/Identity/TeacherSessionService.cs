@@ -9,13 +9,17 @@ public sealed class TeacherSessionService(
     ITeacherAccountRepository accountRepository,
     ITeacherSessionRepository sessionRepository,
     ISecurityAuditRepository auditRepository,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IIdentityTransaction? identityTransaction = null)
 {
     private static readonly TimeSpan RefreshTokenLifetime = TimeSpan.FromDays(30);
     private static readonly TimeSpan InactivityLimit = TimeSpan.FromDays(30);
     private const int MaximumActiveSessions = 3;
 
-    public async Task<CreatedTeacherSession?> CreateAsync(Guid teacherAccountId, string? deviceLabel, CancellationToken cancellationToken)
+    public Task<CreatedTeacherSession?> CreateAsync(Guid teacherAccountId, string? deviceLabel, CancellationToken cancellationToken) =>
+        ExecuteAsync(ct => CreateCoreAsync(teacherAccountId, deviceLabel, ct), result => result is not null, cancellationToken);
+
+    private async Task<CreatedTeacherSession?> CreateCoreAsync(Guid teacherAccountId, string? deviceLabel, CancellationToken cancellationToken)
     {
         var account = await accountRepository.GetByIdAsync(teacherAccountId, cancellationToken);
         if (account is null || account.Status != TeacherAccountStatus.Active) return null;
@@ -30,7 +34,10 @@ public sealed class TeacherSessionService(
         return new CreatedTeacherSession(session.Id, teacherAccountId, rawToken, session.RefreshTokenExpiresAt);
     }
 
-    public async Task<RotatedTeacherSession?> RotateAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    public Task<RotatedTeacherSession?> RotateAsync(string rawRefreshToken, CancellationToken cancellationToken) =>
+        ExecuteAsync(ct => RotateCoreAsync(rawRefreshToken, ct), _ => true, cancellationToken);
+
+    private async Task<RotatedTeacherSession?> RotateCoreAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512) return null;
         var currentHash = HashToken(rawRefreshToken);
@@ -63,9 +70,6 @@ public sealed class TeacherSessionService(
 
         if (!await sessionRepository.RotateWithHistoryAsync(session, consumedToken, cancellationToken))
         {
-            // A concurrent request won the one-time token rotation. Treat the losing use as replay
-            // and revoke every session in the token family rather than leaving a potentially stolen
-            // session active.
             await sessionRepository.RevokeTokenFamilyAsync(session.TokenFamilyId, now, cancellationToken);
             await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "teacher.session.refresh_reuse", session.TeacherAccountId, session.Id, "detected", "teacher"), cancellationToken);
             return null;
@@ -75,7 +79,10 @@ public sealed class TeacherSessionService(
         return new RotatedTeacherSession(session.Id, session.TeacherAccountId, replacementToken, session.RefreshTokenExpiresAt);
     }
 
-    public async Task<bool> RevokeByRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken)
+    public Task<bool> RevokeByRefreshTokenAsync(string rawRefreshToken, CancellationToken cancellationToken) =>
+        ExecuteAsync(ct => RevokeByRefreshTokenCoreAsync(rawRefreshToken, ct), result => result, cancellationToken);
+
+    private async Task<bool> RevokeByRefreshTokenCoreAsync(string rawRefreshToken, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(rawRefreshToken) || rawRefreshToken.Length > 512) return false;
         var session = await sessionRepository.GetByRefreshTokenHashAsync(HashToken(rawRefreshToken), cancellationToken);
@@ -86,6 +93,9 @@ public sealed class TeacherSessionService(
         await auditRepository.AppendAsync(SecurityAuditEvent.Create(now, "teacher.session.logout", session.TeacherAccountId, session.Id, "success", "teacher"), cancellationToken);
         return true;
     }
+
+    private Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> operation, Func<T, bool> shouldCommit, CancellationToken cancellationToken) =>
+        identityTransaction is null ? operation(cancellationToken) : identityTransaction.ExecuteAsync(operation, shouldCommit, cancellationToken);
 
     private static string CreateOpaqueToken() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(64))
         .TrimEnd('=').Replace('+', '-').Replace('/', '_');

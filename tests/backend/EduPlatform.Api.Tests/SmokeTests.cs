@@ -28,7 +28,7 @@ public sealed class SmokeTests : IDisposable
     {
         var response = await _client.GetAsync("/api/v1/health");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"Health endpoint returned {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
         using var payload = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync());
         var root = payload.RootElement;
         Assert.Equal("healthy", root.GetProperty("status").GetString());
@@ -41,7 +41,7 @@ public sealed class SmokeTests : IDisposable
     {
         var response = await _client.GetAsync("/health");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"Framework health endpoint returned {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
     }
 
     [Fact]
@@ -103,13 +103,55 @@ public sealed class SmokeTests : IDisposable
     }
 
     [Fact]
-    public async Task PaymentStartFailsClosedWhenProviderAndPersistenceAreNotConfigured()
+    public async Task PaymentStartRequiresStudentAuthentication()
     {
         var response = await _client.PostAsJsonAsync(
             "/api/v1/payments/attempts",
             new { purchaseId = Guid.NewGuid(), providerCode = "not-configured", idempotencyKey = "test-key" });
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminCourseOfferUpdateRequiresAdministratorAuthentication()
+    {
+        var response = await _client.PutAsJsonAsync(
+            $"/api/v1/admin/courses/{Guid.NewGuid()}/offer",
+            new
+            {
+                listPriceToman = 100_000,
+                discountToman = 10_000,
+                teacherRevenueShareBasisPoints = 8_000,
+                isAvailable = true
+            });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CoursePurchaseRequiresStudentAuthentication()
+    {
+        var response = await _client.PostAsJsonAsync(
+            "/api/v1/purchases",
+            new { courseId = Guid.NewGuid() });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task StudentPurchaseHistoryRequiresStudentAuthentication()
+    {
+        var response = await _client.GetAsync("/api/v1/purchases");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task StudentPurchaseDetailsRequireStudentAuthentication()
+    {
+        var response = await _client.GetAsync($"/api/v1/purchases/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     [Fact]
@@ -120,5 +162,27 @@ public sealed class SmokeTests : IDisposable
             new { callbackData = new Dictionary<string, string> { ["status"] = "success" } });
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AdministratorIdentityEndpointsFailClosedWhenIdentityAndSigningAreNotConfigured()
+    {
+        var signIn = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in",
+            new { username = "admin", password = "invalid", totpCode = "000000", deviceLabel = "test" });
+        var recoverySignIn = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/sign-in/recovery",
+            new { username = "admin", password = "invalid", recoveryCode = "invalid", deviceLabel = "test" });
+        var refresh = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/refresh",
+            new { refreshToken = "invalid" });
+        var logout = await _client.PostAsJsonAsync(
+            "/api/v1/admin-auth/session/logout",
+            new { refreshToken = "invalid" });
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, signIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, recoverySignIn.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, refresh.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, logout.StatusCode);
     }
 }

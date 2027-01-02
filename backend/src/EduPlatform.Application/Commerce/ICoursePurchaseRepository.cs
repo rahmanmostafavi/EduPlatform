@@ -5,10 +5,6 @@ namespace EduPlatform.Application.Commerce;
 /// <summary>Persistence boundary for student course purchases.</summary>
 public interface ICoursePurchaseRepository
 {
-    /// <summary>
-    /// Checks for an existing entitlement or an incomplete purchase for the same student,
-    /// course, and published version. The database must also enforce race-safe uniqueness.
-    /// </summary>
     Task<bool> HasEntitlementOrOpenPurchaseAsync(
         Guid studentAccountId,
         Guid courseId,
@@ -16,4 +12,23 @@ public interface ICoursePurchaseRepository
         CancellationToken cancellationToken);
 
     Task AddAsync(CoursePurchase purchase, CancellationToken cancellationToken);
+
+    Task<CoursePurchase?> GetExistingIdempotentAsync(
+        Guid studentAccountId,
+        Guid courseId,
+        byte[] keyHash,
+        byte[] requestFingerprint,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Atomically creates a purchase and its idempotency record, or returns the original
+    /// purchase for an identical, unexpired retry. The key hash is globally unique.
+    /// </summary>
+    Task<CoursePurchase> CreateIdempotentlyAsync(
+        CoursePurchase purchase,
+        byte[] keyHash,
+        byte[] requestFingerprint,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
 }

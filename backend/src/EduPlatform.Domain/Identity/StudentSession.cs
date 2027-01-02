@@ -55,7 +55,7 @@ public sealed class StudentSession
     public bool IsUsable(DateTimeOffset now, TimeSpan inactivityLimit) =>
         RevokedAt is null && RefreshTokenExpiresAt > now && LastActivityAt + inactivityLimit > now;
 
-    public void RotateRefreshToken(string currentHash, string replacementHash, DateTimeOffset now, TimeSpan inactivityLimit)
+    public void RotateRefreshToken(string currentHash, string replacementHash, DateTimeOffset now, TimeSpan inactivityLimit, TimeSpan refreshTokenLifetime)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(currentHash);
         ArgumentException.ThrowIfNullOrWhiteSpace(replacementHash);
@@ -64,9 +64,11 @@ public sealed class StudentSession
             throw new InvalidOperationException("Refresh token does not match the active session.");
         if (replacementHash.Length != 64) throw new ArgumentException("Refresh-token hash must be a SHA-256 hex digest.", nameof(replacementHash));
         if (replacementHash == currentHash) throw new ArgumentException("Refresh token must rotate to a new value.", nameof(replacementHash));
+        if (refreshTokenLifetime <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(refreshTokenLifetime));
 
         RefreshTokenHash = replacementHash;
         LastActivityAt = now;
+        RefreshTokenExpiresAt = now.Add(refreshTokenLifetime);
     }
 
     public void Revoke(DateTimeOffset now)

@@ -38,9 +38,11 @@ public sealed class StudentSignInService(
         if (account is null || account.Status != StudentAccountStatus.Active)
             return null;
 
-        if (!await otpService.VerifyCodeAsync(phoneNumberE164, code, cancellationToken))
-            return null;
-
-        return await sessionService.CreateAsync(account.Id, deviceLabel, cancellationToken);
+        return await sessionService.CreateAfterOtpVerificationAsync(
+            account.Id,
+            phoneNumberE164,
+            deviceLabel,
+            token => otpService.VerifyCodeAsync(phoneNumberE164, code, token),
+            cancellationToken);
     }
 }

@@ -16,6 +16,9 @@ public sealed class AccessTokenIssuer(IConfiguration configuration, TimeProvider
     public IssuedAccessToken IssueTeacher(Guid teacherAccountId, Guid sessionId) =>
         IssueForAccount(teacherAccountId, sessionId, "teacher", "Teacher");
 
+    public IssuedAccessToken IssueAdmin(Guid adminAccountId, Guid sessionId) =>
+        IssueForAccount(adminAccountId, sessionId, "admin", "Administrator");
+
     private IssuedAccessToken IssueForAccount(Guid accountId, Guid sessionId, string accountType, string role)
     {
         if (accountId == Guid.Empty || sessionId == Guid.Empty)

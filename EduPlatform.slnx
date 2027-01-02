@@ -3,6 +3,8 @@
   <Project Path="backend/src/EduPlatform.Application/EduPlatform.Application.csproj" />
   <Project Path="backend/src/EduPlatform.Infrastructure/EduPlatform.Infrastructure.csproj" />
   <Project Path="backend/src/EduPlatform.Api/EduPlatform.Api.csproj" />
+  <Project Path="tools/AdminBootstrap/AdminBootstrap.csproj" />
+  <Project Path="tools/IdentityRateLimitLoadTest/IdentityRateLimitLoadTest.csproj" />
   <Project Path="tests/backend/EduPlatform.Api.Tests/EduPlatform.Api.Tests.csproj" />
   <Project Path="tests/backend/EduPlatform.Domain.Tests/EduPlatform.Domain.Tests.csproj" />
   <Project Path="tests/backend/EduPlatform.Application.Tests/EduPlatform.Application.Tests.csproj" />

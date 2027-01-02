@@ -59,6 +59,46 @@ public sealed class OtpDependencyInjectionTests
         }
     }
 
+    [Fact]
+    public async Task MissingDeliveryProviderFailsClosedInsteadOfFailingDependencyResolution()
+    {
+        var services = new ServiceCollection();
+        services.AddEduPlatformInfrastructure(
+            "Server=localhost;Database=EduPlatformTests;Trusted_Connection=True;TrustServerCertificate=True");
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var otp = scope.ServiceProvider.GetRequiredService<IOneTimePasswordService>();
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => otp.RequestCodeAsync(PhoneNumber, CancellationToken.None));
+        Assert.Contains("No OTP delivery provider", exception.Message);
+    }
+
+    [Fact]
+    public void SqlOtpImplementationIsSelectedOnlyWhenDedicatedHmacKeyIsConfigured()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IOneTimePasswordDelivery>(new FakeDelivery());
+        var key = Convert.ToBase64String(Enumerable.Range(1, 32).Select(value => (byte)value).ToArray());
+        services.AddEduPlatformInfrastructure(
+            "Server=localhost;Database=EduPlatformTests;Trusted_Connection=True;TrustServerCertificate=True",
+            key);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        Assert.IsType<EduPlatform.Infrastructure.Identity.SqlOneTimePasswordService>(
+            scope.ServiceProvider.GetRequiredService<IOneTimePasswordService>());
+    }
+
+    [Fact]
+    public void InvalidDedicatedHmacKeyFailsDependencyRegistration()
+    {
+        var services = new ServiceCollection();
+        Assert.Throws<InvalidOperationException>(() => services.AddEduPlatformInfrastructure(
+            "Server=localhost;Database=EduPlatformTests;Trusted_Connection=True;TrustServerCertificate=True",
+            Convert.ToBase64String(new byte[] { 1, 2, 3 })));
+    }
+
     private sealed class FakeDelivery : IOneTimePasswordDelivery
     {
         public string? LastCode { get; private set; }

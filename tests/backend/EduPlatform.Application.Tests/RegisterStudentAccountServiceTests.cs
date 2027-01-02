@@ -65,7 +65,7 @@ public sealed class RegisterStudentAccountServiceTests
         var account = StudentAccount.Create(PhoneNumber, FixedNow);
         repository.Accounts.Add(account);
         var otp = new FakeOneTimePasswordService { VerifyResult = true };
-        var service = new VerifyStudentPhoneService(repository, otp);
+        var service = new VerifyStudentPhoneService(repository, otp, TimeProvider.System);
 
         var result = await service.VerifyAsync(PhoneNumber, "123456", CancellationToken.None);
 
@@ -80,7 +80,7 @@ public sealed class RegisterStudentAccountServiceTests
         var repository = new FakeStudentAccountRepository();
         var account = StudentAccount.Create(PhoneNumber, FixedNow);
         repository.Accounts.Add(account);
-        var service = new VerifyStudentPhoneService(repository, new FakeOneTimePasswordService());
+        var service = new VerifyStudentPhoneService(repository, new FakeOneTimePasswordService(), TimeProvider.System);
 
         var result = await service.VerifyAsync(PhoneNumber, "wrong", CancellationToken.None);
 
@@ -113,6 +113,36 @@ public sealed class RegisterStudentAccountServiceTests
         {
             UpdateCalls++;
             return Task.CompletedTask;
+        }
+
+        public async Task<bool> VerifyPendingAccountAndConsumeOtpAsync(
+            string phoneNumberE164,
+            DateTimeOffset verifiedAt,
+            Func<CancellationToken, Task<bool>> verifyOtp,
+            CancellationToken cancellationToken)
+        {
+            var account = Accounts.SingleOrDefault(x => x.PhoneNumberE164 == phoneNumberE164);
+            if (account is null || account.Status != StudentAccountStatus.PendingVerification ||
+                !await verifyOtp(cancellationToken))
+                return false;
+
+            account.VerifyPhone();
+            UpdateCalls++;
+            return true;
+        }
+
+        public async Task<bool> ChangePhoneNumberAndRevokeSessionsAsync(Guid accountId,
+            string expectedCurrentPhoneNumberE164, string newPhoneNumberE164, DateTimeOffset changedAt,
+            Func<CancellationToken, Task<bool>> verifyOwnershipCodes, CancellationToken cancellationToken)
+        {
+            var account = Accounts.SingleOrDefault(x => x.Id == accountId);
+            if (account is null || account.Status != StudentAccountStatus.Active ||
+                account.PhoneNumberE164 != expectedCurrentPhoneNumberE164 ||
+                Accounts.Any(x => x.Id != accountId && x.PhoneNumberE164 == newPhoneNumberE164) ||
+                !await verifyOwnershipCodes(cancellationToken))
+                return false;
+            account.ChangePhoneNumber(newPhoneNumberE164);
+            return true;
         }
     }
 
